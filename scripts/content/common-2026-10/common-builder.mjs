@@ -1,6 +1,7 @@
 /** Source-backed original practice. Approval is a separate explicit operation. */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
+import { layoutCommonChoices, checkChoiceDistribution } from '../../../shared/questions/common-choices.ts';
 import { createHash } from 'node:crypto';
 export { single, multi, judge, blank, short } from '../expansion-2026-10/existing-builder.mjs';
 export const ROOT = resolve(import.meta.dirname, '../../..');
@@ -14,7 +15,40 @@ export async function domainRecord(id) {
   }
   throw new Error('Unknown domain ' + id);
 }
-export async function writeCommonPack({ id, domainId, title, groups, rotateOptions = false }) {
+function choiceFields(row) {
+  const options = (row.options || []).map((text,index) => ({ key:'ABCD'[index], text }));
+  const correctAnswers = [...(row.correct || [])].sort();
+  const answerMarkdown = row.answer || (row.type === 'fill_blank' ? row.blanks.map(blank => blank.answers[0]).join('；') : correctAnswers.map(key => row.type === 'true_false' ? key === 'true' ? '正确' : '错误' : `${key}：${options.find(option => option.key === key).text}`).join('；'));
+  return { options, correctAnswers, answerMarkdown, explanationMarkdown: row.explanation };
+}
+
+/** Stable per-catalog seed for reproducible source builds. New practice
+ * sessions use independent randomness, leaving the source layout untouched. */
+export function finalizeCommonGroups(id, groups) {
+  let state = createHash('sha256').update(id).digest().readUInt32LE();
+  const random = size => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) % size;
+  };
+  const rows = groups.flatMap(group => group.questions.map((row,index) => ({
+    id: `${id.toUpperCase()}-${group.id.toUpperCase()}-${String(index+1).padStart(3,'0')}`,
+    type: row.type,
+    ...choiceFields(row),
+  })));
+  const balanced = layoutCommonChoices(rows, random);
+  const errors = checkChoiceDistribution(balanced);
+  if (errors.length) throw new Error(id + ': ' + errors.join('；'));
+  let i = 0;
+  return groups.map(group => ({ ...group, questions: group.questions.map(row => {
+    const next = balanced[i++];
+    if (!row.type.endsWith('_choice')) return row;
+    return { ...row, options: next.options.map(option=>option.text), correct:next.correctAnswers, explanation:next.explanationMarkdown };
+  }) }));
+}
+
+export async function writeCommonPack({ id, domainId, title, groups }) {
   const domain = await domainRecord(domainId), categories = [], tags = [], questions = [], seen = new Set();
   const methodSource = JSON.parse(await readFile(join(ROOT, 'data/content-packs/geography-foundations.json'), 'utf8'));
   const methods = ['method-concept', 'method-application'].map(id => methodSource.tags.find(tag => tag.id === id));
@@ -27,16 +61,13 @@ export async function writeCommonPack({ id, domainId, title, groups, rotateOptio
     for (const [index, row] of group.questions.entries()) {
       if (!row.stem?.trim() || !row.explanation?.trim() || !group.sources?.length || seen.has(row.stem)) throw new Error('Incomplete/duplicate question: ' + row.stem);
       seen.add(row.stem);
-      const inputOptions = row.options || [], offset = rotateOptions && inputOptions.length ? index % inputOptions.length : 0;
-      const keys = Object.fromEntries(inputOptions.map((_, position) => ['ABCD'[position], 'ABCD'[(position + offset) % inputOptions.length]]));
-      const options = inputOptions.map((text, position) => ({ key: keys['ABCD'[position]], text })).sort((a, b) => a.key.localeCompare(b.key));
-      const correctAnswers = (row.correct || []).map(key => keys[key] || key).sort();
-      if (row.type.includes('choice') && (inputOptions.length < 2 || inputOptions.length > 4 || correctAnswers.some(key => !options.some(option => option.key === key)))) throw new Error('Invalid options');
-      const explanationMarkdown = offset ? row.explanation.replace(/(?<![A-Za-z0-9])([ABCD])(?![A-Za-z0-9])/g, (_, key) => keys[key]) : row.explanation;
-      const answerMarkdown = row.answer || (row.type === 'fill_blank' ? row.blanks.map(blank => blank.answers[0]).join('；') : correctAnswers.map(key => row.type === 'true_false' ? key === 'true' ? '正确' : '错误' : `${key}：${options.find(option => option.key === key).text}`).join('；'));
+      const { options, correctAnswers, answerMarkdown, explanationMarkdown } = choiceFields(row);
+      if (row.type.includes('choice') && (options.length !== 4 || correctAnswers.some(key => !options.some(option => option.key === key)))) throw new Error('Invalid options');
       questions.push({ id: `${id.toUpperCase()}-${group.id.toUpperCase()}-${String(index + 1).padStart(3, '0')}`, title: row.title || row.stem.replace(/[`*\n]/g, ' ').slice(0, 115), type: row.type, stemMarkdown: row.stem, answerMarkdown, explanationMarkdown, options, correctAnswers, ...(row.blanks ? { blanks: row.blanks } : {}), difficulty: row.difficulty ?? 2, depth: row.depth ?? Math.min(row.difficulty ?? 2, 3), frequency: row.frequency ?? 2, frequencyScope: row.frequencyScope || group.frequencyScope || '本学科基础课程与常用知识复习', frequencyBasis: row.frequencyBasis || '根据公开教材、官方文档及基础考点覆盖进行编辑复习分级；未统计真实考试出现概率。', collection: 'general', status: 'pending', categoryIds: [categoryId], tagIds: [`${categoryId}-topic`, row.method === 'concept' || !row.method && row.type === 'short_answer' ? 'method-concept' : 'method-application'], sourceRefs: (row.sources || group.sources).map(([label, url]) => ({ label, url })), sourceDocument: null, sourceAnchor: null, createdAt: STAMP, updatedAt: STAMP });
     }
   }
+  const errors = checkChoiceDistribution(questions);
+  if (errors.length) throw new Error(id + ': ' + errors.join('；'));
   const pack = { schemaVersion: 1, generatedAt: STAMP, domains: [domain], categories, tags, questions, documents: [], papers: [], assets: [], questionBanks: [] };
   const serialized = JSON.stringify(pack, null, 2) + '\n';
   const counts = key => Object.fromEntries([...new Set(questions.map(question => question[key]))].map(value => [value, questions.filter(question => question[key] === value).length]));

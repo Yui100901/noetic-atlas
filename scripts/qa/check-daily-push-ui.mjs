@@ -106,7 +106,8 @@ try{
   await go('papers');await recommendation().getByRole('link',{name:'打开今日题集',exact:true}).waitFor();
 
   await recommendation().getByRole('link',{name:'打开今日题集',exact:true}).click();await page.waitForURL(new RegExp(today.paperId));
-  for(let i=0;i<30;i++){if((await api('/api/daily-push')).today.readAt)break;await delay(100);}
+  await page.getByRole('button',{name:'选择练习模式',exact:true}).waitFor({timeout:10000});
+  await recommendation().waitFor({state:'detached',timeout:5000});
   assert.ok((await api('/api/daily-push')).today.readAt);const paper=await api('/api/papers/'+today.paperId);assert.equal(paper.scoring.totalPoints,52);assert.equal(paper.scoring.enabled,true);
   assert.equal(paper.title,'2026-10-25 每日推荐');assert.equal(await recommendation().count(),0);
   const duplicate=await api('/api/daily-push/check','POST');assert.equal(duplicate.generated,false);assert.equal(duplicate.record.paperId,today.paperId);

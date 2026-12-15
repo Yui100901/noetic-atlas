@@ -1,4 +1,4 @@
-import { single as s, multi as m, judge as t, blank as f, short as q } from './common-builder.mjs';
+import { finalizeCommonGroups, single as s, multi as m, judge as t, blank as f, short as q } from './common-builder.mjs';
 const core=row=>({...row,frequency:3});
 export const chemistryCommon={id:'chemistry-common-202610',domainId:'chemistry',title:'化学常用考点：物质计量、反应判断与结构性质',groups:[
 {id:'amount-solution',name:'物质组成、守恒与溶液计量',sources:[
@@ -85,3 +85,4 @@ q('聚合物材料标注一个平均摩尔质量，为什么通常不表示每�
 q('“相似相溶”为什么适合作初步判断，却不足以保证任何配比都互溶？','极性和分子间相互作用只是重要线索，温度、组成、氢键、离子作用及混合热力学都会影响相平衡。','需要查具体体系的溶解度与相图。不能把教学经验规则当作不含条件的定理，更不应据此混合未知化学品。',2),
 ]},
 ]};
+chemistryCommon.groups = finalizeCommonGroups(chemistryCommon.id, chemistryCommon.groups);

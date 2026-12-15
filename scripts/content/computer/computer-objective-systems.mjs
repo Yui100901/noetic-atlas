@@ -30,7 +30,7 @@ for(const section of sections){
       const [stem]=row,key=normalize(stem);
       if(seen.has(key))throw new Error('Question title already exists: '+stem);
       seen.add(key);
-      const q={id:`CS-OBJ-SYS-${String(questions.length+1).padStart(6,'0')}`,title:stem,type:rule.type,stemMarkdown:stem,answerMarkdown:'',explanationMarkdown:'',options:[],correctAnswers:[],difficulty:Number(d[rowIndex]),depth:Number(z[rowIndex]),frequency:section.category==='reverse'?1:2,frequencyScope:section.name+'客观知识巩固',frequencyBasis:'编辑基于学习与岗位相关性的复习优先建议，非面试命中率或考试统计；1为拓展、2为常规掌握。',collection:'general',status:'pending',categoryIds:[section.category],tagIds:[...section.tags,'com-objective-practice'],sourceRefs:section.sources.map(url=>({label:'官方规范或项目维护者文档：'+new URL(url).hostname,url})),sourceDocument:null,sourceAnchor:null,createdAt:stamp,updatedAt:stamp};
+      const q={id:`CS-OBJ-SYS-${String(questions.length+1).padStart(6,'0')}`,title:stem.replaceAll('`',''),type:rule.type,stemMarkdown:stem,answerMarkdown:'',explanationMarkdown:'',options:[],correctAnswers:[],difficulty:Number(d[rowIndex]),depth:Number(z[rowIndex]),frequency:section.category==='reverse'?1:2,frequencyScope:section.name+'客观知识巩固',frequencyBasis:'编辑基于学习与岗位相关性的复习优先建议，非面试命中率或考试统计；1为拓展、2为常规掌握。',collection:'general',status:'pending',categoryIds:[section.category],tagIds:[...section.tags,'com-objective-practice'],sourceRefs:section.sources.map(url=>({label:'官方规范或项目维护者文档：'+new URL(url).hostname,url})),sourceDocument:null,sourceAnchor:null,createdAt:stamp,updatedAt:stamp};
       let reason,follow;
       if(kind==='s'||kind==='m'){
         let choices;

@@ -1,5 +1,8 @@
 import { redactAiKeys } from '../../server/modules/ai/settings';
-import { SUPPORTED_READ_PROJECTION_VERSIONS } from '../../server/database/projection-version';
+import {
+  SEARCH_PROJECTION_VERSION,
+  SUPPORTED_READ_PROJECTION_VERSIONS,
+} from '../../server/database/projection-version';
 import type { Database, SqlJsStatic } from 'sql.js';
 import { z } from 'zod';
 import { recordTables } from '../../server/database/schema';
@@ -164,7 +167,7 @@ export function inspectSQLite(sql: SqlJsStatic, bytes: Uint8Array) {
       invalid('单题历史版本不受当前应用支持');
     if (
       metadata.has('search_projection_version') &&
-      metadata.get('search_projection_version') !== '1'
+      !['1', SEARCH_PROJECTION_VERSION].includes(metadata.get('search_projection_version')!)
     )
       invalid('统一搜索索引版本比当前应用更新');
     if (

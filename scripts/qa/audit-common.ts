@@ -1,4 +1,5 @@
 /** Audit original common-topic packs; optional workspace database is read-only. */
+import { checkChoiceDistribution } from '../../shared/questions/common-choices.js';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -16,6 +17,9 @@ const normalize = (value: string) => value.normalize('NFKC').trim();
 const sourceIds = new Set(questions.map(question => question.id!));
 const newStems = new Map(questions.map(question => [normalize(question.stemMarkdown), question.id!]));
 const errors = [...structural.errors];
+for (const pack of packs)
+  for (const detail of checkChoiceDistribution(pack.questions))
+    errors.push({ id: pack.questions[0]!.id, check:'choiceDistribution', detail });
 const seedPath = join(root, 'data/seed.json'); let seedCount = 0;
 if (existsSync(seedPath)) {
   const seed = JSON.parse(await readFile(seedPath, 'utf8'));
@@ -38,9 +42,9 @@ const generated = new Map(questions.map(question => [question.id!, question])); 
 for (const group of groups) for (const [index, row] of group.questions.entries()) {
   if (!row.options?.length) continue;
   const id = `COMPUTER-COMMON-202610-${group.id.toUpperCase()}-${String(index + 1).padStart(3, '0')}`, current = generated.get(id)!;
-  const offset = index % row.options.length, mapping = Object.fromEntries(row.options.map((_: string, position: number) => ['ABCD'[position], 'ABCD'[(position + offset) % row.options.length]]));
-  for (const [position, text] of row.options.entries()) if (current.options.find(option => option.key === mapping['ABCD'[position]])?.text !== text) errors.push({ id, check: 'csOptions', detail: 'Choice layout differs from authored catalog' });
-  if (JSON.stringify((row.correct || []).map((key: string) => mapping[key]).sort()) !== JSON.stringify(current.correctAnswers)) errors.push({ id, check: 'csAnswer', detail: 'Answer mapping differs from authored catalog' });
+  for (const [position, text] of row.options.entries()) if (current.options.find(option => option.key === 'ABCD'[position])?.text !== text) errors.push({ id, check: 'csOptions', detail: 'Choice layout differs from authored catalog' });
+  if (JSON.stringify(row.correct) !== JSON.stringify(current.correctAnswers)) errors.push({ id, check: 'csAnswer', detail: 'Answer mapping differs from authored catalog' });
+  if (row.explanation !== current.explanationMarkdown) errors.push({id, check:'csExplanation', detail: 'Explanation differs from finalized catalog'});
   optionMappings++;
 }
 const tally = (field: 'type' | 'frequency') => Object.fromEntries([...new Set(questions.map(q => q[field]))].map(value => [value, questions.filter(q => q[field] === value).length]));

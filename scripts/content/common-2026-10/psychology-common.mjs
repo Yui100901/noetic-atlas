@@ -1,12 +1,11 @@
 /** Original common-course exercises; reference pages verify facts, not source questions. */
-import { writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
+import { finalizeCommonGroups, writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { balanceMultipleChoiceLayouts } from './psych-econ-choice-layout.mjs';
 
 const P = 'https://openstax.org/books/psychology-2e/pages/';
 const core = question => ({ ...question, frequency: 3 });
-export const psychologyGroups = [
+export const psychologyGroups = finalizeCommonGroups('psychology-common-202610', [
   { id: 'perception', name: '感觉、知觉与注意核心考点', sources: [
     ['OpenStax：感觉与知觉的基本区分', P + '5-1-sensation-versus-perception'],
     ['OpenStax：知觉组织原则', P + '5-6-gestalt-principles-of-perception'],
@@ -103,7 +102,7 @@ export const psychologyGroups = [
     core(a('群体思维与普通共识有什么区别？请给出一项降低群体思维风险的决策安排。', '群体思维强调为了维持一致与凝聚而压抑异议、忽视替代方案或风险评估；普通共识可以来自充分比较证据。', '可安排独立初评、外部审查或明确的反方角色。不能因为结果后来失败就直接反推当时必有群体思维，需检查过程证据与其他原因。')),
     a('群体极化所说的“极化”朝哪个方向变化？它是否必然意味着冒险增加？', '讨论后立场可能沿原有倾向变得更强；原先谨慎的群体也可能更加谨慎，所以不等于总朝冒险方向变化。', '分析应比较讨论前后个体或群体立场，考察共享论据与社会比较等机制。仅见意见不一致或情绪激动，并不足以判为群体极化。'),
     a('社会促进为何不宜概括为“只要有人看着，表现就更好”？', '他人在场可能促进熟练或较简单任务中的优势反应，也可能使困难或未熟练任务表现下降。', '例如熟练动作与新学复杂步骤对唤醒和注意要求不同。任务熟练度、评价压力和情境都会影响结果；它与多人共同任务中投入下降的社会惰化不同。'),
-    s('面试官因候选人外表整洁，就在没有额外证据时把逻辑能力和协作能力也评得很高。最贴近哪一概念？', ['图形闭合', '前摄干扰', '昼夜节律', '晕轮效应'], 'D', '某一总体好印象扩散至其他评价维度，符合D。其余分别属于知觉、记忆和生物节律，不解释跨属性评价偏移。'),
+    s('面试官因候选人外表整洁，就在没有额外证据时把逻辑能力和协作能力也评得很高。最贴近哪一概念？', ['图形闭合', '前摄干扰', '昼夜节律', '晕轮效应'], 'D', '某一总体好印象扩散至其他评价维度，符合D。其余涉及知觉、记忆和生物节律，不解释跨属性评价偏移。'),
     s('一个原本偏谨慎的团队讨论后更反对冒险，且立场比讨论前更强。仅按这一描述，最贴近的是？', ['群体极化可能朝谨慎方向发生', '群体极化只能使人更冒险', '所有人都必然独立更新了真实概率', '只要意见一致就一定是群体思维'], 'A', '原有倾向被强化可以表现为更谨慎。不能从立场变化直接保证C，也不能只因一致就判定压制异议的群体思维。'),
     s('团队先让每位成员独立记录证据和初始判断，再开会比较分歧。最直接希望减少哪种风险？', ['完成所有任务所需的知识', '过早随共同意见而压抑不同信息', '任何合理意见的一致', '统计测量本身'], 'B', 'B关注保留独立信息和异议。该安排不保证决策必然正确，也不把最后形成合理共识视为问题；A、D不是其目的。'),
     s('某人赞同“这个群体都不可靠”的概括，但研究者还未观察其实际行为。现有材料首先直接反映的是？', ['全部差别待遇已经发生', '所有群体成员的真实属性', '一种群体刻板信念', '某个神经元动作电位'], 'C', 'C是信念层面的分类；不能将其自动当作已观察到的行为证据，更不能用该概括代表群体中每个人。'),
@@ -118,10 +117,10 @@ export const psychologyGroups = [
     f('社会心理学中，将“基于群体身份作出差别行为”与信念和态度分开时，这种行为层面通常称____。', [['歧视','discrimination']], '此处限定为社会群体差别行为，不是感觉学习中的刺激辨别；相同英文词在不同学科语境含义可能不同。', 1),
     f('群体为了维持一致而压抑异议、忽略替代方案的决策模式，通常称____。', [['群体思维','团体思维','groupthink']], '不同于充分评估后形成的共识，也不同于讨论后原立场增强的群体极化；判断应有决策过程证据。', 1),
   ] },
-];
+]);
 
 export async function buildPsychologyCommon() {
-  const result = await writeCommonPack({ id: 'psychology-common-202610', domainId: 'psychology', title: '心理学常用概念与课程核心练习', groups: balanceMultipleChoiceLayouts(psychologyGroups) });
+  const result = await writeCommonPack({ id: 'psychology-common-202610', domainId: 'psychology', title: '心理学常用概念与课程核心练习', groups: psychologyGroups });
   if (result.questions !== 80) throw new Error('Expected 80 psychology questions');
   return result;
 }

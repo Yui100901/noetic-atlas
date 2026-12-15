@@ -63,7 +63,11 @@ export function decideKnowledgeTags(question:Question,categories:Map<string,Cate
   const prompt=question.title+'\n'+question.stemMarkdown;
   const reference=/^(EN-V-|JA-V-|ZH-I-|CHEM-|MED-DRUG-|TERM-)/.test(question.id);
   ids.add(reference?'method-reference':'method-concept');
-  if(!reference&&/代码|输出|程序片段|```|:=|\b(?:const|let|var|SELECT)\b/.test(prompt))ids.add('method-code-reading');
+  // Output alone can denote voltage, torque or a control signal. Require
+  // source syntax or an explicit programming context for inferred tags.
+  const hasCode = /代码|程序片段|```|:=|\b(?:const|let|var|SELECT)\b|\b(?:print|printf|console\.log|System\.out\.println)\s*\(|\bcout\s*<</.test(prompt);
+  const programOutput = /输出/.test(prompt) && /程序|脚本|\b(?:Python|JavaScript|TypeScript|Java|C#|C\+\+)(?!\w)/i.test(prompt);
+  if(!reference && (hasCode || programOutput))ids.add('method-code-reading');
   if(/场景|如何|怎样|故障|排查|部署|生产环境|候选表达|Choose|选择.*(?:用法|句子)|填入|典型反应|常见反应/.test(prompt))ids.add('method-application');
   if(/对比|区别|差异|辨析|相比|versus/.test(prompt))ids.add('method-comparison');
   if(/排错|排查|定位.*(?:问题|故障)|故障诊断/.test(prompt))ids.add('method-diagnosis');

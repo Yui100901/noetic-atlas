@@ -34,6 +34,13 @@ const until = async (check, timeout = 45000) => {
   throw Error('PDF index/UI condition timed out');
 };
 try {
+  // Exercise the compatibility build on recent browsers as well as older WebViews.
+  if (process.env.PDF_QA_NO_MAP_UPSERT === '1') {
+    await page.addInitScript(() => {
+      delete Map.prototype.getOrInsertComputed;
+      delete WeakMap.prototype.getOrInsertComputed;
+    });
+  }
   await page.goto(origin + '/#/documents/search-book');
   await page.getByRole('heading', { name: '全文检索教材', exact: true }).waitFor();
   await until(async () => {
@@ -67,6 +74,16 @@ try {
       .then((count) => count > 0),
   );
   assert.equal(await page.getByRole('spinbutton', { name: 'PDF文件页码' }).inputValue(), '2');
+  assert.ok(
+    await page.locator('canvas[aria-label="PDF文件第2页"]').evaluate((canvas) => {
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] && pixels[i] < 180) return true;
+      }
+      return false;
+    }),
+    '第 2 页应实际绘制文本',
+  );
   checks.push('统一搜索按资料合并命中、直达第二页、文字坐标高亮');
   await page
     .getByRole('region', { name: 'PDF全文搜索' })

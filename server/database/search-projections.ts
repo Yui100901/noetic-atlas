@@ -1,3 +1,4 @@
+import { SEARCH_PROJECTION_VERSION } from './projection-version.js';
 import type { DatabaseConnection } from './connection.js';
 import type { SearchType } from '../../shared/models/search.js';
 
@@ -9,14 +10,18 @@ export const normalizeSearch = (value: string) => value.normalize('NFKC').toLowe
 export function searchPlain(value: unknown): string {
   if (typeof value !== 'string') return '';
   return value.normalize('NFKC')
-    .replace(/<(script|style|iframe|object|svg)\b[^<>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
-    .replace(/data:[^\s"'<>)]*/gi, ' ')
+    // List<Object> is not the beginning of an unclosed HTML object.
+    .replace(/<(script|style|iframe|(?<![\w$]<)object|object(?=[\s/])|svg)\b[^<>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
+    .replace(/\bdata:[^\s,"'<>)]*,[^\s"'<>)]*/gi, ' ')
     .replace(/!\[([^\]\n]{0,1000})\]\([^\n)]{0,8192}\)/g, '$1 ')
     .replace(/!?\[([^\]\n]{0,1000})\]\[[^\]\n]{0,1000}\]/g, '$1 ')
     .replace(/\[([^\]\n]{1,1000})\]\([^\n)]{0,8192}\)/g, '$1 ')
     .replace(/^\s*\[[^\]]+\]:\s*\S+.*$/gm, ' ')
     .replace(/(?:https?:\/\/|\/api\/assets\/)[^\s<>"')\]]+/gi, ' ')
-    .replace(/<[^<>]*>/g, ' ')
+    // Require tag syntax, not an arbitrary span between comparisons.
+    // Type arguments have a preceding identifier and no attributes.
+    .replace(/<\/?[A-Za-z][\w:-]*(?:\s+[A-Za-z_:][\w:.-]*\s*=[^<>]*)?\s*\/?>/g,
+      (tag, offset, source) => /^[<][A-Z][\w$]*>$/.test(tag) && /[\w$]/.test(source[offset - 1] || '') ? tag : ' ')
     // Check the fixed minimum separately so V8 can scan long payloads without exhausting its regexp stack.
     .replace(/(?=[A-Za-z0-9+/]{160})[A-Za-z0-9+/]+={0,2}/g, ' ')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ')
@@ -57,13 +62,13 @@ export class SearchProjections {
           CREATE TRIGGER IF NOT EXISTS atlas_search_${table}_update AFTER UPDATE ON ${table} BEGIN ${mark('old')} ${mark('new')} END;
           CREATE TRIGGER IF NOT EXISTS atlas_search_${table}_delete AFTER DELETE ON ${table} BEGIN ${mark('old')} END;`);
       }
-      if (!complete || version !== '1') {
+      if (!complete || version !== SEARCH_PROJECTION_VERSION) {
         d.run(q.deleteFrom('search_read_model')); d.run(q.deleteFrom('search_projection_pending'));
         for (const table of searchProjectionSources) d.run(q.insertInto('search_projection_pending').columns(['source_table', 'source_id']).expression(eb => eb.selectFrom(table).select([eb.val(table).as('source_table'), 'id as source_id']).where('id', 'is not', null)).onConflict(c => c.columns(['source_table', 'source_id']).doNothing()));
-        d.run(q.insertInto('metadata').values({ key: 'search_projection_version', value: '1' }).onConflict(c => c.column('key').doUpdateSet({ value: '1' })));
+        d.run(q.insertInto('metadata').values({ key: 'search_projection_version', value: SEARCH_PROJECTION_VERSION }).onConflict(c => c.column('key').doUpdateSet({ value: SEARCH_PROJECTION_VERSION })));
       }
     });
-    return !complete || version !== '1';
+    return !complete || version !== SEARCH_PROJECTION_VERSION;
   }
   private put(source: Source, sourceId: string, kind: SearchType, metadata: Metadata, content: string, reference = '', archived = false) {
     const d = this.db, body = searchPlain(content), title = searchPlain(metadata.title) || metadata.id;

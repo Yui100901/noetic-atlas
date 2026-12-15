@@ -1,10 +1,10 @@
-import { writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
+import { finalizeCommonGroups, writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 const core = row => ({ ...row, frequency: 3 });
 const advanced = row => ({ ...row, frequency: 1, depth: 3 });
 const exactCode = row => ({ ...row, blanks: row.blanks.map(blank => ({ ...blank, caseSensitive: true })) });
-export const groups = [
+export const groups = finalizeCommonGroups('computer-common-202610', [
   { id: 'algorithms', name: '数据结构与算法核心应用', sources: [
     ['MIT 6.006：课程知识结构', 'https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/'],
     ['Python：堆队列接口与不变量', 'https://docs.python.org/3/library/heapq.html'],
@@ -284,9 +284,9 @@ export const groups = [
     a('解释训练、验证和最终测试数据在常见模型开发流程中的不同职责。', '训练数据用于拟合参数，验证数据用于开发选择，最终测试用于在选择完成后检验未见样本表现。', '边界按时间、主体或业务任务设计，并防止重复样本、预处理和调参引入泄漏。某些小数据任务可用交叉验证，但仍需诚实报告选择过程与不确定性。', 2),
     advanced(a('为什么AI服务的“接口兼容”不能等同于“所有模型能力和响应行为完全相同”？', '兼容通常指某些路径和字段约定，不保证工具调用、流式结束语义、结构化输出、上下文限制或特定参数在各服务中一致。', '应按所用模型与版本验证实际能力，校验完整响应和截断/拒绝/失败路径。只要返回HTTP成功就保存结果，可能接受不完整或不符合业务契约的数据。', 3)),
   ] },
-];
+]);
 
 export async function buildComputerCommon() {
-  return writeCommonPack({ id: 'computer-common-202610', domainId: 'computer-science', title: '计算机常用核心考点与应用练习', groups, rotateOptions: true });
+  return writeCommonPack({ id: 'computer-common-202610', domainId: 'computer-science', title: '计算机常用核心考点与应用练习', groups });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) console.log(await buildComputerCommon());

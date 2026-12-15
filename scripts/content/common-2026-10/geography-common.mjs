@@ -1,4 +1,4 @@
-import { single as s, multi as m, judge as t, blank as f, short as q } from './common-builder.mjs';
+import { finalizeCommonGroups, single as s, multi as m, judge as t, blank as f, short as q } from './common-builder.mjs';
 const core = row => ({ ...row, frequency: 3 });
 export const geographyCommon = { id:'geography-common-202610',domainId:'geography',title:'地理常用考点：读图、地球系统与人地关系',groups:[
 {id:'maps-time',name:'地图量算与地球时空',sources:[
@@ -111,3 +111,4 @@ q('工业园集聚企业既可能共享设施，也可能加重拥堵。如何�
 q('跨年比较“城区面积扩大”时，为何必须查清是否发生行政边界或统计定义调整？','统计范围变化可能造成表面增长，不完全代表真实建设扩张或人口迁移；需要统一边界或拆分口径效应。','空间统计需保持可比性。地图边界变动与实体土地覆盖变化是两种不同信息，不能混为因果。',2),
 ]},
 ]};
+geographyCommon.groups = finalizeCommonGroups(geographyCommon.id, geographyCommon.groups);

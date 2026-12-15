@@ -1,5 +1,5 @@
 /** Original mainland-China road safety cases; no commercial exam bank copied. */
-import { writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
+import { finalizeCommonGroups, writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 const core = row => ({ ...row, frequency: 3 });
@@ -86,4 +86,5 @@ export const driving = {
     ] },
   ],
 };
+driving.groups = finalizeCommonGroups(driving.id, driving.groups);
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) console.log(await writeCommonPack(driving));

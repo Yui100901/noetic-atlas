@@ -1,7 +1,7 @@
 import {QuestionReading} from './question-reading';
 import {AiQuestionTools} from '../ai/ai-components';
 import {QuestionCitations} from '../library/question-citations';
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Bookmark, Star } from 'lucide-react';
 import type { Question, StudyState } from '../../../shared/models/types';
 import { idPath, localDate, send, useResource } from '../../shared/lib/api';
@@ -52,7 +52,8 @@ export const QuestionViewer = forwardRef<QuestionViewerHandle, { question: Quest
     savePendingNotes: async () => { if (busy) throw new Error('学习记录正在保存，请稍后再追加 AI 说明'); if (dirty && !await updateStudy({ notes, notesMathEnabled })) throw new Error('小题笔记未保存，暂未追加 AI 说明'); },
     refreshStudy: source.refresh,
   }), [busy, dirty, notes, notesMathEnabled, sourceId, partId, source.data]);
-  useEffect(() => { setNotes(study?.notes || '');setNotesMathEnabled(!!study?.notesMathEnabled); }, [sourceId, partId, study?.notes,study?.notesMathEnabled]);
+  // Initialize the editable value before the new question accepts input.
+  useLayoutEffect(() => { setNotes(study?.notes || '');setNotesMathEnabled(!!study?.notesMathEnabled); }, [sourceId, partId, study?.notes,study?.notesMathEnabled]);
   useEffect(() => { setReviewDate(study?.nextReviewAt?.slice(0, 10) || ''); }, [sourceId, partId, study?.nextReviewAt]);
   const updateStudy = async (value: Partial<StudyState>, review = false) => {
     if (!source.data || source.error) return false;

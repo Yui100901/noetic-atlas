@@ -1,5 +1,5 @@
 /** Original applications of common Japanese grammar; not a vocabulary list. */
-import { writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
+import { finalizeCommonGroups, writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 const core = row => ({ ...row, frequency: 3 });
@@ -35,7 +35,7 @@ export const japanese = {
       ['国際交流基金：ている・ていた', 'https://www.jpf.go.jp/j/project/japanese/teach/tsushin/grammar/201312.html'],
       ['国際交流基金：よう及其相关结构', 'https://www.jpf.go.jp/j/project/japanese/teach/tsushin/grammar/201307.html'],
     ], questions: [
-      core(s('为了明天使用，今晚先把资料打印好，哪句最贴切？', ['明日のために、今夜資料を印刷しておきます。', '今夜資料を印刷してはいけません。', '今夜資料を印刷したことがありません。', '今夜資料を印刷させられました。'], 'A', 'ておく可表达为后续需要提前准备。其余项分别是否定许可、无经验和使役被动，改变题设意图。', 1)),
+      core(s('为了明天使用，今晚先把资料打印好，哪句最贴切？', ['明日のために、今夜資料を印刷しておきます。', '今夜資料を印刷してはいけません。', '今夜資料を印刷したことがありません。', '今夜資料を印刷させられました。'], 'A', 'ておく可表达为后续需要提前准备。其余项涉及否定许可、无经验和使役被动，改变题设意图。', 1)),
       s('强调看见桌上放着为会议准备好的文件：机の上に資料が置いて___。', ['いますからない', 'あります', 'みます', 'いきたい'], 'B', '他动词てある可描写有意安排后留下的状态。ている也能描写状态，但在所给选项中あります符合“准备好且放着”的题设。', 2),
       s('“去年は泳げなかったが、今は泳げるようになった”强调什么？', ['一直没有能力变化', '要求别人去游泳', '能力从不会到会的变化', '过去被迫游泳'], 'C', 'ようになる可表能力或习惯状态发生变化；ようにする偏向有意识努力或安排。泳げる是可能形式，不能译成使役。', 1),
       s('表示“不吃早餐就出门”，哪句正确？', ['朝ご飯を食べなくてに出かけました。', '朝ご飯を食べるない出かけました。', '朝ご飯を食べてでは出かけました。', '朝ご飯を食べないで出かけました。'], 'D', 'ないで可表示未做前项而做后项。なくて常连接原因或并列状态，但不能用题中A的混合形式。', 1),
@@ -85,4 +85,5 @@ export const japanese = {
     ] },
   ],
 };
+japanese.groups = finalizeCommonGroups(japanese.id, japanese.groups);
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) console.log(await writeCommonPack(japanese));

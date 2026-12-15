@@ -18,6 +18,7 @@ import { DatabaseConnection } from '../../server/database/connection.js';
 import { exportShare, importShare, planShareImport } from '../../server/modules/sharing/service.js';
 import type { Domain, Question } from '../../shared/models/types.js';
 import type { SharePackage } from '../../shared/models/sharing.js';
+import { prepareStoredEnglishReverse } from '../../server/modules/practice/english-reverse.js';
 import { asShare } from './manage.js';
 import { detachQuestionLinks } from '../../server/modules/sharing/export-content.js';
 import { buildDataPackage } from '../../shared/packages/data-package.js';
@@ -78,7 +79,7 @@ export function buildDomainParts(
         throw new Error('领域导出只能包含已发布的通用题目');
       // A cross-domain or cross-part duplicate must have exactly the same content.
       // Search links remain portable even before its neighboring part is imported.
-      const pending = publicData.questions.map((question) => ({
+      const pending = prepareStoredEnglishReverse(store, publicData.questions).map((question) => ({
         ...detachQuestionLinks(question, new Set<string>(), 'search'),
         status: 'pending' as const,
       }));

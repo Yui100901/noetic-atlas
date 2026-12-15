@@ -1,12 +1,11 @@
 /** Original common-course and historical-mechanism exercises; not investment advice. */
-import { writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
+import { finalizeCommonGroups, writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { balanceMultipleChoiceLayouts } from './psych-econ-choice-layout.mjs';
 
 const E = 'https://openstax.org/books/principles-economics-3e/pages/';
 const core = question => ({ ...question, frequency: 3 });
-export const economicsGroups = [
+export const economicsGroups = finalizeCommonGroups('economics-common-202610', [
   { id: 'choice', name: '消费、生产与企业选择', sources: [
     ['OpenStax：消费选择与效用', E + '6-1-consumption-choices'],
     ['OpenStax：收入和价格变化', E + '6-2-how-changes-in-income-and-prices-affect-consumption-choices'],
@@ -127,10 +126,10 @@ export const economicsGroups = [
     f('历史经济分析中，讨论“如果当时未发生某项政策或冲击会怎样”的比较基准，称____。', [['反事实','counterfactual']], '反事实不能被同一个现实对象同时直接观察，研究者需借助模型、对照或其他设计构建可信比较。', 1),
     f('双重差分常要求：没有处理时，处理组与对照组的结果变化应具有____趋势。', [['平行','parallel']], '这是对未处理潜在结果走势的要求，不要求两组起始水平必须相同；前期数据可提供诊断但不能单独证明未来反事实。', 1),
   ] },
-];
+]);
 
 export async function buildEconomicsCommon() {
-  const result = await writeCommonPack({ id: 'economics-common-202610', domainId: 'economics', title: '经济学常用机制、核心计算与历史辨析', groups: balanceMultipleChoiceLayouts(economicsGroups) });
+  const result = await writeCommonPack({ id: 'economics-common-202610', domainId: 'economics', title: '经济学常用机制、核心计算与历史辨析', groups: economicsGroups });
   if (result.questions !== 80) throw new Error('Expected 80 economics questions');
   return result;
 }

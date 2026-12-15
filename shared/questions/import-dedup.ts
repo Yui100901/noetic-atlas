@@ -1,5 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js';
-import type { QuestionInput } from '../models/types.js';
+import type { QuestionInput, VocabularyData } from '../models/types.js';
 
 const encoder = new TextEncoder();
 export const importDigest = (value: string) =>
@@ -65,7 +65,11 @@ export function importQuestionContent(
     ),
   );
 }
-export function importQuestionFeatures(question: QuestionInput) {
+// Vocabulary has a language/headword index. A gloss or shared instruction
+// template alone must never nominate a different lexical entry for reuse.
+function genericTokens(question: QuestionInput) {
+  if (question.vocabulary) return [];
+
   const text = importKey(`${question.title}\n${question.stemMarkdown.slice(0, 1600)}`);
   const latin =
     text.match(/\.net\b|[a-z][a-z0-9_]*(?:\+\+|#|(?:[.-][a-z0-9_]+)+)?|\d+(?:\.\d+)?/gu) || [];
@@ -88,10 +92,22 @@ export function importQuestionFeatures(question: QuestionInput) {
     'that',
     'which',
   ]);
-  const tokens = [...new Set([...latin, ...chinese].filter((term) => !noise.has(term)))].slice(
-    0,
-    48,
-  );
+  return [...new Set([...latin, ...chinese].filter((term) => !noise.has(term)))].slice(0, 48);
+}
+export function vocabularySimilarity(left: VocabularyData, right: VocabularyData) {
+  if (
+    importKey(left.meaningPrompt) !== importKey(right.meaningPrompt) ||
+    importKey(left.partOfSpeech || '') !== importKey(right.partOfSpeech || '')
+  )
+    return { score: 70, reason: '词头相同，释义或词性不同，请核对是否应保留两个义项' };
+  const forms = (v: VocabularyData) =>
+    JSON.stringify([!!v.caseSensitive, v.trim !== false, [...v.acceptedAnswers].sort()]);
+  if (forms(left) !== forms(right))
+    return { score: 85, reason: '词头和释义相同，允许词形或匹配规则不同' };
+  return { score: 96, reason: '词头、释义和允许词形相同，其他内容有差异' };
+}
+
+export function importQuestionFeatures(question: QuestionInput) {
   const {
     answerMarkdown: _answer,
     explanationMarkdown: _explanation,
@@ -119,7 +135,7 @@ export function importQuestionFeatures(question: QuestionInput) {
       : question.concept
         ? `concept:${importKey(question.concept.term)}`
         : '',
-    tokens,
+    tokens: genericTokens(question),
   };
 }
 export function importTokenScore(left: readonly string[], right: readonly string[]): number {

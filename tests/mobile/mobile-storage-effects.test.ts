@@ -90,7 +90,10 @@ test('native read-only POSTs stay usable on read-only storage while mutations, e
       const before = durable!.slice(); failSave = true;
       await api(path + '/generate', 'POST', { blockIds }, 507); failSave = false;
       assert.deepEqual(durable, before); assert.equal((await api('/api/assets'))[0].referenced, false);
-      assert.equal((await api(path + '/generate', 'POST', { blockIds })).questionCount, 1);
+      const generated = await api(path + '/generate', 'POST', { blockIds });
+      assert.equal(generated.questionCount, 1);
+      const runId = generated.blocks[0].generationRunId;
+      assert.ok(runId);
       assert.equal((await api('/api/assets'))[0].referenced, true);
       assert.equal((await api('/api/assets/' + imageId, 'DELETE', undefined, 409)).error.code, 'ASSET_IN_USE');
       await runtime.close(); runtime = await createLocalRuntime(sql, seed, storage, { dailyPushScheduler: false });
@@ -98,7 +101,12 @@ test('native read-only POSTs stay usable on read-only storage while mutations, e
       await api('/api/assets/' + imageId, 'DELETE', undefined, 409);
       failSave = true; await api(path, 'DELETE', undefined, 507); failSave = false;
       assert.equal((await api('/api/assets'))[0].referenced, true);
-      await api(path, 'DELETE'); assert.equal((await api('/api/assets'))[0].referenced, false);
+      await api(path, 'DELETE');
+      // Unlike the editable task, the retained AI response still refers to this image.
+      assert.equal((await api('/api/assets'))[0].referenced, true);
+      await api('/api/assets/' + imageId, 'DELETE', undefined, 409);
+      await api('/api/ai/runs/' + runId, 'DELETE');
+      assert.equal((await api('/api/assets'))[0].referenced, false);
       await api('/api/assets/' + imageId, 'DELETE');
     } finally { await new Promise<void>(done => provider.close(() => done())); }
   });

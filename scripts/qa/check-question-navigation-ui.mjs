@@ -54,6 +54,17 @@ try{
  checks.push('反馈核对复用完整题面与判分键，小题空解答不错误回退父题答案，也不混入学习或管理操作');
  await go('questions');await page.getByRole('button',{name:/^筛选/}).click();assert.equal(await page.getByLabel('内容属性',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:/^筛选/}).getAttribute('aria-expanded'),'true');await go('papers/new/manual');await page.getByRole('button',{name:/^筛选/}).click();await page.getByLabel('内容属性',{exact:true}).waitFor();
  checks.push('题库仅保留顶部内容属性tab，组卷完整筛选仍可使用，展开状态提供可访问性提示');
+ const legacy=['new','review','import-template'].map(id=>({id,title:'旧题入口'+id,type:'short_answer',status:'published',stemMarkdown:'从备份恢复的题目 '+id}));
+ await api('/api/import','POST',{mode:'merge',data:{schemaVersion:1,domains:[],categories:[],tags:[],questions:legacy,documents:[],papers:[]}});
+ for(const item of legacy){
+  await go('search?q='+encodeURIComponent(item.title));
+  await page.locator('.unified-result-open[href^="#/questions/'+item.id+'/detail?"]').click();
+  await page.getByRole('heading',{name:item.title,exact:true}).waitFor();
+  await page.getByRole('button',{name:'题目操作',exact:true}).click();
+  await page.getByRole('menuitem',{name:'编辑题目',exact:true}).click();
+  await wait(async()=>await title().inputValue()===item.title,'restored question editor');
+ }
+ checks.push('备份中与新建、审核或模板同名的旧题可从搜索进入详情，并编辑原题');
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);await writeFile(resolve(folder,'report.json'),JSON.stringify({passed:checks.length,checks,errors,external,database:':memory:',provider:'loopback-only'},null,2));console.log(JSON.stringify({passed:checks.length,checks}));
 }catch(error){await page?.screenshot({path:resolve(folder,'failure.png'),fullPage:true}).catch(()=>{});await writeFile(resolve(folder,'failure.json'),JSON.stringify({error:String(error.stack||error),checks,errors,external,stderr,url:page?.url()},null,2));throw error;}
 finally{await browser?.close();server.kill('SIGTERM');if(server.exitCode===null)await Promise.race([new Promise(done=>server.once('exit',done)),delay(3000)]);if(server.exitCode===null)server.kill('SIGKILL');}

@@ -3,7 +3,7 @@ import { ExternalLink, Search, Sparkles, X } from 'lucide-react';
 import type { Question } from '../../../shared/models/types';
 import { typeLabels } from '../../../shared/models/types';
 import type { AiSimilarQuestionsResult, SimilarQuestionsResponse } from '../../../shared/models/similar-questions';
-import { idPath, qs, useResource } from '../../shared/lib/api';
+import { href, idPath, questionApiPath, qs, useResource } from '../../shared/lib/api';
 import { ActionDropdown } from '../../shared/ui/action-dropdown';
 import { Empty, ErrorNotice, Field, Loading, Pagination, QuestionMeta, useApp } from '../../shared/ui/components';
 import { QuestionContent } from '../../shared/ui/content-notices';
@@ -74,7 +74,7 @@ export function SimilarQuestionsPanel({ questionId, partId, initialMode = 'searc
 
 function SimilarQuestionRow({ questionId, question, title, type, reason }: { questionId: string; question?: Question; title: string; type?: string; reason: string }) {
   const [open, setOpen] = useState(false);
-  const resource = useResource<Question>(open && !question ? `/api/questions/${idPath(questionId)}` : null);
+  const resource = useResource<Question>(open && !question ? questionApiPath(questionId) : null);
   const value = question || resource.data;
   const answers = (values: string[]) => values.length ? <p><strong>正确答案：</strong>{values.map(answer => answer === 'true' ? '对' : answer === 'false' ? '错' : answer).join('、')}</p> : null;
   return <article className="similar-question-row">
@@ -85,7 +85,7 @@ function SimilarQuestionRow({ questionId, question, title, type, reason }: { que
         <QuestionMeta question={value} compact /><QuestionContent questionType={value.type}>{value.stemMarkdown}</QuestionContent><QuestionStructuredBody question={value} />
         {value.options.map(option => <div className="similar-question-option" key={option.key}><strong>{option.key}</strong><QuestionContent>{option.text}</QuestionContent></div>)}
         <details className="similar-question-answer"><summary>查看答案与解析</summary>{answers(value.correctAnswers)}<QuestionStructuredBody question={value} showAnswers /><QuestionContent>{value.answerMarkdown}</QuestionContent><QuestionContent>{value.explanationMarkdown}</QuestionContent></details>
-        <a className="button" href={`#/questions/${idPath(questionId)}`} target="_blank" rel="noopener noreferrer">在题库中查看<ExternalLink size={14} /></a>
+        <a className="button" href={href('questions', questionId)} target="_blank" rel="noopener noreferrer">在题库中查看<ExternalLink size={14} /></a>
       </div> : null)}
     </details>
     <p className="similar-question-reason">{reason}</p>

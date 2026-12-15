@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, MessageSquareWarning, Send } from 'lucide-react';
 import type { Question } from '../../../shared/models/types';
 import { QUESTION_FEEDBACK_KIND_LABELS, type QuestionFeedbackInput, type QuestionFeedbackKind, type QuestionFeedbackSummary } from '../../../shared/models/question-feedback';
-import { idPath, send, useResource } from '../../shared/lib/api';
+import { questionApiPath, send, useResource } from '../../shared/lib/api';
 import { ErrorNotice, Field, Loading, Modal, useApp } from '../../shared/ui/components';
 import { notifyFeedbackChanged, useFeedbackSummary, useFeedbackSummaries } from './feedback-state';
 import {QualitySource} from '../content-quality/quality-source';
@@ -20,7 +20,7 @@ export function ReportQuestionAction({ questionId, partId, snapshotDifferent = f
 }
 
 export function ReportQuestionDialog({ questionId, partId, snapshotDifferent = false, onClose }: { questionId: string; partId?: string; snapshotDifferent?: boolean; onClose: () => void }) {
-  const { toast } = useApp(), source = useResource<Question>(`/api/questions/${idPath(questionId)}`);
+  const { toast } = useApp(), source = useResource<Question>(questionApiPath(questionId));
   const [kind, setKind] = useState<QuestionFeedbackKind>('answer'), [description, setDescription] = useState(''), [selectedPart, setSelectedPart] = useState(partId || '');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const part = selectedPart ? source.data?.parts?.find(value => value.id === selectedPart) : undefined;

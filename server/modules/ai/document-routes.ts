@@ -20,7 +20,7 @@ export function registerAiDocumentRoutes(app: FastifyInstance, store: Store, opt
     return paged ? { items, page, pageSize, total: Number(database.one(database.query.selectFrom('ai_import_jobs').select(eb => eb.fn.countAll<number>().as('count')))!.count) } : items;
   });
   app.post('/api/ai/document-jobs', {bodyLimit:AI_IMPORT_REQUEST_BYTES}, async (request, reply) => reply.code(201).send(createDocumentJob(store, request.body)));
-  app.get('/api/ai/document-jobs/:id', async request => documentView(documentJob(store, parse(id, (request.params as any).id))));
+  app.get('/api/ai/document-jobs/:id', async request => documentView(store, documentJob(store, parse(id, (request.params as any).id))));
   app.delete('/api/ai/document-jobs/:id', async request => deleteDocumentJob(store, parse(id, (request.params as any).id)));
   app.post('/api/ai/document-jobs/:id/plan', async (request, reply) => runAiAction(request, reply, context => processDocumentJob(store, parse(id, (request.params as any).id), 'plan', request.body, context), options));
   app.post('/api/ai/document-jobs/:id/generate', async (request, reply) => runAiAction(request, reply, context => processDocumentJob(store, parse(id, (request.params as any).id), 'generate', request.body, context), options));

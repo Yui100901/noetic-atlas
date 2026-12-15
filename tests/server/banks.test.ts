@@ -54,7 +54,13 @@ test('new custom question IDs cannot collide with UI or template routes and reje
   for (const reserved of ['new', 'review', 'import', 'import-template']) {
     const single = result(await app.inject({ method: 'POST', url: '/api/questions', payload: minimal(reserved) }), 400);
     assert.equal(single.error.code, 'QUESTION_ID_RESERVED');
-    const batch = result(await bulk(app, [minimal('rollback-' + reserved), minimal(reserved)]), 400);
+    const questions = [minimal('rollback-' + reserved), minimal(reserved)];
+    for (const enabled of [false, true]) {
+      const preview = result(await app.inject({ method: 'POST', url: '/api/questions/import-preview',
+        payload: { data: envelope(questions), dedup: { enabled } } }), 400);
+      assert.equal(preview.error.code, 'QUESTION_ID_RESERVED');
+    }
+    const batch = result(await bulk(app, questions), 400);
     assert.equal(batch.error.code, 'QUESTION_ID_RESERVED');
     result(await app.inject('/api/questions/rollback-' + reserved), 404);
   }
@@ -65,6 +71,26 @@ test('new custom question IDs cannot collide with UI or template routes and reje
   assert.equal(result(await app.inject('/api/questions/MY-CUSTOM-001')).id, single.id);
   assert.equal(batch.added,0);assert.equal(batch.items[0].id,single.id);result(await app.inject('/api/questions/MY-CUSTOM-002'),404);
   assert.equal(result(await app.inject('/api/questions/import-template')).format, 'learning-new-questions');
+});
+
+test('restored question IDs colliding with actions still open from search and notes', async t => {
+  const app = await fixture(t);
+  const questions = ['new', 'review', 'import', 'import-template', 'ordinary'].map(id =>
+    minimal(id, { title: '旧库题目' + id, status: 'published' }));
+  const data = { schemaVersion: 1, domains: [], categories: [], tags: [], questions, documents: [], papers: [] };
+  result(await app.inject({ method: 'POST', url: '/api/import', payload: { mode: 'merge', data } }));
+  const found = result(await app.inject('/api/search?q=' + encodeURIComponent('旧库题目')));
+  assert.equal(found.total, questions.length);
+  for (const { id } of questions) {
+    const path = '/questions/' + id + (id === 'ordinary' ? '' : '/detail');
+    assert.equal(found.items.find((item: any) => item.id === id).href, '#' + path);
+    assert.equal(result(await app.inject('/api' + path)).id, id);
+  }
+  result(await app.inject({ method: 'PUT', url: '/api/study/review', payload: { notes: '旧库笔记' } }));
+  const note = result(await app.inject('/api/search?q=' + encodeURIComponent('旧库笔记')));
+  assert.equal(note.items[0].href, '#/questions/review/detail');
+  assert.equal(result(await app.inject('/api/questions/import-template')).format, 'learning-new-questions');
+  assert.deepEqual(result(await app.inject('/api/questions/ordinary/detail')), result(await app.inject('/api/questions/ordinary')));
 });
 
 test('removed collection CRUD is absent, and obsolete filters cannot silently broaden new requests', async t => {

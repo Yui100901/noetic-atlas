@@ -3,13 +3,13 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, Check, Search, Sparkles, X } from 'lucide-react';
 import { QUESTION_FEEDBACK_KIND_LABELS, QUESTION_FEEDBACK_STATUS_LABELS, QUESTION_FEEDBACK_VERDICT_LABELS, type FeedbackCandidates, type QuestionFeedbackStatus, type QuestionFeedbackView } from '../../../shared/models/question-feedback';
 import type { Question } from '../../../shared/models/types';
-import { idPath, localDate, send, useResource } from '../../shared/lib/api';
+import { idPath, questionApiPath, localDate, send, useResource } from '../../shared/lib/api';
 import { ErrorNotice, Field, Loading, Markdown } from '../../shared/ui/components';
 import { notifyFeedbackChanged } from './feedback-state';
 
 const relationLabels: Record<string, string> = { similar: '相似内容', conflict: '可能冲突', supports: '支持反馈', unrelated: '关联不足' };
 export function FeedbackDetail({ feedback, busy, onReview, onUpdated, onClose, embedded = false }: { feedback: QuestionFeedbackView; busy: boolean; onReview: () => void; onUpdated: (feedback: QuestionFeedbackView) => void; onClose: () => void; embedded?: boolean }) {
-  const source = useResource<Question>(!embedded && feedback.sourceAvailable ? `/api/questions/${idPath(feedback.questionId)}` : null);
+  const source = useResource<Question>(!embedded && feedback.sourceAvailable ? questionApiPath(feedback.questionId) : null);
   const [compare, setCompare] = useState(false), [note, setNote] = useState(feedback.note || ''), [saving, setSaving] = useState(false), [error, setError] = useState('');
   const candidates = useResource<FeedbackCandidates>(compare ? `/api/question-feedback/${idPath(feedback.id)}/candidates` : null);
   useEffect(() => { setCompare(false); setNote(feedback.note || ''); setError(''); }, [feedback.id]);

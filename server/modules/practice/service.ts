@@ -1,3 +1,4 @@
+import { questionHref } from '../../../shared/questions/routes.js';
 import {forwardCardGradingTitle,reverseCardGradingRequirements,reverseCardGradingTitle} from '../../../shared/questions/directional-grading.js';
 import { applyQuestionRubrics, inheritedRubrics } from './grading-requirements.js';
 import {questionStemMarkdown} from '../../../shared/questions/blank-markers.js';
@@ -417,6 +418,6 @@ export function paperMarkdown(paper: StoredPaper, answers: boolean): string {
     ...(q.groupId && q.partIndex === 0 ? [`## 公共材料：${q.groupTitle}`, '', q.groupStemMarkdown || '', ''] : []),
     `## ${i + 1}. ${q.title}`, '', `题号：${q.id} · D${q.difficulty}/L${q.depth}/F${q.frequency}${scoring.enabled ? ` · ${scoring.questionPoints[q.id]} 分` : ' · 不计分'}`, '', questionStemMarkdown(q), '', ...q.options.map(o => `- ${o.key}. ${o.text}`), '',
     ...(q.blanks || []).map(b => `${b.label}：${answers ? b.answers.join(' / ') : '________________'}`), '',
-    `[定位原题与答案解析](#/questions/${encodeURIComponent(q.sourceQuestionId || q.id)})`, '', ...(answers ? [...(q.gradingRequirements?[`### ${forwardCardGradingTitle(q)}`,'',q.gradingRequirements,'']:[]),...(reverseCardGradingRequirements(q)?[`### ${reverseCardGradingTitle(q)}`,'',reverseCardGradingRequirements(q),'']:[]),'### 参考答案', '', q.answerMarkdown || q.correctAnswers.join('、'), '', '### 解析', '', q.explanationMarkdown, ''] : []),
+    `[定位原题与答案解析](${questionHref(q.sourceQuestionId || q.id)})`, '', ...(answers ? [...(q.gradingRequirements?[`### ${forwardCardGradingTitle(q)}`,'',q.gradingRequirements,'']:[]),...(reverseCardGradingRequirements(q)?[`### ${reverseCardGradingTitle(q)}`,'',reverseCardGradingRequirements(q),'']:[]),'### 参考答案', '', q.answerMarkdown || q.correctAnswers.join('、'), '', '### 解析', '', q.explanationMarkdown, ''] : []),
   ])].join('\n');
 }

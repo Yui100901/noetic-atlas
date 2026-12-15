@@ -9,9 +9,8 @@ import { z } from 'zod';
 import { importDedupOptionsSchema } from '../question-imports/schema.js';
 import { previewQuestionImport } from '../question-imports/service.js';
 import { readOnlyOperation } from '../../http/operation.js';
-import { importNewQuestionData } from './import-export.js';
+import { importNewQuestionData, normalizeNewQuestion } from './import-export.js';
 import { questionImportTemplate } from './import-template.js';
-import { normalizeQuestionBlankStems } from '../../../shared/questions/blank-markers.js';
 
 export function registerQuestionImportRoutes(app: FastifyInstance, store: Store) {
   app.post('/api/questions/import-preview', readOnlyOperation, (request) => {
@@ -21,12 +20,7 @@ export function registerQuestionImportRoutes(app: FastifyInstance, store: Store)
         .strict(),
       request.body,
     );
-    return previewQuestionImport(
-      store,
-      data.questions.map(normalizeQuestionBlankStems),
-      undefined,
-      dedup,
-    );
+    return previewQuestionImport(store, data.questions.map(normalizeNewQuestion), undefined, dedup);
   });
   // Static imports precede /questions/:id in the offline router.
   app.get('/api/questions/import-template', async (_request, reply) =>

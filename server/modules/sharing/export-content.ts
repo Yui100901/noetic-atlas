@@ -48,7 +48,7 @@ export function detachQuestionLinks<T>(
     if (typeof item === 'string')
       return item
         .replace(
-          /\[([^\]]+)\]\(#\/questions\/([^/\s)"?#]+)(?:\?[^)\s"]*)?\)/g,
+          /\[([^\]]+)\]\(#\/questions\/([^/\s)"?#]+)(?:\/detail)?(?:\?[^)\s"]*)?\)/g,
           (whole, label: string, target: string) =>
             mode === 'search'
               ? `[${label}](#/questions?search=${encodeURIComponent(decode(target))})`
@@ -57,7 +57,7 @@ export function detachQuestionLinks<T>(
                 : `${label}（关联题未包含在本文件）`,
         )
         .replace(
-          /(^|[\s("'<>])#\/questions\/([^/\s?#"'()<>\]]+)(?:\?[^)\s"'<>\]]*)?/g,
+          /(^|[\s("'<>])#\/questions\/([^/\s?#"'()<>\]]+)(?:\/detail\b)?(?:\?[^)\s"'<>\]]*)?/g,
           (whole, prefix: string, target: string) =>
             mode !== 'search' && chosen.has(decode(target))
               ? whole

@@ -1,5 +1,6 @@
 import { importQuestionContent } from '../../../shared/questions/import-dedup.js';
 import { materialLimitMessage } from '../../../shared/ai/import-limits.js';
+import { documentJobTaxonomy } from './document-taxonomy.js';
 import { prepareJobSources } from './document-sources.js';
 import { aiDocumentLinkSourcesSchema } from './document-schema.js';
 import { validateDocumentCitations } from '../library/sources.js';
@@ -31,8 +32,9 @@ export function documentSummary(job: Pick<StoredAiDocumentJob, keyof AiDocumentJ
   const { id, sourceName, sourceUrl, createdAt, updatedAt, status, blockCount, plannedBlocks, failedBlocks, generatedBlocks, questionCount, importedCount } = job;
   return { id, sourceName, ...(sourceUrl ? { sourceUrl } : {}), createdAt, updatedAt, status, blockCount, plannedBlocks, failedBlocks, generatedBlocks, questionCount, importedCount };
 }
-export function documentView(job: StoredAiDocumentJob): AiDocumentJob {
-  return { ...documentSummary(job), mode: job.mode, requirements: job.requirements, questionTypes: job.questionTypes, ...(job.difficulty ? { difficulty: job.difficulty } : {}), categoryIds: job.categoryIds, tagIds: job.tagIds, questionsPerBlock: job.questionsPerBlock, maxQuestions: job.maxQuestions, blocks: job.blocks.map(({ text: _private, ...block }) => block) };
+export function documentView(store: Store, job: StoredAiDocumentJob): AiDocumentJob {
+  const { refs, unavailable } = documentJobTaxonomy(store, job);
+  return { ...documentSummary(job), mode: job.mode, requirements: job.requirements, questionTypes: job.questionTypes, ...(job.difficulty ? { difficulty: job.difficulty } : {}), ...refs, ...(unavailable ? { taxonomyUnavailable: true } : {}), questionsPerBlock: job.questionsPerBlock, maxQuestions: job.maxQuestions, blocks: job.blocks.map(({ text: _private, ...block }) => block) };
 }
 function save(store: Store, job: StoredAiDocumentJob) {
   Object.assign(job, aiDocumentCounts(job.blocks));
@@ -68,7 +70,7 @@ export function createDocumentJob(store: Store, body: unknown): AiDocumentJob {
   if (!blocks.length) fail(400, 'AI_DOCUMENT_EMPTY', '未找到可分析的正文，请先检查本机提取结果');
   if (blocks.length > limits.blocks) fail(413, 'AI_DOCUMENT_TOO_MANY_BLOCKS', `资料拆分后超过${limits.blocks}块，请缩小范围`);
   const date = now(), job: StoredAiDocumentJob = { id: makeId('document-job'), sourceName: input.sourceName, ...(input.sourceUrl ? { sourceUrl: input.sourceUrl } : {}), createdAt: date, updatedAt: date, status: 'pending', ...aiDocumentCounts(blocks), mode: input.mode, requirements: input.requirements, questionTypes: input.questionTypes, ...(input.difficulty ? { difficulty: input.difficulty } : {}), categoryIds: input.categoryIds, tagIds: input.tagIds, questionsPerBlock: input.questionsPerBlock, maxQuestions: input.maxQuestions, blocks };
-  store.database.putRecord('ai_import_jobs', job.id, job); return documentView(job);
+  store.database.putRecord('ai_import_jobs', job.id, job); return documentView(store, job);
   });
 }
 function enter(store: Store, id: string) {
@@ -103,8 +105,8 @@ export async function processDocumentJob(store: Store, id: string, stage: 'plan'
       if (candidates.some(block => block.planStatus !== 'completed')) fail(409, 'AI_DOCUMENT_PLAN_REQUIRED', '请先完成所选资料块的AI总结，再生成题目');
       if ([...counts.values()].some(count => count > job.questionsPerBlock)) fail(400, 'AI_DOCUMENT_BLOCK_QUESTION_LIMIT', '本轮每块题量不能高于创建任务时确认的上限');
       if ([...counts.values()].reduce((sum, count) => sum + count, 0) + job.questionCount > job.maxQuestions) fail(400, 'AI_DOCUMENT_QUESTION_BUDGET', '本轮最大题量超过任务剩余预算，请降低本轮每块题量或减少选块数量');
-      store.validateRefs(job);
     }
+    const { refs } = documentJobTaxonomy(store, job);
     const known = new Set(job.blocks.flatMap(block => block.questions.map(questionKey)));
     for (let index = 0; index < candidates.length; index++) {
       const block = candidates[index]!;
@@ -121,7 +123,7 @@ export async function processDocumentJob(store: Store, id: string, stage: 'plan'
           block.planRunId = completed(store, 'document_plan', job, block, { title: result.title, summary: result.summary, topics: result.topics, sourceName: block.sourceName, label: block.label }, diagnostics?.attempts.at(-1)?.model ?? settings.model, diagnostics);
         } else {
           const count = block.generationQuestionLimit!, material = { text: block.text, summary: block.summary, topics: block.topics, sourceName: block.sourceName, label: block.label };
-          const importInput = { text: block.text, sourceName: block.sourceName, ...(job.sourceUrl ? { sourceUrl: job.sourceUrl } : {}), mode: job.mode, requirements: job.requirements, questionTypes: job.questionTypes, ...(job.difficulty ? { difficulty: job.difficulty } : {}), categoryIds: job.categoryIds, tagIds: job.tagIds, count };
+          const importInput = { text: block.text, sourceName: block.sourceName, ...(job.sourceUrl ? { sourceUrl: job.sourceUrl } : {}), mode: job.mode, requirements: job.requirements, questionTypes: job.questionTypes, ...(job.difficulty ? { difficulty: job.difficulty } : {}), ...refs, count };
           const result = await auditAiOperation(store, 'document_generate', async child => {
             const proposed = await requestAiJson(settings, importTask(importInput), { questions: [{ title: 'string', type: '按要求的有效题型', stemMarkdown: 'string', answerMarkdown: 'string', explanationMarkdown: '推导和知识依据', difficulty: job.difficulty || '1至4', options: [], correctAnswers: [] }], taxonomySuggestions: { domains: [], categories: [], tags: [] } }, material, importResultSchema, [], child);
             const finalized = finalizeImport(importInput, proposed);
@@ -150,7 +152,7 @@ export async function processDocumentJob(store: Store, id: string, stage: 'plan'
       save(store, job);
       if (context?.signal?.aborted) break;
     }
-    return documentView(job);
+    return documentView(store, job);
   } finally { leave(); }
 }
 /** Preview and commit share normalization, including saved textbook citations. */
@@ -162,11 +164,12 @@ function prepareDocumentImport(store: Store, id: string, body: unknown) {
   const edits = new Map(input.questions?.map(item => [item.blockId, item.questions]));
   if (edits.size !== (input.questions?.length || 0) || [...edits.keys()].some(blockId => !input.blockIds.includes(blockId))) fail(400, 'AI_DOCUMENT_EDIT_SCOPE', '编辑预览含重复或未选择的资料块');
   const sourceCache = new Map();
+  const { refs } = documentJobTaxonomy(store, job);
   const groups = selected.map(block => {
     const proposed = edits.get(block.id) || block.questions;
     if (proposed.length > block.questions.length) fail(400, 'AI_DOCUMENT_EDIT_LIMIT', '编辑预览不能增加本批题量，请另行创建新题');
     const questions = proposed.map(question => {
-      const candidate = parse(questionSchema, { ...question, id: undefined, status: 'pending', categoryIds: job.categoryIds, tagIds: job.tagIds, sourceDocument: block.sourceName, sourceAnchor: sourceAnchor(block), documentLinks: block.sourceCitation ? [block.sourceCitation] : undefined, createdAt: undefined, updatedAt: undefined });
+      const candidate = parse(questionSchema, { ...question, id: undefined, status: 'pending', ...refs, sourceDocument: block.sourceName, sourceAnchor: sourceAnchor(block), documentLinks: block.sourceCitation ? [block.sourceCitation] : undefined, createdAt: undefined, updatedAt: undefined });
       store.validateRefs(candidate); validateAssetReferences(store, candidate, getSettings(store)); validateDocumentCitations(store, candidate, true, sourceCache);
       return candidate;
     });
@@ -193,7 +196,7 @@ export function importDocumentJob(store: Store, id: string, body: unknown) {
         offset = end;
       }
       checkPreviewSize(job);
-      save(store, job); return { ...result, job: documentView(job) };
+      save(store, job); return { ...result, job: documentView(store, job) };
     });
   } finally { leave(); }
 }
@@ -215,8 +218,8 @@ export function linkDocumentJobSources(store:Store,id:string,body:unknown){
     const job=documentJob(store,id);
     if(job.updatedAt!==input.expectedUpdatedAt)fail(409,'AI_DOCUMENT_VERSION_CONFLICT','教材任务已更新，请刷新后重新关联');
     const unlinked=job.blocks.filter(block=>!block.sourceCitation);
-    if(!unlinked.length)return {job:documentView(job),linked:0,skipped:0};
-    const sections=prepareJobSources(store,{...job,saveSources:true,sections:unlinked.map(block=>({text:block.text,label:block.label,sourceName:block.sourceName}))});
+    if(!unlinked.length)return {job:documentView(store, job),linked:0,skipped:0};
+    const sections=prepareJobSources(store,{...job,...documentJobTaxonomy(store,job).refs,saveSources:true,sections:unlinked.map(block=>({text:block.text,label:block.label,sourceName:block.sourceName}))});
     let linked=0,skipped=0;const sourceCache=new Map();
     const assetKey = store.database.imports.assetResolver();
     const content = (question: QuestionInput) => importQuestionContent(question, assetKey);
@@ -242,6 +245,6 @@ export function linkDocumentJobSources(store:Store,id:string,body:unknown){
       }
     }
     checkPreviewSize(job);
-    save(store,job);return {job:documentView(job),linked,skipped};
+    save(store,job);return {job:documentView(store, job),linked,skipped};
   });}finally{leave();}
 }

@@ -1,3 +1,4 @@
+import { detachPaperFilter, detachDraftFilters } from '../practice/paper-filter-references.js';
 import { validateStoredRubrics } from '../practice/grading-requirements.js';
 import {migrateFeedbackQualityIssues} from '../content-quality/feedback-links.js';
 import {retireMissingSourceIssues,retireMissingExplanationIssues} from '../content-quality/maintenance.js';
@@ -86,8 +87,24 @@ export const migrationEnvelopeSchema = z.preprocess(
 );
 
 export function exportData(store: Store) {
-  return { schemaVersion: 1, exportedAt: now(), ...Object.fromEntries(tables.map(table => [dataKey(table), store.all(table)])) };
+  const records = Object.fromEntries(tables.map(table => [dataKey(table), store.all(table)]));
+  const paperIds = new Set(records.papers.map(paper => paper.id));
+  const missing = (id: string) => !paperIds.has(id);
+  for (const paper of records.papers) detachPaperFilter(paper.filters, missing);
+  for (const draft of records.paperDrafts) detachDraftFilters(draft.state, missing);
+  return { schemaVersion: 1, exportedAt: now(), ...records };
 }
+/** A new installation may already have a default row. Preview and merge must
+ * agree on whether to restore the one system settings record in the backup. */
+export function migrationSettingsCounts(store: Store, settings: readonly unknown[]) {
+  if (!settings.length) return { added: 0, skipped: 0 };
+  const { updatedAt: _defaultTime, ...defaults } = DEFAULT_SETTINGS;
+  const { updatedAt: _currentTime, ...current } = getSettings(store);
+  return JSON.stringify(current) === JSON.stringify(defaults)
+    ? { added: 1, skipped: 0 }
+    : { added: 0, skipped: 1 };
+}
+
 export function importData(store: Store, raw: unknown) {
   if (raw && typeof raw === 'object' && Object.hasOwn(raw, 'format')) fail(400, 'CONTENT_IMPORT_PURPOSE_MISMATCH', '此入口只接受可信迁移备份。分享包或新增题目包请使用对应导入入口，新增题目仍须审核');
   const data = parse(migrationEnvelopeSchema, raw);
@@ -120,12 +137,8 @@ export function importData(store: Store, raw: unknown) {
       if(existing&&existing.dataBase64!==asset.dataBase64&&maintenanceAssets.has(asset.id))fail(409,'QUESTION_MAINTENANCE_ASSET_CONFLICT','题目草稿或修订附件ID与本机不同文件冲突，请使用独立数据库完整恢复，未合并任何数据');
     }
     insert('assets', data.assets);
-    // An untouched installation may restore its original preferences. A merge
-    // into an already configured installation retains the local preferences.
-    const current = getSettings(store), { updatedAt: _defaultTime, ...defaultValues } = DEFAULT_SETTINGS, { updatedAt: _currentTime, ...currentValues } = current;
-    if (data.settings.length && JSON.stringify(currentValues) === JSON.stringify(defaultValues)) {
-      store.put('settings', 'system', data.settings[0]); result.settings = { added: 1, skipped: 0 };
-    } else insert('settings', data.settings);
+    result.settings = migrationSettingsCounts(store, data.settings);
+    if (result.settings.added) store.put('settings', 'system', data.settings[0]!);
     insert('domains', data.domains); insert('tags', data.tags);
     // Parent records may appear in any order. Validate all inserted categories
     // only after the full set exists; any failure rolls back every table.
@@ -142,6 +155,8 @@ export function importData(store: Store, raw: unknown) {
     store.validateTaxonomyReferences();
     validateDailyPushConfiguration(store, getSettings(store).dailyPush);
     const papers: StoredPaper[] = [];
+    const paperIds = new Set(data.papers.map(paper => paper.id));
+    const missingPaper = (id: string) => !paperIds.has(id) && !store.get('papers', id);
     for (const p of data.papers) {
       if (p.id === QUICK_PAPER_ID) fail(400, 'RESERVED_PAPER_ID', '随机单题标识不能用作题集ID');
       if (p.organization === 'domain' && !p.domainId) fail(400, 'PAPER_DOMAIN_REQUIRED', '领域专项题集缺少领域');
@@ -153,7 +168,7 @@ export function importData(store: Store, raw: unknown) {
         if (p.filters.categoryId) store.require('categories', p.filters.categoryId);
         // Cross-set selection is only an authoring convenience; the snapshot
         // remains authoritative if its source set is later removed.
-        if (p.filters.paperId && !store.get('papers', p.filters.paperId) && !data.papers.some(source => source.id === p.filters!.paperId)) fail(400, 'INVALID_REFERENCE', '题集筛选来源不存在');
+        detachPaperFilter(p.filters, missingPaper);
         for (const t of p.filters.tagIds || []) store.require('tags', t);
       }
       const snapshot = p.snapshot || p.questionIds.map(qid => store.require<Question>('questions', qid));
@@ -168,7 +183,10 @@ export function importData(store: Store, raw: unknown) {
     }
     insert('papers', papers);
     insert('daily_pushes', data.dailyPushes);
-    for (const draft of data.paperDrafts) validatePaperDraft(store, draft.state as PaperDraftState, { allowUnpublished: true });
+    for (const draft of data.paperDrafts) {
+      detachDraftFilters(draft.state, missingPaper);
+      validatePaperDraft(store, draft.state as PaperDraftState, { allowUnpublished: true });
+    }
     insert('paper_drafts', data.paperDrafts);
     for (const draft of data.documentDrafts) if (!store.get('document_drafts', draft.id)) validateDocumentDraftState(store, draft.state, true);
     insert('document_drafts', data.documentDrafts);

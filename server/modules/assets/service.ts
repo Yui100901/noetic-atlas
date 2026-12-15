@@ -19,6 +19,7 @@ import { fail, parse } from '../../core/validation.js';
 import { getSettings } from '../settings/service.js';
 import {
   assetReferenceSources,
+  requiredAssetSources,
   assetReferenceContent,
 } from '../../database/asset-reference-sources.js';
 import type { z } from 'zod';
@@ -69,7 +70,7 @@ export function validateAssetReferences(store: Store, record: unknown, limits?: 
     fail(400, 'MARKDOWN_ASSET_NOT_ALLOWED', 'Markdown 资料直接保存可编辑正文，不关联原始文件资产');
 }
 export function validateAllAssetReferences(store: Store) {
-  for (const source of assetReferenceSources) {
+  for (const source of requiredAssetSources) {
     // Source records are authoritative; the derived reference index cannot validate imports.
     const records =
       source === 'ai_import_jobs' ? store.database.records(source) : store.all(source);
@@ -88,7 +89,7 @@ export function validateAllAssetReferences(store: Store) {
 export function validateStartupAssetReferences(store: Store) {
   const d = store.database;
   if (d.startupValidation.pending('assets')) return validateAllAssetReferences(store);
-  for (const source of assetReferenceSources)
+  for (const source of requiredAssetSources)
     for (const ids of d.startupValidation.ids(source)) {
       const rows = d.all(d.query.selectFrom(source).select('data').where('id', 'in', ids));
       for (const row of rows) {
@@ -177,7 +178,7 @@ export function deleteAsset(store: Store, aid: string) {
       fail(
         409,
         'ASSET_IN_USE',
-        '文件仍被题目、题目编辑草稿或修订、学习资料、笔记、教材候选题或历史练习快照引用，请保留文件以便查看和迁移',
+        '文件仍被题目、题目编辑草稿或修订、学习资料、笔记、教材候选题、AI 处理记录或历史练习快照引用，请保留文件以便查看和迁移',
       );
     store.remove('assets', aid);
     return { ok: true, deleted: aid };

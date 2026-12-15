@@ -1,3 +1,4 @@
+import type { ImportDedupAction } from '../models/import-dedup.js';
 import type { QuestionInput, QuestionType } from '../models/types.js';
 import type { AiImportMode } from './ai.js';
 import type { DocumentCitation } from '../models/document-citations.js';
@@ -62,7 +63,9 @@ export interface AiDocumentBlock {
   planFailure?: AiDocumentFailure;
   generationFailure?: AiDocumentFailure;
   questions: QuestionInput[];
+  /** Positional mappings from confirmed candidates. Multiple candidates may share one ID. */
   importedQuestionIds: string[];
+  importActions?: Array<ImportDedupAction | 'new' | 'exact'>;
   planRunId?: string;
   generationRunId?: string;
   generationQuestionLimit?: number;
@@ -80,6 +83,7 @@ export interface AiDocumentJobSummary {
   failedBlocks: number;
   generatedBlocks: number;
   questionCount: number;
+  /** Number of confirmed candidates, including reuse and keep decisions. */
   importedCount: number;
 }
 export interface AiDocumentJob extends AiDocumentJobSummary {

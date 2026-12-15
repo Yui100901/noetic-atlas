@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Store } from '../../server/core/store.js';
+import { ensureSettings, getSettings } from '../../server/modules/settings/service.js';
+import {
+  exportDataPackage,
+  importDataPackage,
+  previewDataPackage,
+} from '../../server/modules/transfer/packages.js';
 import { buildApp } from '../../server/index.js';
 import {
   packageImportInputSchema,
@@ -269,4 +276,36 @@ test('exported migration packages preserve an intentionally cleared question his
     0,
     'export does not recreate cleared detail history',
   );
+});
+
+test('trusted migration ZIP previews the same settings decision it commits', async (t) => {
+  const database = () => {
+    const store = new Store(':memory:');
+    t.after(() => store.database.close());
+    return store;
+  };
+  const source = database();
+  source.put('settings', 'system', { ...getSettings(source), theme: 'dark', maxDraftsPerPaper: 1 });
+  const { dataBase64 } = await exportDataPackage(source, { kind: 'migration' });
+  for (const state of ['missing', 'initial', 'custom'] as const) {
+    const target = database();
+    if (state !== 'missing') ensureSettings(target);
+    if (state === 'custom')
+      target.put('settings', 'system', { ...getSettings(target), maxDraftsPerPaper: 5 });
+    const before = getSettings(target),
+      preview = await previewDataPackage(target, { dataBase64 }),
+      expected = state === 'custom' ? { added: 0, skipped: 1 } : { added: 1, skipped: 0 };
+    assert.deepEqual(preview.counts.settings, { ...expected, reused: 0, remapped: 0 });
+    assert.match(preview.warnings.join(''), state === 'custom' ? /保留本机配置/ : /采用备份配置/);
+    assert.deepEqual(getSettings(target), before);
+    const confirmed = await importDataPackage(target, {
+      dataBase64,
+      expectedFingerprint: preview.fingerprint,
+      confirmed: true,
+      confirmedTrusted: true,
+    });
+    assert.deepEqual(confirmed.counts.settings, preview.counts.settings);
+    assert.deepEqual((confirmed.result as any).counts.settings, expected);
+    assert.deepEqual(getSettings(target), state === 'custom' ? before : getSettings(source));
+  }
 });

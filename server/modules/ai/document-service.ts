@@ -1,3 +1,4 @@
+import { importQuestionContent } from '../../../shared/questions/import-dedup.js';
 import { materialLimitMessage } from '../../../shared/ai/import-limits.js';
 import { prepareJobSources } from './document-sources.js';
 import { aiDocumentLinkSourcesSchema } from './document-schema.js';
@@ -17,7 +18,7 @@ import { requestAiJson } from './provider.js';
 import { auditAiOperation, auditedFailure, aiFailureFromError } from './audit.js';
 import { assertAiActive } from './execution.js';
 import { finalizeImport, importTask } from './import.js';
-import { previewQuestionImport, applyQuestionImport } from '../question-imports/service.js';
+import { previewQuestionImport, applyQuestionImport, questionImportActions } from '../question-imports/service.js';
 import { importResultSchema } from './schema.js';
 import { aiDocumentCreateSchema, aiDocumentImportSchema, aiDocumentProcessSchema, aiDocumentSummarySchema, aiDocumentCounts, aiDocumentStatus, type StoredAiDocumentJob } from './document-schema.js';
 
@@ -137,9 +138,10 @@ export async function processDocumentJob(store: Store, id: string, stage: 'plan'
             return finalized;
           }, context, { jobId: job.id, batchId: block.id, onComplete: value => { diagnostics = value; } });
           assertAiActive(context);
-          block.questions = result.questions.map(question => parse(questionSchema, { ...question, sourceDocument: block.sourceName, sourceAnchor: sourceAnchor(block), documentLinks:block.sourceCitation?[block.sourceCitation]:undefined }));
+          const questions = result.questions.map(question => parse(questionSchema, { ...question, sourceDocument: block.sourceName, sourceAnchor: sourceAnchor(block), documentLinks:block.sourceCitation?[block.sourceCitation]:undefined }));
+          block.generationRunId = completed(store, 'document_generate', job, block, { ...result, questions }, diagnostics?.attempts.at(-1)?.model ?? settings.model, diagnostics);
+          block.questions = questions;
           block.questions.forEach(question => known.add(questionKey(question))); block.generationStatus = 'completed';
-          block.generationRunId = completed(store, 'document_generate', job, block, { ...result, questions: block.questions }, diagnostics?.attempts.at(-1)?.model ?? settings.model, diagnostics);
         }
       } catch (error) {
         const detail = failure(error, stage); block[state] = detail.code === 'AI_CANCELLED' ? 'cancelled' : 'failed';
@@ -181,12 +183,16 @@ export function importDocumentJob(store: Store, id: string, body: unknown) {
     return store.transaction(() => {
       const { input, job, groups, questions } = prepareDocumentImport(store, id, body);
       const result = applyQuestionImport(store, questions, input.dedup);
+      const actions = questionImportActions(result.dedup, input.dedup);
       let offset = 0;
       for (const { block, questions } of groups) {
-        const resolved = result.items.slice(offset, offset + questions.length); offset += questions.length;
-        block.questions = resolved.map(({ id: _id, createdAt: _created, updatedAt: _updated, ...question }) => parse(questionSchema, question));
-        block.importedQuestionIds = resolved.map(question => question.id);
+        const end = offset + questions.length;
+        block.questions = questions;
+        block.importedQuestionIds = result.items.slice(offset, end).map(question => question.id);
+        block.importActions = result.dedup.items.slice(offset, end).map(item => actions.get(item.key)!);
+        offset = end;
       }
+      checkPreviewSize(job);
       save(store, job); return { ...result, job: documentView(job) };
     });
   } finally { leave(); }
@@ -194,6 +200,11 @@ export function importDocumentJob(store: Store, id: string, body: unknown) {
 export function deleteDocumentJob(store: Store, id: string) {
   const leave = enter(store, id);
   try { return store.transaction(()=>{documentJob(store, id);const db=store.database;db.deleteRecord('ai_import_jobs',id);db.run(db.query.deleteFrom('ai_workspace_drafts').where(db.expressions.field('data','kind'),'=','document-job').where(db.expressions.field('data','contextId'),'=',id));return { ok: true };}); } finally { leave(); }
+}
+
+function checkPreviewSize(job: StoredAiDocumentJob) {
+  if (byteLength(JSON.stringify(job.blocks.flatMap(block => block.questions))) > 16_000_000)
+    fail(413, 'AI_DOCUMENT_RESULTS_TOO_LARGE', '任务预览超过16MB，请缩小编辑内容或拆分任务');
 }
 
 /** Upgrade a saved legacy job only after the user explicitly publishes its
@@ -207,18 +218,30 @@ export function linkDocumentJobSources(store:Store,id:string,body:unknown){
     if(!unlinked.length)return {job:documentView(job),linked:0,skipped:0};
     const sections=prepareJobSources(store,{...job,saveSources:true,sections:unlinked.map(block=>({text:block.text,label:block.label,sourceName:block.sourceName}))});
     let linked=0,skipped=0;const sourceCache=new Map();
+    const assetKey = store.database.imports.assetResolver();
+    const content = (question: QuestionInput) => importQuestionContent(question, assetKey);
     for(const [index,block] of unlinked.entries()){
       block.sourceCitation=sections[index]!.sourceCitation!;
       block.questions=block.questions.map(question=>({...question,documentLinks:[block.sourceCitation!]}));
+      // A legacy snapshot may be the retained target instead of the incoming
+      // question. Without a decision, require evidence in the generation run.
+      const legacyRun = !block.importActions && block.importedQuestionIds.length && block.generationRunId
+        ? store.database.getRecord<{ result?: { questions?: QuestionInput[] } }>('ai_runs', block.generationRunId)
+        : undefined;
+      const legacyCandidates = new Set(legacyRun?.result?.questions?.map(content));
       for(const [questionIndex,questionId] of block.importedQuestionIds.entries()){
         const question=store.get<Question>('questions',questionId),original=block.questions[questionIndex];
-        if(!question||!original||questionKey(question)!==questionKey(original)){skipped++;continue;}
+        if (!question || !original || block.importActions?.[questionIndex] === 'keep' ||
+            (!block.importActions && !legacyCandidates.has(content(original))) ||
+            content(question) !== content(original)) { skipped++; continue; }
         const links=question.documentLinks||[];
+        if (links.some(link => JSON.stringify(link) === JSON.stringify(block.sourceCitation))) { skipped++; continue; }
         const next={...question,documentLinks:[...links,block.sourceCitation],updatedAt:nextStamp(question.updatedAt)};
         if(next.documentLinks.length>30)fail(409,'QUESTION_SOURCE_LIMIT','部分题目的原文引用已达到30条，请先整理后再关联');
         validateDocumentCitations(store,next,true,sourceCache);store.put('questions',question.id,next);linked++;
       }
     }
+    checkPreviewSize(job);
     save(store,job);return {job:documentView(job),linked,skipped};
   });}finally{leave();}
 }

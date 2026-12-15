@@ -2,8 +2,7 @@ import { assertPaperCoverageForSave } from './paper-coverage.js';
 import { paperMetadataForCount } from '../../../shared/ai/paper-metadata.js';
 import { AI_IMPORT_REQUEST_BYTES, needsBatchedImport } from '../../../shared/ai/import-limits.js';
 import type { FastifyInstance } from 'fastify';
-import remarkParse from 'remark-parse';
-import { unified } from 'unified';
+import { markdownParser } from './image-text.js';
 import { z } from 'zod';
 import type { AiExecutionContext } from '../../../shared/ai/ai-progress.js';
 import { AI_GRADE_VERDICT_LABELS,aiScoreVerdict,normalizeAiGradeItem,type AiExplanation,type AiGradeResult,type AiGradeVerdict,type AiImportResult,type AiPaperPlanResult,type AiReviewResult,type AiRun } from '../../../shared/ai/ai.js';
@@ -67,7 +66,8 @@ export { getPublicAiSettings } from './settings.js';
 export function redactAiSecretsInDatabase(db: DatabaseConnection) {
   if (!db.hasTable('ai_settings')) return;
   for (const row of db.all(db.query.selectFrom('ai_settings').select(['id','data']))) {
-    db.putRecord('ai_settings', row.id, redactAiKeys(JSON.parse(row.data)));
+    // A portable copy can be opened directly, including on keyless endpoints.
+    db.putRecord('ai_settings', row.id, { ...redactAiKeys(JSON.parse(row.data)), enabled: false });
   }
   db.compact();
 }
@@ -100,7 +100,6 @@ function modelQuestion(q: Question | Record<string, any>) {
   const { study: _study, partStudies: _partStudies, createdAt: _created, updatedAt: _updated, sourceDocument: _sourceDocument, sourceAnchor: _sourceAnchor, resumePriority: _resumePriority, priority: _priority, ...record } = q as Record<string, unknown>; return record;
 }
 interface MarkdownImageNode { type: string; url?: string; identifier?: string; children?: MarkdownImageNode[]; value?: string }
-const markdownParser = unified().use(remarkParse);
 function markdownImageUrls(material: unknown, found = new Set<string>()): Set<string> {
   if (typeof material === 'string' && material.includes('![')) {
     // Match the same CommonMark constructs as the web Markdown renderer.
@@ -136,10 +135,13 @@ function collectImages(store: Store, material: unknown, settings: PrivateAiSetti
   if (!matches.length) return { images: [], warnings: [] };
   if (!settings.sendImages || !settings.supportsImages) return { images: [], warnings: ['题目含图但未发送给模型，需人工核对；此类结果不能自动通过审核。'] };
   const images: AiImage[] = []; const warnings: string[] = []; let size = 0;
-  for (const url of [...new Set(matches)]) {
+  const sent = new Set<string>();
+  for (const url of matches) {
     const aid = assetIdFromUrl(url), asset = aid ? store.get<AssetRecord>('assets', aid) : undefined;
     const inline = embeddedRasterImage(url); const bytes = asset?.mimeType.startsWith('image/') ? asset : inline;
     if (!bytes) { warnings.push('资料含远程、缺失或不支持的图片，未发送，需人工核对。'); continue; }
+    if (sent.has(bytes.dataBase64)) continue;
+    sent.add(bytes.dataBase64);
     size += bytes.dataBase64.length;
     if (images.length >= 8 || size > 8 * 1024 * 1024) { warnings.push('图片超过单次 8 张或约 6 MiB 的限制，部分图片未发送，需分批人工核对。'); continue; }
     images.push({ url: `data:${bytes.mimeType};base64,${bytes.dataBase64}`, label: asset?.filename || `内嵌图片 ${images.length + 1}` });

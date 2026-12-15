@@ -17,8 +17,13 @@ export const assetReferenceSources = [
   'question_drafts',
   'question_revisions',
   'ai_import_jobs',
+  'ai_runs',
   'focus_sessions',
 ] as const satisfies readonly RecordTable[];
+// AI history from earlier versions can contain dangling model-generated
+// URLs. Preserve its evidence and protect every file it still references.
+// New results and any application to an editable owner are validated on write.
+export const requiredAssetSources = assetReferenceSources.filter((source) => source !== 'ai_runs');
 export type AssetReferenceSource = (typeof assetReferenceSources)[number];
 
 /** Draft metadata and uploaded textbook source text are not published file
@@ -30,6 +35,7 @@ export function assetReferenceContent(source: AssetReferenceSource, record: unkn
     return { form, sources };
   }
   if (source === 'question_revisions') return (record as { content: unknown }).content;
+  if (source === 'ai_runs') return (record as { result?: unknown }).result;
   if (source === 'ai_import_jobs')
     return ((record as { blocks?: { questions?: unknown[] }[] }).blocks || []).flatMap(
       (block) => block.questions || [],

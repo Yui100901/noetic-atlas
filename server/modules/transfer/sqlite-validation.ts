@@ -64,9 +64,9 @@ export function validateSQLitePrivateRecords(store: Store) {
       )
         invalid('AI 推荐的题目引用无效');
     }
-    // Analysis history can outlive retained attempts and deleted source questions.
-    // Its structural IDs/context and managed asset references still must be valid.
-    validateAssetReferences(store, run);
+    // Historical AI output can predate attachment protection. Keep its
+    // validated structure and original text, even if a file went missing.
+    // Applying it to a question or note checks references again.
   }
   for (const value of store.database.records('ai_import_jobs')) {
     const job = validateStoredAiDocumentJob(value);

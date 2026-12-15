@@ -1,6 +1,7 @@
 import type { Category, Question, QuestionInput } from '../../../shared/models/types.js';
 import type {
   ImportDedupPreview,
+  ImportDedupAction,
   ImportDedupItem,
   ImportDedupCandidate,
   ImportDedupOptions,
@@ -473,6 +474,20 @@ export interface AppliedQuestionImport {
   idMap: Record<string, string>;
   dedup: ImportDedupPreview;
 }
+/** Exact copies of a skipped version must also skip its source citations.
+ * Textbook jobs persist these per-candidate actions for deferred linking. */
+export function questionImportActions(plan: ImportDedupPreview, options: ImportDedupOptions = {}) {
+  const decisions = new Map(options.decisions?.map(({ key, action }) => [key, action]));
+  const actions = new Map<string, ImportDedupAction | 'new' | 'exact'>();
+  for (const item of plan.items) {
+    const action = item.kind === 'similar' ? (decisions.get(item.key) ?? 'both') : item.kind;
+    actions.set(
+      item.key,
+      item.duplicateOf && actions.get(item.duplicateOf) === 'keep' ? 'keep' : action,
+    );
+  }
+  return actions;
+}
 export function prepareQuestionImport(
   store: Store,
   questions: QuestionInput[],
@@ -525,13 +540,7 @@ export function prepareQuestionImport(
           : value;
   const updates = new Map<string, Question>(),
     contentUpdates = new Set<string>();
-  const skippedSources = new Set(
-    (rawOptions.decisions || [])
-      .filter((decision) => decision.action === 'keep')
-      .map((decision) => decision.key),
-  );
-  for (const item of plan.items)
-    if (item.duplicateOf && skippedSources.has(item.duplicateOf)) skippedSources.add(item.key);
+  const actions = questionImportActions(plan, rawOptions);
   for (const item of plan.items) {
     const target = targets.get(item.key)!;
     if (updates.has(target)) continue;
@@ -612,7 +621,7 @@ export function prepareQuestionImport(
   for (const item of plan.items) {
     // Keeping an original skips a different incoming version, including its
     // copies. Its citations must not become evidence for the retained answer.
-    if (skippedSources.has(item.key)) continue;
+    if (actions.get(item.key) === 'keep') continue;
     const target = targets.get(item.key)!,
       base = updates.get(target) || store.get<Question>('questions', target);
     if (!base) continue;

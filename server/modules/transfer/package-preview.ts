@@ -16,7 +16,7 @@ import { collectAssetReferences, validateAssetReferences } from '../assets/servi
 import { assertNewQuestionId } from '../questions/import-export.js';
 import { previewConfiguration } from '../settings/configuration.js';
 import { planShareImport, type ShareImportPlan } from '../sharing/service.js';
-import { migrationDataKey as migrationKey } from './migration.js';
+import { migrationDataKey as migrationKey, migrationSettingsCounts } from './migration.js';
 import { canonicalPackageValue, packageRecordId } from './package-payload.js';
 import { previewQuestionImport } from '../question-imports/service.js';
 import { normalizeQuestionBlankStems } from '../../../shared/questions/blank-markers.js';
@@ -120,6 +120,10 @@ function countsForMigration(store: Store, data: any): Record<string, DataPackage
   for (const table of tables) {
     const key = migrationKey(table),
       rows = (data[key] || []) as Record<string, unknown>[];
+    if (table === 'settings') {
+      counts[key] = { ...zero(), ...migrationSettingsCounts(store, rows) };
+      continue;
+    }
     const count = (counts[key] = zero());
     const ids = rows.map((x) => packageRecordId(table, x)).filter((x): x is string => !!x);
     let existing = 0;
@@ -183,7 +187,11 @@ export function inspectDataPackage(
       preview.warnings = [
         '这是可信迁移包，将保留来源审核状态。只导入自己或可信来源的备份。',
         '已完成整包格式、摘要和重复ID检查；所有关联依赖将在确认导入的单一事务中再次验证，任一问题都会整包回滚。',
-        '同ID已有内容按迁移规则保留；本机仍为初始默认配置时可恢复备份配置。',
+        preview.counts.settings.added
+          ? '本机尚未自定义配置，导入时将采用备份配置。其他同 ID 内容按迁移规则保留。'
+          : preview.counts.settings.skipped
+            ? '本机已自定义配置，导入时将保留本机配置和同 ID 内容。'
+            : '备份中没有系统配置，导入时将保留本机配置和同 ID 内容。',
       ];
     } else {
       const entries = data.questions as Array<{ id?: string; title: string; updatedAt?: string }>;

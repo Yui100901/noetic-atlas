@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 const execute = promisify(execFile);
 const project = resolve(import.meta.dirname, '../..');
 
-test('fresh Windows checkout keeps generated license snapshots and font source notices byte-identical', async (t) => {
+test('fresh Windows checkout preserves LF in license notices, stylesheets and workflows', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'noetic-generated-line-endings-'));
   t.after(async () => {
     assert.equal(dirname(resolve(root)), resolve(tmpdir()));
@@ -51,6 +51,8 @@ test('fresh Windows checkout keeps generated license snapshots and font source n
     );
   await git('init', '--quiet', '--template=');
   const sourceFiles = [
+    'web/features/ai/ai-import-layout.css',
+    '.github/workflows/ci.yml',
     'public/licenses/KaTeX-MIT.txt',
     'public/licenses/mhchem-NOTICE.txt',
     'web/assets/fonts/OFL-NotoSansCJK.txt',

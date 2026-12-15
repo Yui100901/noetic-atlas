@@ -12,7 +12,7 @@ import {
   questionRevisionContent,
   questionRevisionDifferences,
 } from '../../../shared/questions/question-revisions';
-import { idPath, request } from '../lib/api';
+import { questionApiPath, request } from '../lib/api';
 import { usePagination } from '../lib/pagination';
 import {
   bulkImportDecision,
@@ -53,7 +53,7 @@ function ImportComparison({
       ? Promise.resolve(undefined)
       : candidate.incomingIndex !== undefined
         ? readIncoming(candidate.incomingIndex, controller.signal)
-        : request<QuestionInput>(`/api/questions/${idPath(candidate.id)}`, {
+        : request<QuestionInput>(questionApiPath(candidate.id), {
             signal: controller.signal,
           });
     void Promise.all([incoming, existing])

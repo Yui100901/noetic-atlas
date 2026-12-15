@@ -1,3 +1,4 @@
+import { questionHref as questionRoute, reservedQuestionId } from '../../../shared/questions/routes.js';
 import { literalMathMarkdown } from '../../../shared/math/markdown.js';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -137,7 +138,7 @@ function semantic(value: any, table: Table) {
 function mapQuestionLinks(value: any, map: (qid: string) => string): any {
   if (typeof value === 'string')
     return value.replace(
-      /(^|[\s("'<>])#\/questions\/([^/\s?#"'()<>\]]+)/g,
+      /(^|[\s("'<>])#\/questions\/([^/\s?#"'()<>\]]+)(?:\/detail\b)?/g,
       (_match, prefix: string, encoded: string) => {
         let qid = encoded;
         try {
@@ -155,7 +156,6 @@ function mapQuestionLinks(value: any, map: (qid: string) => string): any {
     );
   return value;
 }
-const questionRoute = (qid: string) => `#/questions/${encodeURIComponent(qid)}`;
 function questionLinks(value: any): string[] {
   const links: string[] = [];
   // Canonical key order also makes edge positions independent of JSON field order.
@@ -213,7 +213,7 @@ function questionImportTargets(existing: Question[], incoming: Question[]) {
   const fresh = new Map(
     incoming.map((q) => [
       q.id,
-      local.has(q.id) || ['new', 'review', 'import', 'import-template'].includes(q.id)
+      local.has(q.id) || reservedQuestionId(q.id)
         ? makeId('share-questions')
         : q.id,
     ]),
@@ -574,7 +574,7 @@ export function planShareImport(
           : candidates[offset];
     const reserved =
       table === 'questions'
-        ? ['new', 'review', 'import', 'import-template'].includes(source.id)
+        ? reservedQuestionId(source.id)
         : table === 'papers'
           ? ['new', 'preview', QUICK_PAPER_ID].includes(source.id)
           : table === 'question_banks' && ['new'].includes(source.id);

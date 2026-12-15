@@ -1,3 +1,4 @@
+import { questionHref } from '../../../shared/questions/routes.js';
 import { createHash } from 'node:crypto';
 import type { AttemptReviewOverview,ReviewCard,ReviewCardView,ReviewDirection,ReviewEvent,ReviewIdentity,ReviewQueue,ReviewQueueItem,ReviewRating } from '../../../shared/models/adaptive-review.js';
 import { REVIEW_DIRECTIONS,REVIEW_RATINGS,REVIEW_RATING_LABELS } from '../../../shared/models/adaptive-review.js';
@@ -312,7 +313,7 @@ export function reviewQueue(store: Store, input: { page: number; pageSize: numbe
     const overdue = dailyCalendar(new Date(dueAt), timeZone).dateKey < today, relearning = !!card && [1, 3].includes(card.memory.state);
     summary.due++; if (overdue) summary.overdue++; else summary.today++; if (relearning) summary.relearning++;
     if (input.kind === 'overdue' && !overdue || input.kind === 'today' && overdue || input.kind === 'relearning' && !relearning) return;
-    pending.push({ ...identity, ...(logicalDirection !== identity.direction ? {logicalDirection} : {}), ...(question.hasConcept ? {practiceKind:'concept' as const} : question.hasVocabulary ? {practiceKind:'vocabulary' as const} : {}), key: reviewCardId(identity), title: question.title, ...(identity.partId ? { partTitle: identity.partId } : {}), href: `#/questions/${encodeURIComponent(identity.questionId)}${identity.partId ? '?part=' + encodeURIComponent(identity.partId) : ''}`, card, dueAt, reason: card ? relearning ? 'relearning' : overdue ? 'overdue' : 'today' : 'legacy' });
+    pending.push({ ...identity, ...(logicalDirection !== identity.direction ? {logicalDirection} : {}), ...(question.hasConcept ? {practiceKind:'concept' as const} : question.hasVocabulary ? {practiceKind:'vocabulary' as const} : {}), key: reviewCardId(identity), title: question.title, ...(identity.partId ? { partTitle: identity.partId } : {}), href: questionHref(identity.questionId, identity.partId), card, dueAt, reason: card ? relearning ? 'relearning' : overdue ? 'overdue' : 'today' : 'legacy' });
   };
   for (const card of allCards) add(card, card.dueAt, card);
   for (const row of legacy) {

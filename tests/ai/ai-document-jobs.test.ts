@@ -9,6 +9,8 @@ import { registerAiRoutes } from '../../server/modules/ai/routes.js';
 import { registerAiDocumentRoutes } from '../../server/modules/ai/document-routes.js';
 import { documentJob, processDocumentJob } from '../../server/modules/ai/document-service.js';
 import { validateStoredAiDocumentJob } from '../../server/modules/ai/document-schema.js';
+import { registerTaxonomyRoutes } from '../../server/modules/taxonomy/routes.js';
+import { sqliteMigrationPlan } from '../../server/modules/transfer/sqlite-migration-plan.js';
 import { registerAssetRoutes } from '../../server/modules/assets/routes.js';
 import { assetIsReferenced, validateAllAssetReferences } from '../../server/modules/assets/service.js';
 
@@ -45,8 +47,8 @@ async function fixture(t: test.TestContext) {
   const address = `http://127.0.0.1:${(provider.address() as { port: number }).port}`;
   const app = Fastify({ bodyLimit: 16_000_000 });
   app.setErrorHandler((reason, _request, reply) => reason instanceof ApiError ? reply.code(reason.status).send({ error: { code: reason.code, message: reason.message, details: reason.details } }) : reply.code(500).send({ error: { code: 'INTERNAL', message: reason.message } }));
-  registerAiRoutes(app, store); registerAiDocumentRoutes(app, store); registerAssetRoutes(app, store);
-  const api = async (path: string, payload?: unknown, expected = 200, method?: 'GET' | 'POST' | 'DELETE') => {
+  registerAiRoutes(app, store); registerAiDocumentRoutes(app, store); registerAssetRoutes(app, store); registerTaxonomyRoutes(app, store);
+  const api = async (path: string, payload?: unknown, expected = 200, method?: 'GET' | 'POST' | 'DELETE' | 'PUT') => {
     if(expected === 200)payload=await reviewedAiImport(app,path,payload);
     const response = await app.inject({ url: path, method: method || (payload === undefined ? 'GET' : 'POST'), ...(payload === undefined ? {} : { payload }) });
     assert.equal(response.statusCode, expected, response.body); return response.json();
@@ -271,3 +273,88 @@ test('linked Markdown source rejects forged material, preserves split offsets, a
  const before=f.store.all('documents').length;
  await f.api('/api/ai/document-jobs',{confirmed:true,saveSources:true,sourceName:'bad',sections:[{text:'   '}],maxQuestions:2,questionsPerBlock:2},400);assert.equal(f.store.all('documents').length,before);
 });
+
+test('textbook jobs guard both assigned IDs through generation, without blocking renames or unrelated deletions', async t => {
+  const f = await fixture(t);
+  await f.api('/api/domains', { id: 'other', name: '其他' }, 201);
+  await f.api('/api/tags', { id: 'topic', domainId: 'computer', name: '基础' }, 201);
+  await f.api('/api/tags', { id: 'free', name: '未使用' }, 201);
+  const job = await f.create({ tagIds: ['topic'] });
+  const blockIds = ids(job);
+  await f.api(path(job, 'plan'), { blockIds });
+  await f.api(path(job, 'generate'), { blockIds });
+  const input = { confirmed: true, blockIds: blockIds.slice(0, 1) };
+  const preview = await f.api(path(job, 'import-preview'), input);
+  for (const url of ['/api/tags/topic', '/api/categories/python']) {
+    const deleted = await f.api(url, undefined, 409, 'DELETE');
+    assert.equal(deleted.error.code, 'TAXONOMY_IN_DOCUMENT_JOB');
+    const moved = await f.api(url, { name: '移动', domainId: 'other' }, 409, 'PUT');
+    assert.equal(moved.error.code, 'TAXONOMY_IN_DOCUMENT_JOB');
+    await f.api(url, { name: '改名', domainId: 'computer' }, 200, 'PUT');
+  }
+  await f.api('/api/tags/free', undefined, 200, 'DELETE');
+  const imported = await f.api(path(job, 'import'), {
+    ...input, dedup: { expectedFingerprint: preview.fingerprint },
+  });
+  assert.equal(imported.added, 1);
+  for (const question of imported.items) {
+    assert.deepEqual(question.categoryIds, ['python']);
+    assert.deepEqual(question.tagIds, ['topic']);
+  }
+});
+
+for (const broken of ['deleted', 'moved'] as const)
+  test(`legacy textbook with ${broken} taxonomy resumes and imports without reassigning private material`, async t => {
+    const f = await fixture(t);
+    await f.api('/api/domains', { id: 'other', name: '其他' }, 201);
+    await f.api('/api/tags', { id: 'topic', domainId: 'computer', name: '基础' }, 201);
+    const job = await f.create({ tagIds: ['topic'] });
+    const blockIds = ids(job);
+    await f.api(path(job, 'plan'), { blockIds });
+    await f.api(path(job, 'generate'), { blockIds: blockIds.slice(0, 1) });
+    const counts = (domainId?: string) =>
+      sqliteMigrationPlan(f.store, domainId ? { domainIds: [domainId] } : {}).preview.counts;
+    assert.equal(counts('computer').ai_import_jobs, 1);
+    assert.equal(counts('computer').ai_runs, 3);
+    // Simulate a database written by a version without assignment protection.
+    if (broken === 'deleted') {
+      f.store.remove('tags', 'topic');
+      f.store.remove('categories', 'python');
+      await f.api('/api/categories', { id: 'python', name: '新分类', domainId: 'other' }, 409);
+    } else {
+      const category = f.store.require('categories', 'python');
+      f.store.put('categories', category.id, { ...category, domainId: 'other' });
+    }
+    f.store.validateTaxonomyReferences();
+    const before = documentJob(f.store, job.id);
+    const detail = await f.api(path(job));
+    assert.equal(detail.taxonomyUnavailable, true);
+    assert.deepEqual(detail.categoryIds, []);
+    assert.deepEqual(detail.tagIds, []);
+    const input = { confirmed: true, blockIds: blockIds.slice(0, 1) };
+    const preview = await f.api(path(job, 'import-preview'), input);
+    assert.equal(preview.counts.new, 1);
+    assert.deepEqual(documentJob(f.store, job.id), before);
+    assert.equal(counts('other').ai_import_jobs, 0);
+    assert.equal(counts('other').ai_runs, 0);
+    assert.equal(counts().ai_import_jobs, 1);
+    const result = await f.api(path(job, 'import'), {
+      ...input, dedup: { expectedFingerprint: preview.fingerprint },
+    });
+    assert.equal(result.added, 1);
+    assert.deepEqual(result.items[0].categoryIds, []);
+    assert.deepEqual(result.items[0].tagIds, []);
+    assert.equal(result.items[0].status, 'pending');
+    assert.equal(f.requests.length, 3, 'no regeneration to repair an existing preview');
+    const resumed = await f.api(path(job, 'generate'), { blockIds });
+    assert.equal(resumed.generatedBlocks, 2);
+    assert.deepEqual(resumed.blocks[1].questions[0].categoryIds, []);
+    const linked = await f.api(path(job, 'link-sources'), {
+      confirmed: true, expectedUpdatedAt: resumed.updatedAt,
+    });
+    assert.equal(linked.linked, 1);
+    assert.deepEqual(f.store.all('documents')[0].categoryIds, []);
+    assert.equal(counts('other').ai_import_jobs, 0);
+    assert.equal(counts('other').ai_runs, 0);
+    validateStoredAiDocumentJob(documentJob(f.store, job.id));
+  });

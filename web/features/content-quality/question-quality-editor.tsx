@@ -6,7 +6,7 @@ import type {Question} from '../../../shared/models/types';
 import type {FeedbackReviewBatch,QuestionFeedbackView} from '../../../shared/models/question-feedback';
 import type {Paged} from '../../../shared/utils/pagination';
 import {QUALITY_RULE_LABELS,QUALITY_SEVERITY_LABELS,QUALITY_STATUS_LABELS,type QualityIssueDetail,type QualityIssueStatus,type QualityIssueView,type QualityQuestionGroup,type QualityScan} from '../../../shared/models/content-quality';
-import {idPath,localDate,qs,request,send,useResource} from '../../shared/lib/api';
+import {idPath, questionApiPath,localDate,qs,request,send,useResource} from '../../shared/lib/api';
 import {Empty,ErrorNotice,Field,Loading,Pagination} from '../../shared/ui/components';
 import {aiFailureMessage,useAiProgress} from '../ai/ai-progress';
 import {notifyFeedbackChanged} from '../quality-feedback/feedback-state';
@@ -46,7 +46,7 @@ export function QuestionQualityEditor({question,dirty,saving,initialIssueId=''}:
  async function perform(action:()=>Promise<QualityActionResult>):Promise<QualityActionResult>{
   if(locked.current)return{ok:false,message:'上一项操作尚未完成，请稍候。'};
   try{guard();locked.current=true;setBusy(true);setError('');setMessage('');++sequence.current;
-   const latest=await request<Question>(`/api/questions/${idPath(current.current.question.id)}`);guard();
+   const latest=await request<Question>(questionApiPath(current.current.question.id));guard();
    if(latest.updatedAt!==current.current.question.updatedAt)throw Error('题目已被其他页面修改，请保留尚未提交的内容并刷新编辑页后，再处理质量问题。');
    const result=await action();if(mounted.current)setMessage(result.message);return result;
   }catch(reason){const text=(reason as Error).message;if(mounted.current)setError(text);return{ok:false,message:text};}

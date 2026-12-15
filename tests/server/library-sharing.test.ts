@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Store } from '../../server/core/store.js';
 import { buildApp } from '../../server/index.js';
 import { exportShare, importShare as importShareRaw, planShareImport } from '../../server/modules/sharing/service.js';
+import { detachQuestionLinks } from '../../server/modules/sharing/export-content.js';
 import { normalizeDocument } from '../../server/modules/library/service.js';
 import { parse, questionSchema } from '../../server/core/validation.js';
 import { buildPaper, expandPaper } from '../../server/modules/practice/service.js';
@@ -135,3 +136,21 @@ test('out-of-package related details become explicit searches while external lin
   assert.equal(importShare(target,data).counts.questions!.added,0);
 });
 
+
+test('legacy action IDs in linked questions remap without orphan detail suffixes', t => {
+  const source = fixture(t), original = seed(source);
+  const legacy = { ...original, id: 'review', title: '旧题号', stemMarkdown: '旧题说明' };
+  const link = '[旧题](#/questions/review/detail?answer=1)';
+  source.put('questions', legacy.id, legacy);
+  source.put('questions', original.id, { ...original, explanationMarkdown: link });
+  assert.equal(detachQuestionLinks(link, new Set()), '旧题（关联题未包含在本文件）');
+  assert.equal(detachQuestionLinks(link, new Set(), 'search'), '[旧题](#/questions?search=review)');
+  const both = exportShare(source, { kind: 'questions', ids: [original.id, legacy.id] });
+  const target = fixture(t);
+  importShare(target, both);
+  const remapped = target.all<Question>('questions').find(q => q.title === legacy.title)!;
+  assert.notEqual(remapped.id, legacy.id);
+  assert.equal(target.get<Question>('questions', original.id)!.explanationMarkdown,
+    '[旧题](#/questions/' + encodeURIComponent(remapped.id) + '?answer=1)');
+  assert.equal(importShare(target, both).counts.questions!.added, 0);
+});

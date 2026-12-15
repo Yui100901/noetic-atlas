@@ -21,3 +21,12 @@ test('restored filters reject unsupported control values and unbounded pages but
   const state=readLibraryLocation('#/questions?page=-1&pageSize=15&type=unsupported&difficulty=99&frequency=0&tagIds=a,a,bad%2Fid&search=%3Cscript%3E&due=1');
   assert.equal(state.page,1);assert.equal(state.pageSize,20);assert.equal(state.filters.type,'');assert.equal(state.filters.difficulty,'');assert.equal(state.filters.frequency,'0');assert.deepEqual(state.filters.tagIds,['a']);assert.equal(state.filters.search,'<script>');assert.equal(state.filters.due,true);
 });
+
+test('restored IDs use explicit details and edits, keeping list state and static actions distinct', () => {
+  const back = '#/questions?page=2';
+  for (const id of ['new', 'review', 'import', 'import-template']) {
+    assert.equal(libraryQuestionHref(id), '#/questions/' + id + '/detail');
+    assert.equal(libraryQuestionHref(id, '#/questions', true), '#/questions/' + id + '/edit');
+    assert.equal(libraryReturnFromHash(libraryQuestionHref(id,back)), back);
+  }
+});

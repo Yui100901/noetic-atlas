@@ -95,6 +95,7 @@ const aiDocumentJobOutput = toJson(storedAiDocumentJobSchema);
 delete aiDocumentJobOutput.properties.blocks.items.properties.text;
 aiDocumentJobOutput.properties.blocks.items.required = aiDocumentJobOutput.properties.blocks.items.required.filter((key: string) => key !== 'text');
 const aiDocumentSummaryOutput: JsonSchema = { ...aiDocumentJobOutput, properties: Object.fromEntries(Object.entries(aiDocumentJobOutput.properties).filter(([key]) => !['blocks','mode','requirements','questionTypes','difficulty','categoryIds','tagIds','questionsPerBlock','maxQuestions'].includes(key))) };
+aiDocumentJobOutput.properties.taxonomyUnavailable = { type: 'boolean', description: '旧任务分类或标签失效，新增题目与新保存的资料不自动归类' };
 aiDocumentSummaryOutput.required = aiDocumentJobOutput.required.filter((key: string) => Object.hasOwn(aiDocumentSummaryOutput.properties,key));
 const questionFeedbackViewOutput = toJson(questionFeedbackSchema.extend({ sourceAvailable: z.boolean(), sourceChanged: z.boolean() }));
 const paperOutput: JsonSchema = {type:'object',properties:{...toJson(validation.paperInputSchema).properties,id:{type:'string'},questionCount:{type:'integer'},answerCount:{type:'integer'},version:{type:'integer'},archived:{type:'boolean'},createdAt:{type:'string',format:'date-time'},updatedAt:{type:'string',format:'date-time'},scoring:toJson(validation.storedScoringSchema),questions:{type:'array',items:{...object,description:'ExamQuestion：题干、选项、难度与分值；交卷前不含参考答案'}}}};

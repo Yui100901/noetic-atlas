@@ -4,7 +4,7 @@ import {QuestionCitations} from '../library/question-citations';
 import { forwardRef, useEffect, useLayoutEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Bookmark, Star } from 'lucide-react';
 import type { Question, StudyState } from '../../../shared/models/types';
-import { idPath, localDate, send, useResource } from '../../shared/lib/api';
+import { idPath, questionApiPath, localDate, send, useResource } from '../../shared/lib/api';
 import { ErrorNotice, Field, Loading, useApp } from '../../shared/ui/components';
 import { QuestionContent } from '../../shared/ui/content-notices';
 import { QuestionHistory, QuestionStatistics } from './question-history';
@@ -33,7 +33,7 @@ export interface QuestionViewerHandle { confirmLeave: () => boolean; savePending
 export const QuestionViewer = forwardRef<QuestionViewerHandle, { question: QuestionSnapshot; onStudyChange?: () => void; contentSource?: 'snapshot' | 'current'; studyOnly?: boolean; reviewDirection?: ReviewDirection; presentation?: 'embedded' | 'page'; gradingRequirements?:string; paperSource?:{paperId:string;paperVersion:number} }>(function QuestionViewer({ question, onStudyChange, contentSource = 'snapshot', studyOnly = false, reviewDirection, presentation = 'embedded',paperSource,gradingRequirements }, ref) {
   const sourceId = question.sourceQuestionId || question.id;
   const partId = question.partId;
-  const source = useResource<Question>(`/api/questions/${idPath(sourceId)}`);
+  const source = useResource<Question>(questionApiPath(sourceId));
   const { toast, reload, bootstrap } = useApp();
   const adaptive = (bootstrap.settings?.reviewScheduling || DEFAULT_REVIEW_SCHEDULING).strategy === 'fsrs';
   const [answerOpen, setAnswerOpen] = useState(false);

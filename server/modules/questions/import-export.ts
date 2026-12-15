@@ -1,6 +1,7 @@
 /** Bulk authoring operations shared by JSON APIs and manifest package import. */
 import type { PackageQuestionHashHint } from '../../../shared/packages/question-hashes.js';
-import type { Question } from '../../../shared/models/types.js';
+import type { Question, QuestionInput } from '../../../shared/models/types.js';
+import { reservedQuestionId } from '../../../shared/questions/routes.js';
 import { normalizeQuestionBlankStems } from '../../../shared/questions/blank-markers.js';
 import { Store, now, nextStamp } from '../../core/store.js';
 import {
@@ -18,12 +19,17 @@ import type { ImportDedupOptions } from '../../../shared/models/import-dedup.js'
 import { applyQuestionImport } from '../question-imports/service.js';
 
 export function assertNewQuestionId(qid?: string) {
-  if (qid && ['new', 'review', 'import', 'import-template'].includes(qid))
+  if (qid && reservedQuestionId(qid))
     fail(
       400,
       'QUESTION_ID_RESERVED',
       `题号 ${qid} 为系统操作保留，请使用其他自定义题号或省略ID自动生成`,
     );
+}
+
+export function normalizeNewQuestion(input: QuestionInput) {
+  assertNewQuestionId(input.id);
+  return normalizeQuestionBlankStems(input);
 }
 
 export function importNewQuestionData(
@@ -33,11 +39,7 @@ export function importNewQuestionData(
   hashHints?: ReadonlyArray<PackageQuestionHashHint | undefined>,
 ) {
   const data = parse(newQuestionEnvelopeSchema, raw);
-  const entries = data.questions.map((raw) => {
-    const input = normalizeQuestionBlankStems(raw);
-    assertNewQuestionId(input.id);
-    return input;
-  });
+  const entries = data.questions.map(normalizeNewQuestion);
   return applyQuestionImport(store, entries, options, hashHints);
 }
 

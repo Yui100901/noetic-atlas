@@ -87,6 +87,8 @@ export interface AiDocumentJobSummary {
   importedCount: number;
 }
 export interface AiDocumentJob extends AiDocumentJobSummary {
+  /** A legacy assignment is invalid. New questions and sources will be unclassified. */
+  taxonomyUnavailable?: boolean;
   mode: AiImportMode;
   requirements: string;
   questionTypes: QuestionType[];

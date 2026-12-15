@@ -9,7 +9,7 @@ import type { AiRunView as AiRun } from './ai-api';
 import type { PaperDetail, PaperPreview, PaperFilters, Question, QuestionType } from '../../../shared/models/types';
 import { typeLabels } from '../../../shared/models/types';
 import { DEFAULT_SETTINGS } from '../../../shared/models/settings';
-import { idPath, navigate, send, useResource } from '../../shared/lib/api';
+import { idPath, questionApiPath, navigate, send, useResource } from '../../shared/lib/api';
 import { AiRunHeading, AiServiceNotice } from './ai-components';
 import { CategoryOptions, ErrorNotice, Field, Loading, MultiSelect, useApp } from '../../shared/ui/components';
 import { TagPicker } from '../../shared/ui/tag-picker';
@@ -23,7 +23,7 @@ import { selectedRubrics } from '../papers/rubric-overrides';
 import { useTaskResume } from '../tasks/use-task-resume';
 
 function QuestionPreview({id}:{id:string}) {
-  const question=useResource<Question>(`/api/questions/${idPath(id)}`);
+  const question=useResource<Question>(questionApiPath(id));
   return question.loading?<Loading/>:question.error?<ErrorNotice message={question.error}/>:question.data?<SourceNoticeScope contents={questionNoticeContents(question.data)}><div className="ai-plan-question-preview"><QuestionContent questionType={question.data.type}>{question.data.stemMarkdown}</QuestionContent>{question.data.options?.map(option=><div key={option.key}><strong>{option.key}.</strong> <QuestionContent>{option.text}</QuestionContent></div>)}{question.data.parts?.map(part=><section key={part.id}><h4>{part.title}</h4><QuestionContent questionType={part.type}>{part.stemMarkdown}</QuestionContent></section>)}</div></SourceNoticeScope>:null;
 }
 function AiPlannerFilters({filters,set}:{filters:PaperFilters;set:<K extends keyof PaperFilters>(key:K,value:PaperFilters[K])=>void}) {

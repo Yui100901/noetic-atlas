@@ -1,3 +1,4 @@
+import { questionHref, reservedQuestionId } from '../../../shared/questions/routes.js';
 import type { Category, Question, QuestionInput } from '../../../shared/models/types.js';
 import type {
   ImportDedupPreview,
@@ -494,7 +495,7 @@ export function resolveQuestionImportTargets(
     } else {
       const target =
         question.id &&
-        !['new', 'review', 'import', 'import-template'].includes(question.id) &&
+        !reservedQuestionId(question.id) &&
         !store.get('questions', question.id) &&
         !occupied.has(question.id)
           ? question.id
@@ -559,7 +560,7 @@ export function prepareQuestionImport(
   const rewrite = (value: any, map: Record<string, string>): any =>
     typeof value === 'string'
       ? value.replace(
-          /(^|[\s("'<>])#\/questions\/([^/\s?#"'()<>\]]+)/g,
+          /(^|[\s("'<>])#\/questions\/([^/\s?#"'()<>\]]+)(?:\/detail\b)?/g,
           (match, prefix: string, encoded: string) => {
             let id = encoded;
             try {
@@ -567,7 +568,7 @@ export function prepareQuestionImport(
             } catch {
               return match;
             }
-            return map[id] ? `${prefix}#/questions/${encodeURIComponent(map[id]!)}` : match;
+            return map[id] ? `${prefix}${questionHref(map[id]!)}` : match;
           },
         )
       : Array.isArray(value)

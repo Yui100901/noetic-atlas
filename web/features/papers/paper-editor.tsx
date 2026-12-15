@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, lazy, Suspense, type FormEvent } 
 import { ArrowDown, ArrowLeft, ArrowUp, Eye, RotateCcw, Shuffle, X } from 'lucide-react';
 import type { Question, Paper, PaperDetail, PaperPreview, PaperFilters, QuestionPage, QuestionType, ScoringInput } from '../../../shared/models/types';
 import { typeLabels } from '../../../shared/models/types';
-import { ApiError, href, idPath, navigate, request, send, useDebounced, useResource } from '../../shared/lib/api';
+import { ApiError, href, idPath, questionApiPath, navigate, request, send, useDebounced, useResource } from '../../shared/lib/api';
 import { Empty, ErrorNotice, Field, Loading, Modal, PageHeader, Pagination, SaveButton, useApp } from '../../shared/ui/components';
 import { emptyFilters, FiltersPanel, questionQuery, type Filters } from '../questions/question-filters';
 import { QuestionRow } from '../questions/question-row';
@@ -181,4 +181,4 @@ function StandardPaperEditor({ mode: initialMode = 'manual', id }: { mode?: 'man
   </div>;
 }
 
-function SelectedQuestionPreview({id,title}:{id:string;title:string}){const[open,setOpen]=useState(false);const resource=useResource<Question>(open?`/api/questions/${idPath(id)}`:null);return <details className="selected-question-preview" onToggle={event=>setOpen(event.currentTarget.open)}><summary>{title}</summary>{open&&(resource.loading?<Loading/>:resource.error?<ErrorNotice message={resource.error} retry={resource.refresh}/>:resource.data?<QuestionPreview question={resource.data}/>:null)}</details>;}
+function SelectedQuestionPreview({id,title}:{id:string;title:string}){const[open,setOpen]=useState(false);const resource=useResource<Question>(open?questionApiPath(id):null);return <details className="selected-question-preview" onToggle={event=>setOpen(event.currentTarget.open)}><summary>{title}</summary>{open&&(resource.loading?<Loading/>:resource.error?<ErrorNotice message={resource.error} retry={resource.refresh}/>:resource.data?<QuestionPreview question={resource.data}/>:null)}</details>;}

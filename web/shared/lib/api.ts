@@ -1,3 +1,4 @@
+import { questionDetailPath, questionHref } from '../../../shared/questions/routes';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNativeApp, nativeFetch, nativeDownload } from '@platform';
 import { backgroundResponse, shouldBackground } from '../../features/tasks/client';
@@ -29,13 +30,14 @@ export async function request<T>(url: string, options: RequestInit = {}): Promis
   return data as T;
 }
 export const send = <T,>(url: string, method: string, body?: unknown) => request<T>(url, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+export const questionApiPath = (id: string) => '/api' + questionDetailPath(id);
 export const idPath = (id: string) => encodeURIComponent(id);
 export const qs = (values: Record<string, unknown>) => {
   const query = new URLSearchParams();
   Object.entries(values).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== '' && value !== false) query.set(key, Array.isArray(value) ? value.join(',') : String(value)); });
   return query.toString();
 };
-export const href = (section: string, id?: string) => `#/${section}${id ? `/${idPath(id)}` : ''}`;
+export const href = (section: string, id?: string) => section === 'questions' && id ? questionHref(id) : `#/${section}${id ? `/${idPath(id)}` : ''}`;
 export const navigate = (section: string, id?: string) => { window.location.hash = href(section, id); };
 
 export function useResource<T>(url: string | null) {

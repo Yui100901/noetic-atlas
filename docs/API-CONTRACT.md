@@ -30,7 +30,7 @@
 ## 题目
 
 - `GET /api/questions`：支持 search、page、pageSize、domainId、categoryId、tagIds、tagMode、type、difficulty、depth、frequency、collection、status、favorite、due、wrong。
-- `GET /api/questions/:id`：题目、答案解析与本机学习状态。
+- `GET /api/questions/:id` 和 `GET /api/questions/:id/detail` 返回题目、答案解析与本机学习状态。备份中原题号为 `new`、`review`、`import` 或 `import-template` 时，请用带 `/detail` 的路径访问，网页入口为 `#/questions/:id/detail`。
 - `GET /api/questions/:id/statistics?partId=...`：实际填写并提交的累计次数，以及 correct、partial、incorrect、ungraded；草稿与整卷漏答不计。answered 为四类总和，unknown 为旧数据无法确认是否填写的数量，不计入作答次数。
 - `GET /api/questions/:id/history?partId=...&page=1&pageSize=10`：最近完整作答及 summary、retention，始终分页。包含当时题目、公共材料、答案解析、个人回答、判定、分值与来源；historyAvailable 表示整卷是否还在。组合题可按 partId 查询，省略时汇总各小题。
 - 详细历史可加 `summary=false`，省略 summary 且不执行累计统计查询；用于“学习情况”侧栏已单独读取 statistics 的页面。默认仍返回 summary。
@@ -41,7 +41,7 @@
 - `POST /api/questions/metadata`：严格接收 `{ids}`，1—50,000个不重复题号，返回 `{items,missingIds}`；按输入顺序提供 `id/title/type/status`，包含未发布状态，不读取正文或学习笔记。用于大型题集编辑与草稿恢复的只读批量核对。
 - `POST /api/questions/review`：`{ids,action:'approve'|'return_to_draft',confirmed:true,expectedUpdatedAt}`。最多 500 道 pending 题，版本 map 恰好覆盖选题，整批校验后原子处理。
 - `GET /api/questions/import-template`：新题 JSON 模板。
-- `POST /api/questions/import-preview`：`{data:learning-new-questions封包,dedup?:{enabled?}}`，只读返回`ImportDedupPreview`，含完全重复、相似候选、输入索引与指纹。
+- `POST /api/questions/import-preview`：`{data:learning-new-questions封包,dedup?:{enabled?}}`，只读返回`ImportDedupPreview`，含完全重复、相似候选、输入索引与指纹。与新增和批量写入一致，含上述保留题号时返回 400 `QUESTION_ID_RESERVED`，关闭查重也会校验。
 - `POST /api/questions/bulk-import`：`{data,confirmed:true,dedup?:{enabled?,expectedFingerprint?,decisions?}}`，单次最多500题。查重默认开启，新题待审核，完全重复复用；相似题必须显式确认。返回`added/reused/updated/items/idMap/dedup`，items与输入一一对应。
 - `POST /api/questions/pending/export`：`{ids}`，导出带版本的待审核 JSON。
 - `POST /api/questions/pending/import`：`{data,confirmed:true}`，批量修订原有待审核题，不新建、不自动发布；保留 id、pending 状态及导出时 updatedAt。
@@ -399,6 +399,8 @@ learning_days保存生成时的目标与任务快照，learning_task_results以�
 - `GET /api/documents/:id`增加只读`contentVersion`。
 - `GET /api/documents/:id/versions/:versionId`读取不可变正文／PDF附件及当前版本信息，可读取已归档资料的保存版本；不存在时返回`DOCUMENT_SOURCE_UNAVAILABLE`。
 - `GET /api/documents/:id/questions?page=1&pageSize=20&versionId=...&pageNumber=...&search=...`返回分页题目元数据和相关引用，不返回题干、答案、学习状态或整本教材。版本与页码必须匹配同一条引用。省略版本显示该资料全部版本，省略页码不限页。
+- 教材任务摘要的可选字段 `taxonomyUnavailable` 表示原分类或标签失效。此时新导入题和新建摘录按未分类处理，既有内容不改归属。仍被任务引用的分类和标签在删除、跨领域移动或复用编号时返回 `409 TAXONOMY_IN_DOCUMENT_JOB`。
+
 - `POST /api/ai/document-jobs`的每个section可带`sourceCitation`；必须与本机存在的版本和所选范围匹配。可选`saveSources:true`明确授权将未关联提取文字存入资料库。默认false，保持任务正文私有。来源由本机生成及校验，模型输出和导入编辑不能替换任务来源身份。
 - `POST /api/ai/document-jobs/:id/link-sources`接收`{confirmed:true,expectedUpdatedAt}`，返回`{job,linked,skipped}`，为旧任务发布教材摘录并关联已有导入题。任务繁忙、版本变化或引用超额整批回滚。
 

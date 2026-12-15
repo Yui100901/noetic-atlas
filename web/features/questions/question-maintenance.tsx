@@ -7,7 +7,15 @@ import type {
   QuestionMaintenancePage,
   QuestionRevisionDetail,
 } from '../../../shared/models/question-maintenance';
-import { idPath, localDate, qs, request, send, useResource } from '../../shared/lib/api';
+import {
+  idPath,
+  questionApiPath,
+  localDate,
+  qs,
+  request,
+  send,
+  useResource,
+} from '../../shared/lib/api';
 import { ErrorNotice, Field, Loading, Modal, Pagination, useApp } from '../../shared/ui/components';
 import { questionEditorSources, questionEditorValue } from './question-editor-state';
 import {
@@ -149,7 +157,7 @@ export function useQuestionMaintenance(props: Props) {
       const [draft, current] = await Promise.all([
         request<QuestionDraftDetail>(`/api/question-drafts/${idPath(id)}`),
         latest.current.questionId
-          ? request<Question>(`/api/questions/${idPath(latest.current.questionId)}`)
+          ? request<Question>(questionApiPath(latest.current.questionId))
           : Promise.resolve(null),
       ]);
       if (!activeNow()) return;
@@ -285,7 +293,7 @@ export function useQuestionMaintenance(props: Props) {
       return;
     const previous = baseUpdatedAt === undefined ? version : baseUpdatedAt;
     try {
-      const current = await request<Question>(`/api/questions/${idPath(props.questionId)}`);
+      const current = await request<Question>(questionApiPath(props.questionId));
       if (!activeNow()) return;
       setBaseUpdatedAt(previous);
       setConflictOpen(true);

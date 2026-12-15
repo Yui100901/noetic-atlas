@@ -3,6 +3,7 @@ import type {
   SQLiteMigrationPreview,
   SQLiteMigrationSelection,
 } from '../../../shared/models/sqlite-migration.js';
+import { documentJobTaxonomy } from '../ai/document-taxonomy.js';
 import { documentVersionKey } from '../library/sources.js';
 import type { Store } from '../../core/store.js';
 import { fail } from '../../core/validation.js';
@@ -126,6 +127,18 @@ export function sqliteMigrationPlan(
     const seedDocuments = set('documents').size;
     keepRows('papers', (row) => byDomain(row) || intersects(row.questionIds, seed));
     const seedPapers = new Set(set('papers'));
+    // Only the job assignment can scope private textbook text. Generated
+    // snapshots can still name a category that has since changed domains.
+    const jobInScope = (row: GraphRow) => {
+      const ids = (path: string) =>
+        row.refs.filter((ref) => ref.path === path).map((ref) => ref.value);
+      const assigned = ids('$.categoryIds');
+      return (
+        intersects(assigned, categoryIds) &&
+        !documentJobTaxonomy(store, { categoryIds: assigned, tagIds: ids('$.tagIds') }).unavailable
+      );
+    };
+    const jobIds = existing.get('ai_import_jobs')!;
     for (const table of [
       'attempts',
       'learning_results',
@@ -141,7 +154,7 @@ export function sqliteMigrationPlan(
       keepRows(
         table,
         (row) =>
-          byDomain(row) ||
+          (table === 'ai_import_jobs' ? jobInScope(row) : byDomain(row)) ||
           intersects(row.questionIds, seed) ||
           intersects(values(row, ['paperId']), seedPapers) ||
           intersects(values(row, ['documentId']), set('documents')),
@@ -152,7 +165,7 @@ export function sqliteMigrationPlan(
     keepRows(
       'ai_runs',
       (row) =>
-        byDomain(row) ||
+        (!intersects(values(row, ['jobId']), jobIds) && byDomain(row)) ||
         intersects(row.questionIds, seed) ||
         intersects(values(row, ['attemptId']), set('attempts')) ||
         intersects(values(row, ['jobId']), set('ai_import_jobs')),
@@ -160,7 +173,7 @@ export function sqliteMigrationPlan(
     keepRows(
       'ai_workspace_drafts',
       (row) =>
-        byDomain(row) ||
+        (!intersects(values(row, ['contextId', 'jobId']), jobIds) && byDomain(row)) ||
         intersects(row.questionIds, seed) ||
         intersects(values(row, ['contextId', 'jobId']), set('ai_import_jobs')),
     );

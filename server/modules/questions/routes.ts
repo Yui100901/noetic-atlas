@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Question } from '../../../shared/models/types.js';
 import type { PaperDraft } from '../../../shared/practice/paper-drafts.js';
@@ -13,7 +13,7 @@ import type { StoredPaper } from '../practice/service.js';
 import { getSettings } from '../settings/service.js';
 import { questionIdsWithHistory } from './identity.js';
 import { requireQuestionDraftVersion } from './drafts.js';
-import { assertNewQuestionId,exportPendingQuestions,importPendingQuestions } from './import-export.js';
+import { normalizeNewQuestion,exportPendingQuestions,importPendingQuestions } from './import-export.js';
 import { deleteQuestionSchema,questionSaveSchema } from './maintenance-schema.js';
 import { questionQuerySchema } from './query-schema.js';
 import { captureQuestionRevision } from './revisions.js';
@@ -22,10 +22,12 @@ export function registerQuestionRoutes(app: FastifyInstance, store: Store) {
   app.get('/api/questions', async request => {
     const query = parse(questionQuerySchema, request.query);return store.questionPage(query);
   });
-  app.get('/api/questions/:id', async request => store.question(getId(request)));
+  const detail = async (request: FastifyRequest) => store.question(getId(request));
+  app.get('/api/questions/:id/detail', detail);
+  app.get('/api/questions/:id', detail);
   app.post('/api/questions/metadata', readOnlyOperation, async request => store.questionMetadataByIds(parse(questionMetadataInputSchema,request.body).ids));
   app.post('/api/questions', async (request, reply) => {
-    const {revisionReason='',draftId,draftUpdatedAt,...raw}=parse(questionSaveSchema,request.body);const input = normalizeQuestionBlankStems(raw); assertNewQuestionId(input.id); store.validateRefs(input); validateAssetReferences(store, input, getSettings(store));
+    const {revisionReason='',draftId,draftUpdatedAt,...raw}=parse(questionSaveSchema,request.body);const input = normalizeNewQuestion(raw); store.validateRefs(input); validateAssetReferences(store, input, getSettings(store));
     const q = { ...input, status: input.status === 'draft' ? 'draft' : 'pending', id: input.id || makeId('q'), createdAt: now(), updatedAt: now() } as Question;
     store.transaction(() => {
       if (draftId) requireQuestionDraftVersion(store, draftId, draftUpdatedAt!, null);

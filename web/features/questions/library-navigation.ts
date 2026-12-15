@@ -1,3 +1,4 @@
+import { questionHref } from '../../../shared/questions/routes';
 import {contentReturn} from '../../shared/lib/content-navigation';
 import { PAGE_SIZES } from '../../../shared/utils/pagination';
 import { emptyFilters, normalizeQuestionFilters, type Filters } from '../../shared/lib/learning-filters';
@@ -42,7 +43,8 @@ export function safeLibraryReturn(value: string | null | undefined): string {
 export const libraryReturnFromHash = (hash: string) => safeLibraryReturn(new URLSearchParams(hash.split('?')[1] || '').get('returnTo'));
 export function libraryQuestionHref(questionId: string, returnTo = '#/questions', edit = false): string {
   const back = safeLibraryReturn(returnTo);
-  return `#/questions/${encodeURIComponent(questionId)}${edit ? '/edit' : ''}${back === '#/questions' ? '' : '?returnTo=' + encodeURIComponent(back)}`;
+  const href = edit ? `#/questions/${encodeURIComponent(questionId)}/edit` : questionHref(questionId);
+  return back === '#/questions' ? href : href + '?returnTo=' + encodeURIComponent(back);
 }
 export function rememberLibraryScroll(returnTo: string) { try { sessionStorage.setItem('noetic-atlas:library-scroll:' + safeLibraryReturn(returnTo),String(Math.max(0,window.scrollY))); } catch { /* URL state does not depend on storage. */ } }
 export function libraryScroll(returnTo: string): number { try { const value = Number(sessionStorage.getItem('noetic-atlas:library-scroll:' + safeLibraryReturn(returnTo)) || 0); return Number.isFinite(value) && value >= 0 ? Math.min(value,10_000_000) : 0; } catch { return 0; } }

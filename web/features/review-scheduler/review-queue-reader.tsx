@@ -1,12 +1,12 @@
 import type {RefObject} from 'react';
 import type {Question} from '../../../shared/models/types';
 import type {ReviewQueueItem} from '../../../shared/models/adaptive-review';
-import {idPath,useResource} from '../../shared/lib/api';
+import {questionApiPath,useResource} from '../../shared/lib/api';
 import {ErrorNotice,Loading} from '../../shared/ui/components';
 import {QuestionContent} from '../../shared/ui/content-notices';
 import {GroupStudyTools,QuestionViewer,type QuestionSnapshot,type QuestionViewerHandle} from '../questions/question-viewer';
 export function QueueQuestionReader({item,viewer}:{item:ReviewQueueItem;viewer:RefObject<QuestionViewerHandle|null>}){
- const resource=useResource<Question>(`/api/questions/${idPath(item.questionId)}`);
+ const resource=useResource<Question>(questionApiPath(item.questionId));
  if(resource.loading)return <Loading text="正在读取复习题目…"/>;
  if(resource.error||!resource.data)return <ErrorNotice message={resource.error||'原题已不可用，请返回并刷新队列'} retry={resource.refresh}/>;
  const question=resource.data;

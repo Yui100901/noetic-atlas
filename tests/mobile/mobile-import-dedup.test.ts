@@ -113,3 +113,33 @@ test('offline import can explicitly skip dedup without overwriting an existing q
   assert.equal(original.status, 200, await original.clone().text());
   assert.equal((await original.json()).status, 'published');
 });
+
+test('offline template, import preview and restored legacy question use separate routes', async (t) => {
+  const { createLocalRuntime } = await loadNativeRuntime();
+  const sql = await initSqlJs({
+    locateFile: () => resolve('node_modules/sql.js/dist/sql-wasm.wasm'),
+  });
+  const seed = learningSeed();
+  const question = { ...seed.questions[0]!, id: 'import-template' };
+  const runtime = await createLocalRuntime(
+    sql,
+    { ...seed, questions: [question] },
+    {
+      load: async () => undefined,
+      save: async () => {},
+    },
+    { dailyPushScheduler: false },
+  );
+  t.after(() => runtime.close());
+  const template = await runtime.fetch('/api/questions/import-template');
+  assert.equal((await template.json()).format, 'learning-new-questions');
+  const detail = await runtime.fetch('/api/questions/import-template/detail');
+  assert.equal((await detail.json()).id, question.id);
+  const data = { format: 'learning-new-questions', schemaVersion: 1, questions: [question] };
+  const preview = await runtime.fetch('/api/questions/import-preview', {
+    method: 'POST',
+    body: JSON.stringify({ data }),
+  });
+  assert.equal(preview.status, 400);
+  assert.equal((await preview.json()).error.code, 'QUESTION_ID_RESERVED');
+});

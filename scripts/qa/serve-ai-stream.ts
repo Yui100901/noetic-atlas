@@ -19,7 +19,13 @@ const server=createServer(async(request,response)=>{
     const url=new URL(request.url||'/','http://127.0.0.1');
     if(url.pathname==='/qa/state')return json(response,{requests,pending:[...waiting.keys()],closed});
     if(url.pathname==='/qa/release'){
-      for(const[id,entry]of waiting){waiting.delete(id);if(entry.response.destroyed)continue;
+      for(const[id,entry]of [...waiting]){waiting.delete(id);if(entry.response.destroyed)continue;
+        if(entry.mode==='test-fallback'){
+          event(entry.response,{type:'status',stage:'model_fallback',message:'正在切换备用模型'});
+          event(entry.response,{type:'delta',text:'{"message":"备用模型正在响应"}'});
+          waiting.set(id,{...entry,mode:'success'});
+          continue;
+        }
         if(entry.mode==='failure')event(entry.response,{type:'error',error:{code:'QA_MODEL_ERROR',message:'隔离测试：服务拒绝本次生成'}});
         else if(entry.mode==='malformed')entry.response.write('data: invalid-json\r\n\r\n');
         else if(entry.mode!=='truncated'){event(entry.response,{type:'status',stage:'validate',message:'正在校验题号与范围',current:3,total:3});event(entry.response,{type:'result',result:entry.run});}
@@ -52,7 +58,7 @@ const server=createServer(async(request,response)=>{
     if(url.pathname==='/api/ai/paper-plan'||url.pathname==='/api/ai/test'){
       const id=++sequence;requests.push({url:url.pathname,body,accept:String(request.headers.accept||'')});
       if(body.prompt==='http-error')return json(response,{error:{code:'QA_BAD_REQUEST',message:'请求格式测试',details:[{path:'count',code:'too_small',message:'QA_UNTRUSTED_DETAIL_SHOULD_NOT_APPEAR'}]}},400);
-      const result=url.pathname==='/api/ai/test'?{ok:true,message:'隔离连接成功'}:run(id);
+      const result=url.pathname==='/api/ai/test'?{ok:true,message:'隔离连接成功',model:'isolated-backup'}:run(id);
       if(body.prompt==='json')return json(response,result);
       response.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});response.flushHeaders();
       event(response,{type:'status',stage:'model_start',message:'正在从提示词识别组卷范围',current:1,total:3});
@@ -60,7 +66,7 @@ const server=createServer(async(request,response)=>{
       const frame=Buffer.from('data: '+JSON.stringify({type:'delta',text:'{"private_model_reasoning":"SHOULD_NOT_APPEAR","title":"流式生成事务练习","description":"正在生成可读说明'})+'\r\n\r\n');
       const chinese=frame.indexOf(Buffer.from('流'));response.write(frame.subarray(0,chinese+1));
       setTimeout(()=>{if(response.destroyed)return;response.write(frame.subarray(chinese+1,frame.length-1));setTimeout(()=>{if(!response.destroyed)response.write(frame.subarray(frame.length-1));},10);},30);
-      waiting.set(id,{response,mode:body.prompt||'success',run:result});
+      waiting.set(id,{response,mode:url.pathname==='/api/ai/test'?'test-fallback':body.prompt||'success',run:result});
       response.once('close',()=>{if(waiting.delete(id))closed++;});return;
     }
     return json(response,{error:{code:'QA_UNEXPECTED_API',message:`Unexpected fixture request: ${request.method} ${url.pathname}`}},404);

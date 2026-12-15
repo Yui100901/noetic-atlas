@@ -35,6 +35,6 @@ export function answerState(question: Pick<AttemptQuestion, 'type' | 'correctAns
   if (!isAnswerPresent(answer)) return 'unanswered';
   if (!submitted) return 'answered';
   if (!isSubjectiveType(question.type)) return getObjectiveCorrect(question, answer) ? 'correct' : 'incorrect';
-  if (answer?.selfScore != null && maximumPoints != null) return answer.selfScore >= maximumPoints ? 'correct' : answer.selfScore > 0 ? 'partial' : 'incorrect';
+  if (answer?.selfScore != null && maximumPoints != null && maximumPoints > 0) return answer.selfScore >= maximumPoints ? 'correct' : answer.selfScore > 0 ? 'partial' : 'incorrect';
   return answer?.verdict || 'ungraded';
 }

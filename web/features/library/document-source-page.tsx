@@ -1,3 +1,4 @@
+import { documentHref } from './document-navigation';
 import { searchReturnTarget } from '../search/search-navigation';
 import { useCallback, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
@@ -67,7 +68,7 @@ export function DocumentSourcePage({ id }: { id: string }) {
       )}
       <div className="source-reader-actions">
         {!source.archived && (
-          <a className="button" href={`#/documents/${idPath(id)}`}>
+          <a className="button" href={documentHref(id)}>
             查看当前资料与全部关联题
           </a>
         )}

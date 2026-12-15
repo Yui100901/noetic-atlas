@@ -94,12 +94,12 @@ export class Store {
     const categories = this.all<Category>('categories');
     if (table === 'domains' && categories.some(c => c.domainId === id)) fail(409, 'IN_USE', '领域仍被分类引用');
     if (table === 'domains' && this.all<Tag>('tags').some(tag => tag.domainId === id)) fail(409, 'IN_USE', '领域仍被标签引用');
-    if (table === 'domains' && this.all<DocumentRecord>('documents').some(document => document.domainIds?.includes(id))) fail(409, 'IN_USE', '领域仍被资料引用，包括已归档资料');
+    if (table === 'domains' && this.all<DocumentRecord>('documents').some(document => document.domainIds?.includes(id))) fail(409, 'IN_USE', '领域仍被资料引用，请在资料库检查正常及已归档资料，恢复后可编辑关联');
     if (this.all<DocumentDraft>('document_drafts').some(draft => table === 'domains' ? draft.state.domainIds?.includes(id) : draft.state[table === 'tags' ? 'tagIds' : 'categoryIds'].includes(id))) fail(409, 'DOCUMENT_DRAFT_IN_USE', '资料草稿仍引用此项，请先修改或删除相关草稿');
     if (table === 'categories' && categories.some(c => c.parentId === id)) fail(409, 'IN_USE', '分类仍有子分类');
     if (table !== 'domains') {
       const key = table === 'tags' ? 'tagIds' : 'categoryIds';
-      if ([...this.all<Question>('questions'), ...this.all<DocumentRecord>('documents')].some(q => q[key].includes(id))) fail(409, 'IN_USE', '仍有题目或资料引用此项，包括已归档题目');
+      if ([...this.all<Question>('questions'), ...this.all<DocumentRecord>('documents')].some(q => q[key].includes(id))) fail(409, 'IN_USE', '仍有题目或资料引用此项，请同时检查已归档题目和资料。归档资料可在资料库恢复后编辑关联');
       if (this.all<Paper>('papers').some(p => table === 'tags' ? p.filters?.tagIds?.includes(id) : p.filters?.categoryId === id)) fail(409, 'IN_USE', '试卷筛选条件仍引用此项');
     } else if (this.all<Paper>('papers').some(p => p.filters?.domainId === id || p.domainId === id)) fail(409, 'IN_USE', '试卷组织或筛选条件仍引用此领域');
     this.remove(table, id);

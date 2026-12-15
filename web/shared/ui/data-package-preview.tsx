@@ -165,6 +165,14 @@ export function DataPackagePreviewBody({
         counts={preview.counts}
         omitQuestions={!!preview.dedup && preview.dedup.enabled !== false}
       />
+      {!!preview.dedup?.historyReservedIds?.length && (
+        <p className="notice warning" role="status">
+          本包有 {preview.dedup.historyReservedIds.length} 个题号仍关联已删除题目的历史记录（
+          {preview.dedup.historyReservedIds.slice(0, 5).join('、')}
+          {preview.dedup.historyReservedIds.length > 5 ? '等' : ''}
+          ）。新增这些题时将自动分配新题号，保留旧题的历史记录。
+        </p>
+      )}
       {preview.kind === 'share' && (
         <p className="notice info">
           {preview.dedup?.enabled === false

@@ -116,7 +116,7 @@ function Router({ hash }: { hash: string }) {
   if (section === 'learning' && (id === 'wrong' || id === 'favorite' || id === 'due')) return <GlobalLearningPage key={key} kind={id} />;
   if (section === 'quick') return <QuickPracticePage key={key} initialTab={params.get('tab') || undefined} />;
   if (section === 'attempts' && id) return <AttemptPage key={key} id={id} />;
-  if (section === 'documents') { if(id&&action==='source')return <DocumentSourcePage key={key} id={id}/>; if (id === 'new') return <DocumentEditor key={key} />; if (id && action === 'edit') return <DocumentEditor key={key} id={id} />; if (id) return <DocumentDetailPage key={key} id={id} />; return <DocumentsPage />; }
+  if (section === 'documents') { if(id&&action==='source')return <DocumentSourcePage key={key} id={id}/>; if (id === 'new' && !action) return <DocumentEditor key={key} />; if (id && action === 'edit') return <DocumentEditor key={key} id={id} />; if (id) return <DocumentDetailPage key={key} id={id} />; return <DocumentsPage />; }
   if (section === 'taxonomy') return <TaxonomyPage />;
   if (section === 'settings') return <SettingsPage hash={hash} />;
   if (section === 'sharing') return <SharingPage key={key} initialTab={params.get('tab') || 'package'} />;

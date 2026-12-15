@@ -490,3 +490,56 @@ test('new-question packages can contain more than one small API batch while conf
   assert.equal((result.result as { added: number }).added, 510);
   assert.equal(count(store), 510);
 });
+
+test('ZIP template and share previews warn about deleted IDs and use the reviewed mapping policy', async (t) => {
+  const source = fixture(t);
+  const incoming = put(source, question('retained-id', { status: 'published' }));
+  for (const kind of ['question-template', 'share'] as const) {
+    const bytes = await buildDataPackage({
+      kind,
+      title: '旧题号隔离测试',
+      payloads:
+        kind === 'share'
+          ? [
+              {
+                path: 'data/content.json',
+                data: exportShare(source, { kind: 'questions', ids: [incoming.id] }),
+              },
+            ]
+          : [
+              {
+                path: 'data/questions.json',
+                data: { format: 'learning-new-questions', schemaVersion: 1, questions: [incoming] },
+              },
+            ],
+    });
+    for (const enabled of [true, false]) {
+      const store = fixture(t);
+      const input = { dataBase64: bytesToBase64(bytes), dedup: { enabled } };
+      const first = await previewDataPackage(store, input);
+      assert.deepEqual(first.dedup?.historyReservedIds, []);
+      store.put('question_feedback', 'prior-feedback', { questionId: incoming.id, status: 'open' });
+      await assert.rejects(
+        importDataPackage(store, {
+          ...input,
+          confirmed: true,
+          expectedFingerprint: first.fingerprint,
+        }),
+        /重新预览/,
+      );
+      const preview = await previewDataPackage(store, input);
+      assert.deepEqual(preview.dedup?.historyReservedIds, [incoming.id]);
+      assert.equal(count(store), 0);
+      await importDataPackage(store, {
+        ...input,
+        confirmed: true,
+        expectedFingerprint: preview.fingerprint,
+      });
+      const [fresh] = store.all<Question>('questions');
+      assert.equal(fresh!.status, 'pending');
+      assert.notEqual(fresh!.id, incoming.id);
+      assert.equal(store.get('questions', incoming.id), undefined);
+      assert.equal(store.require('question_feedback', 'prior-feedback').questionId, incoming.id);
+    }
+  }
+});

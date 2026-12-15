@@ -33,7 +33,8 @@ function questionDocument(question: StoredLeafQuestion, number: number, document
   if (document.mode === 'completed' && attempt) {
     const answer = attempt.answers[question.id]; q.userAnswer = answer?.value ?? '';if(answer?.mathEnabled!==undefined)q.answerMathEnabled=answer.mathEnabled;
     q.correct = isSubjectiveType(question.type) ? null : isCorrect(question, answer);
-    if (!document.scoring.enabled) { q.grading = 'unscored'; q.earnedPoints = null; }
+    if (isSubjectiveType(question.type)) q.verdict = answer?.verdict ?? null;
+    if (!document.scoring.enabled || (isSubjectiveType(question.type) && q.points === 0)) { q.grading = 'unscored'; q.earnedPoints = null; }
     else if (isSubjectiveType(question.type)) { q.earnedPoints = answer?.selfScore ?? null; q.grading = q.earnedPoints === null ? 'pending' : 'graded'; }
     else { q.earnedPoints = q.correct ? q.points : 0; q.grading = q.correct ? 'correct' : 'incorrect'; }
   }
@@ -91,7 +92,10 @@ export function exportMarkdown(document: ExportDocument): string {
     if (document.mode === 'completed') {
       lines.push('### 我的作答', '', literal(answerText(q.userAnswer, q.type),q.answerMathEnabled), '');
       if (!isSubjectiveType(q.type)) lines.push(`判定：${q.correct ? '正确' : '错误或未作答'}${q.points === null ? '（无分练习）' : `；得分 ${points(q.earnedPoints ?? 0)} / ${points(q.points)} 分`}`, '');
-      else lines.push(q.points === null ? '阅卷：无分练习，请对照参考答案复盘。' : q.grading === 'pending' ? `阅卷：待阅（本题 ${points(q.points)} 分），当前不计入最终总分。` : `人工阅卷：${points(q.earnedPoints ?? 0)} / ${points(q.points)} 分`, '');
+      else if (q.points === null || q.grading === 'unscored') {
+        const verdict = q.verdict ? { correct: '正确', partial: '部分正确', incorrect: '错误' }[q.verdict] : '未判定';
+        lines.push(`阅卷：${verdict}（${q.points === null ? '无分练习' : '本小题不计分'}）`, '');
+      } else lines.push(q.grading === 'pending' ? `阅卷：待阅（本题 ${points(q.points)} 分），当前不计入最终总分。` : `人工阅卷：${points(q.earnedPoints ?? 0)} / ${points(q.points)} 分`, '');
     }
     if(q.gradingRequirements&&q.gradingDirection!=='meaning_to_word')lines.push(q.reverseGradingRequirements||q.gradingDirection==='word_to_meaning'?'### 正向判题标准：看词语／概念写释义':'### 本题判题要求','',literal(q.gradingRequirements),'');
     if(q.reverseGradingRequirements&&q.gradingDirection!=='word_to_meaning')lines.push('### 逆向判题规则：看释义／描述写词语或概念','',literal(q.reverseGradingRequirements),'');

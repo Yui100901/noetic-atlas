@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS } from '../../shared/models/settings.js';
 import type { ReviewEvent } from '../../shared/models/adaptive-review.js';
 import { buildPaper, createAttempt, reviewAttempt, type StoredAttempt } from '../../server/modules/practice/service.js';
 import { preserveLearningResults } from '../../server/modules/practice/learning-results.js';
-import { changeReviewCard, recordManualReview, reviewQueue, syncAttemptReviewEvents } from '../../server/modules/review-scheduler/service.js';
+import { changeReviewCard, recordManualReview, reviewCardView, reviewQueue, syncAttemptReviewEvents } from '../../server/modules/review-scheduler/service.js';
 import { learningAnalytics, weeklyReport } from '../../server/modules/analytics/service.js';
 import { learningResetPreview, resetLearningProgress } from '../../server/modules/study/reset.js';
 import { analyticsReportOutputSchema, weeklyReportOutputSchema } from '../../server/http/analytics-schemas.js';
@@ -151,4 +151,41 @@ test('FSRS analytics metadata queries stay read-only and Markdown exports distin
   assert.match(markdown, /严格正确率/); assert.match(markdown, /重学 Again/); assert.match(markdown, /本时段到期处理比例/);
   assert.match(markdown, /这不是历史计划完成率/); assert.doesNotMatch(markdown, /PRIVATE_CANARY/);
   assert.match(weeklyReportMarkdown(weeklyReport(store, { week: '2026-10-18', timeZone: zone }, fixedNow)), /缺少.*快照/);
+});
+
+test('live statistics and the queue agree on concept and vocabulary directions as capabilities change', t => {
+  const { store, stats } = fixture(t);
+  const plain = store.require<any>('questions', 'SA');
+  const word = store.require<any>('questions', 'WORD');
+  store.put('questions', 'SA', { ...plain, concept: { term: '沉没成本', meaningPrompt: '无法收回的支出', acceptedAnswers: ['沉没成本'] } });
+  const assertQueue = (due: number) => {
+    const queue = reviewQueue(store, { page: 1, pageSize: 20 }, fixedNow);
+    assert.equal(queue.total, due);
+    assert.equal(queue.summary.overdue, due);
+    assert.deepEqual(stats().adaptive!.queue, { ...queue.summary, asOf: fixedNow.toISOString() });
+  };
+  for (const [questionId, expected] of [['SA', 1], ['WORD', 2]] as const) {
+    const forward = { questionId, direction: 'word_to_meaning' } as const;
+    const reverse = { questionId, direction: 'meaning_to_word' } as const;
+    recordManualReview(store, { ...reverse, rating: 'good', requestId: questionId }, fixedNow);
+    changeReviewCard(store, { ...reverse, dueAt: '2026-10-24T03:00:00.000Z' }, fixedNow);
+    assertQueue(expected);
+    const untouched = reviewCardView(store, forward, fixedNow);
+    assert.equal(untouched.card, null);
+    assert.equal(untouched.dueAt, null);
+    assert.equal(untouched.lastReviewedAt, null);
+    changeReviewCard(store, { ...forward, suspended: true }, fixedNow);
+    assertQueue(expected);
+    changeReviewCard(store, { ...forward, suspended: false }, fixedNow);
+    assertQueue(expected);
+    changeReviewCard(store, { ...reverse, suspended: true }, fixedNow);
+    assertQueue(expected - 1);
+    changeReviewCard(store, { ...reverse, suspended: false }, fixedNow);
+    assertQueue(expected);
+  }
+  store.put('questions', 'WORD', { ...word, vocabulary: { ...word.vocabulary, reverseEnabled: false } });
+  assertQueue(1);
+  store.put('questions', 'SA', plain);
+  assertQueue(0);
+  assert.equal(stats().adaptive!.feedbackEvents, 2, 'disabled directions keep their feedback history');
 });

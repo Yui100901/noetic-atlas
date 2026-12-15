@@ -28,7 +28,11 @@ import { allocateGoalBudget } from '../../server/modules/learning-plans/selectio
 import { startLearningDay } from '../../server/modules/learning-plans/start.js';
 import { actFocus } from '../../server/modules/focus-review/service.js';
 import { focusActionSchema } from '../../server/modules/focus-review/schema.js';
-import { submitAttempt, type StoredAttempt } from '../../server/modules/practice/service.js';
+import {
+  reviewAttempt,
+  submitAttempt,
+  type StoredAttempt,
+} from '../../server/modules/practice/service.js';
 import { questionStatistics } from '../../server/modules/questions/history.js';
 import { exportData, importData } from '../../server/modules/transfer/migration.js';
 import { checkDailyPush, dailyPushOverview } from '../../server/modules/daily-push/service.js';
@@ -320,6 +324,18 @@ test('both-direction word goals are separate tasks and ordinary practice uses co
     new Set(day.tasks.map((t) => t.direction)),
     new Set(['word_to_meaning', 'meaning_to_word']),
   );
+  const word = store.require<any>('questions', 'WORD');
+  store.put('questions', 'WORD', {
+    ...word,
+    vocabulary: { ...word.vocabulary, reverseEnabled: false },
+  });
+  const focus = startLearningDay(store, day, { mode: 'focus', resume: false });
+  assert.deepEqual(
+    store.require<FocusSession>('focus_sessions', focus.id).items.map((i) => i.direction),
+    ['word_to_meaning'],
+  );
+  store.remove('focus_sessions', focus.id);
+  store.put('questions', 'WORD', word);
   const seen = new Set<string>();
   for (let i = 0; i < 2; i++) {
     const started = startLearningDay(store, day, { resume: true }),
@@ -589,5 +605,198 @@ test('goal focus drafts retain their own paper limits without evicting global re
   assert.equal(
     store.all<FocusSession>('focus_sessions').filter((s) => s.paperId === first.paperId).length,
     3,
+  );
+});
+
+function reviewPlanFixture(t: test.TestContext, strategy: 'fixed' | 'fsrs', objective = false) {
+  const { store, configure, at, act } = fixture(t);
+  const settings = getSettings(store),
+    id = 'D1-0';
+  store.put('settings', 'system', {
+    ...settings,
+    reviewScheduling: { ...settings.reviewScheduling, strategy, autoRateObjective: false },
+  });
+  for (let i = 1; i < 30; i++) store.remove('questions', 'D1-' + i);
+  if (!objective)
+    store.put(
+      'questions',
+      id,
+      questionSchema.parse({
+        id,
+        title: '解释',
+        type: 'short_answer',
+        stemMarkdown: '简述进程调度',
+        answerMarkdown: '分配处理器',
+        domainIds: ['D1'],
+        categoryIds: ['CD1'],
+        status: 'published',
+      }),
+    );
+  store.putStudy({ ...store.study(id), nextReviewAt: '2020-01-01T00:00:00.000Z' });
+  configure({
+    allocationMode: 'fixed',
+    goals: [
+      goal('ONE', 'D1', 'CD1', {
+        mode: 'practice',
+        reviewPoints: objective ? 1 : 3,
+        newPoints: 0,
+      }),
+    ],
+  });
+  const old = generateLearningDay(store, new Date(at.getTime() - 10 * 86400000)).plan!;
+  const today = generateLearningDay(store, at).plan!;
+  const practice = (day: LearningDay) => {
+    const started = startLearningDay(store, day, { resume: false });
+    return submitAttempt(store, store.require<StoredAttempt>('attempts', started.id), {
+      [id]: { value: objective ? ['true'] : '我的解释' },
+    });
+  };
+  const progress = (day: LearningDay) => learningDayView(store, day).progress;
+  assert.equal(old.tasks[0]!.kind, 'review');
+  assert.equal(today.tasks[0]!.kind, 'review');
+  return { store, old, today, id, practice, progress, act };
+}
+
+test('withdrawing a grade preserves answers, restores pending review and allows regrading', (t) => {
+  const { store, old, today, id, practice, progress } = reviewPlanFixture(t, 'fsrs');
+  const prior = practice(old),
+    attempt = practice(today);
+  reviewAttempt(store, prior, { [id]: 1 });
+  reviewAttempt(store, attempt, { [id]: 1 });
+  assert.equal(progress(today).percent, 100);
+  reviewAttempt(store, attempt, { [id]: null });
+  assert.equal(progress(today).answered, 1);
+  assert.equal(progress(today).reviewed, 0);
+  assert.equal(progress(today).completed, 0);
+  assert.equal(progress(old).percent, 100);
+  const peer = practice(today);
+  reviewAttempt(store, attempt, { [id]: 1 });
+  reviewAttempt(store, peer, { [id]: 2 });
+  reviewAttempt(store, attempt, { [id]: null });
+  assert.equal(progress(today).completed, 1, 'a second rating survives the first withdrawal');
+  reviewAttempt(store, peer, { [id]: null });
+  assert.equal(progress(today).completed, 0);
+  assert.equal(progress(today).answered, 1);
+  assert.equal(learningPlanAnalytics(store, today.dateKey, today.dateKey).completedPoints, 0);
+});
+
+test('manual objective rating withdrawal respects the original day and focus ratings', (t) => {
+  const { store, old, today, id, practice, progress, act } = reviewPlanFixture(t, 'fsrs', true);
+  const attempt = practice(old);
+  const rate = (rating: 'good' | null) =>
+    reviewAttempt(store, attempt, {}, {}, {}, { [id]: rating });
+  rate('good');
+  assert.equal(progress(old).percent, 100);
+  rate(null);
+  assert.equal(progress(old).completed, 0);
+  assert.equal(progress(old).answered, 1);
+  const focus = startLearningDay(store, old, { mode: 'focus', resume: false });
+  const session = act(store.require<FocusSession>('focus_sessions', focus.id), 'reveal', {
+    mode: 'mental',
+  });
+  rate('good');
+  act(session, 'rate', { rating: 'good' });
+  store.remove('focus_sessions', session.id);
+  rate(null);
+  assert.equal(progress(old).reviewed, 1);
+  assert.equal(progress(today).completed, 0);
+});
+
+test('fixed practice and focus ratings credit each plan once including late work', (t) => {
+  const { store, old, today, id, practice, progress, act } = reviewPlanFixture(t, 'fixed');
+  const attempt = practice(old);
+  assert.equal(progress(old).completed, 0);
+  reviewAttempt(store, attempt, { [id]: 1 });
+  reviewAttempt(store, attempt, { [id]: 1 });
+  assert.equal(progress(old).reviewed, 1);
+  assert.equal(progress(old).percent, 100);
+  assert.equal(progress(today).completed, 0);
+  assert.equal(store.all('reviews').length, 1);
+  assert.throws(() => startLearningDay(store, old, { resume: false }), { code: 'PLAN_FINISHED' });
+  const focus = startLearningDay(store, today, { mode: 'focus', resume: false });
+  const session = act(store.require<FocusSession>('focus_sessions', focus.id), 'reveal', {
+    mode: 'written',
+    answer: '解释',
+  });
+  assert.equal(progress(today).completed, 0);
+  act(session, 'rate', { rating: 'good', verdict: 'correct' });
+  assert.equal(progress(today).completed, 1);
+  const result = learningDayView(store, today).taskProgress[today.tasks[0]!.id]!;
+  assert.equal(result.reviewId, session.id + '-0', 'focus uses its explicit rating');
+  assert.equal(store.all('review_events').length, 0);
+});
+
+test('continuing skips unavailable goals, honours explicit targets and uses the next goal mode', (t) => {
+  const { store, configure, make } = fixture(t);
+  configure({
+    allocationMode: 'fixed',
+    goals: [
+      goal('B', 'D2', 'CD2', { priority: 2, newPoints: 1, mode: 'practice' }),
+      goal('A', 'D1', 'CD1', { priority: 4, newPoints: 1, mode: 'focus' }),
+    ],
+  });
+  const day = make();
+  assert.deepEqual(
+    day.tasks.map((task) => task.goalId),
+    ['A', 'B'],
+  );
+  const archive = (index: number) => {
+    const id = day.tasks[index]!.questionId;
+    store.put('questions', id, { ...store.require<any>('questions', id), status: 'archived' });
+  };
+  archive(0);
+  assert.throws(() => startLearningDay(store, day, { resume: true, goalId: 'A' }), {
+    code: 'PLAN_SOURCES_UNAVAILABLE',
+  });
+  const next = startLearningDay(store, day, { resume: true });
+  assert.equal(next.kind, 'practice');
+  assert.equal(store.require<StoredAttempt>('attempts', next.id).learningGoalId, 'B');
+  const focus = startLearningDay(store, day, { mode: 'focus', resume: false });
+  assert.equal(store.require<FocusSession>('focus_sessions', focus.id).learningGoalId, 'B');
+  assert.equal(learningDayView(store, day).progress.completed, 0);
+  archive(1);
+  assert.throws(() => startLearningDay(store, day, { resume: false }), {
+    code: 'PLAN_SOURCES_UNAVAILABLE',
+  });
+  assert.equal(learningDayView(store, day).progress.completed, 0);
+});
+
+test('a preserved legacy forward date stays a review and a future reverse schedule is not a new task', (t) => {
+  const { store, configure, make, at } = fixture(t);
+  for (let i = 1; i < 30; i++) store.remove('questions', 'D1-' + i);
+  const questionId = 'D1-0';
+  store.put(
+    'questions',
+    questionId,
+    questionSchema.parse({
+      id: questionId,
+      title: '沉没成本',
+      type: 'short_answer',
+      stemMarkdown: '解释沉没成本',
+      answerMarkdown: '无法收回的支出',
+      domainIds: ['D1'],
+      categoryIds: ['CD1'],
+      status: 'published',
+      concept: { term: '沉没成本', meaningPrompt: '无法收回的支出', acceptedAnswers: ['沉没成本'] },
+    }),
+  );
+  store.putStudy({ ...store.study(questionId), nextReviewAt: '2020-01-01T00:00:00.000Z' });
+  changeReviewCard(
+    store,
+    {
+      questionId,
+      direction: 'meaning_to_word',
+      dueAt: new Date(at.getTime() + 7 * 86400000).toISOString(),
+    },
+    at,
+  );
+  configure({
+    allocationMode: 'fixed',
+    goals: [goal('ONE', 'D1', 'CD1', { direction: 'both', newPoints: 10, reviewPoints: 10 })],
+  });
+  const day = make();
+  assert.deepEqual(
+    day.tasks.map((task) => [task.direction, task.kind]),
+    [['word_to_meaning', 'review']],
   );
 });

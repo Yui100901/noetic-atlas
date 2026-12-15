@@ -28,6 +28,7 @@ import {
 } from '../practice/service.js';
 import { reverseVocabularyQuestion } from '../practice/vocabulary-practice.js';
 import { flattenQuestions } from '../questions/structure.js';
+import { canPracticeDirection } from '../review-scheduler/directions.js';
 import { recordManualReview, reviewCardId, reviewQueue } from '../review-scheduler/service.js';
 import { getSettings } from '../settings/service.js';
 import { focusRetentionCandidates } from './retention.js';
@@ -235,10 +236,11 @@ export function createFocus(
             ? 'word_to_meaning'
             : 'standard');
         if (
-          direction === 'meaning_to_word' &&
-          ((!question.vocabulary && !question.concept) ||
-            question.vocabulary?.reverseEnabled === false ||
-            leaf.partId)
+          !canPracticeDirection(
+            direction,
+            !leaf.partId && !!(question.vocabulary || question.concept),
+            question.vocabulary?.reverseEnabled !== false,
+          )
         )
           continue;
         selected.push({
@@ -277,9 +279,11 @@ export function createFocus(
         input.direction ||
         (question.vocabulary || question.concept ? 'word_to_meaning' : 'standard');
       if (
-        direction === 'meaning_to_word' &&
-        ((!question.vocabulary && !question.concept) ||
-          question.vocabulary?.reverseEnabled === false)
+        !canPracticeDirection(
+          direction,
+          !!(question.vocabulary || question.concept),
+          question.vocabulary?.reverseEnabled !== false,
+        )
       )
         continue;
       for (const leaf of flattenQuestions([question])) {
@@ -491,6 +495,8 @@ export function actFocus(
           mastery,
           reviewedAt: stamp,
           source: 'focus',
+          direction: item.direction,
+          learningDayId: session.learningDayId,
           rating: input.rating,
         });
         recordPlanEvidence(store, [

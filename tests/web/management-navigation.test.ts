@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { managementEditorHref, managementLocation, readManagementContext, readManagementLocation, safeManagementReturn } from '../../web/features/questions/management-navigation.js';
 
 test('review editor navigation preserves the original review search, domain and page instead of entering a learning view',()=>{
-  const state={search:'自然地理 % & #',domainId:'地理',page:3,pageSize:50};
+  const state={search:'自然地理 % & #',domainId:'地理',categoryId:'气候',tagIds:['tagA','标签:1'],page:3,pageSize:50};
   const back=managementLocation('review',state),href=managementEditorHref('待审::1',back);
   assert.deepEqual(readManagementLocation(back),{kind:'review',...state});
   assert.match(href,/^#\/questions\/.*\/edit\?returnTo=/);
@@ -37,4 +37,12 @@ test('management filter normalization bounds values, drops invalid enums and ret
   assert.equal(normalized.search.length,500);assert.ok(!/[\uD800-\uDBFF]$/.test(normalized.search));assert.equal(normalized.domainId,'');assert.equal(normalized.page,1);assert.equal(normalized.pageSize,20);
   assert.equal(safeManagementReturn('#/content-quality?search='+'x'.repeat(20001)),null);
   assert.equal(readManagementLocation('#/questions/review?page=2&page=999')!.page,2);
+});
+
+test('review links preserve valid classification filters without importing them into quality navigation',()=>{
+  const hash='#/questions/review?domainId=lang&categoryId=A&tagIds=tagA,tagB,tagA,constructor,bad%2Fid&page=3';
+  const back=safeManagementReturn(hash)!;
+  assert.deepEqual(readManagementLocation(back),{kind:'review',search:'',domainId:'lang',categoryId:'A',tagIds:['tagA','tagB'],page:3,pageSize:20});
+  assert.equal(readManagementContext(managementEditorHref('Q',back))?.returnTo,back);
+  assert.equal(safeManagementReturn('#/content-quality?tagIds=t&categoryId=A'),'#/content-quality');
 });

@@ -73,3 +73,41 @@ test('learning instructions and dictionary attribution become one complete expor
     assert.equal(JSON.stringify(paper),raw);
   } finally { store.db.close(); }
 });
+
+test('unscored manual verdicts survive completed Markdown and PDF text without leaking to blank or reference sheets', async t => {
+  const { store, paper } = setup(false);
+  t.after(() => store.db.close());
+  const subject = paper.snapshot[1]!;
+  const ids = ['good','some','bad','pending'];
+  for (const id of ids) store.put('questions',id,{...subject,id,title:id});
+  const unscored = buildPaper(store, { title:'文字判定', description:'', mode:'manual',
+    questionIds:ids,
+    scoring:{enabled:false},
+  });
+  const attempt = submitAttempt(store,createAttempt(store,unscored),Object.fromEntries(ids.map(id => [id,{value:'我的主观回答'}])));
+  reviewAttempt(store,attempt,{},{},{good:'correct',some:'partial',bad:'incorrect'});
+  const completed = attemptExportDocument(attempt);
+  assert.deepEqual(completed.questions.map(q=>q.verdict),['correct','partial','incorrect',null]);
+  for (const mode of ['blank','answers'] as const) {
+    const other = attemptExportDocument(attempt,mode);
+    assert.doesNotMatch(JSON.stringify(other),/我的主观回答|"verdict"|阅卷：/);
+  }
+  const { readFile } = await import('node:fs/promises');
+  const { renderExportPdf } = await import('../../web/shared/export/export-pdf.js');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const bytes = await renderExportPdf(completed,await readFile('web/assets/fonts/NotoSansSC-Regular.ttf'));
+  const task = getDocument({data:bytes,useSystemFonts:false});
+  try {
+    const pdf = await task.promise;
+    let text = '';
+    for (let i=1;i<=pdf.numPages;i++) {
+      const page = await pdf.getPage(i), content = await page.getTextContent();
+      text += content.items.map(item => 'str' in item ? item.str : '').join('');
+    }
+    for (const label of ['正确','部分正确','错误','未判定']) {
+      const verdict = '阅卷：'+label+'（无分练习）';
+      assert.ok(completed.markdown.includes(verdict));
+      assert.ok(text.replace(/\s/g,'').includes(verdict), text);
+    }
+  } finally { await task.destroy(); }
+});

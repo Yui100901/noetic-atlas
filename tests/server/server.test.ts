@@ -66,7 +66,7 @@ test('question CRUD validates choices and references; archives via PUT and delet
   assert.equal(json(await app.inject('/api/questions?status=archived')).total, 1);
   json(await app.inject({ method: 'PUT', url: '/api/questions/Q-new', payload: { ...q, status: 'pending', title: '恢复后的题目' } }));
   assert.equal(json(await app.inject('/api/questions/Q-new')).title, '恢复后的题目');
-  json(await app.inject({ method: 'DELETE', url: '/api/questions/Q-new' }));
+  json(await app.inject({ method: 'DELETE', url: `/api/questions/Q-new?expectedUpdatedAt=${json(await app.inject('/api/questions/Q-new')).updatedAt}` }));
   assert.equal((await app.inject('/api/questions/Q-new')).statusCode, 404);
 });
 
@@ -497,10 +497,10 @@ test('hard deletion protects current papers but preserves independently usable a
   const attempt = json(await app.inject({ method: 'POST', url: '/api/papers/P-1/attempts' }), 201);
   json(await app.inject({ method: 'PUT', url: '/api/study/Q-1', payload: { notes: '删除时清理', favorite: true } }));
   json(await app.inject({ method: 'POST', url: '/api/study/Q-1/review', payload: { mastery: 2 } }));
-  assert.equal((await app.inject({ method: 'DELETE', url: '/api/questions/Q-1' })).statusCode, 409);
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/questions/Q-1?expectedUpdatedAt=${json(await app.inject('/api/questions/Q-1')).updatedAt}` })).statusCode, 409);
   json(await app.inject({ method: 'PUT', url: '/api/papers/P-1', payload: { title: '新版不再包含前两题', mode: 'manual', questionIds: ['Q-3', 'Q-4'] } }));
-  json(await app.inject({ method: 'DELETE', url: '/api/questions/Q-1' }));
-  json(await app.inject({ method: 'DELETE', url: '/api/questions/Q-2' }));
+  json(await app.inject({ method: 'DELETE', url: `/api/questions/Q-1?expectedUpdatedAt=${json(await app.inject('/api/questions/Q-1')).updatedAt}` }));
+  json(await app.inject({ method: 'DELETE', url: `/api/questions/Q-2?expectedUpdatedAt=${json(await app.inject('/api/questions/Q-2')).updatedAt}` }));
   assert.equal((await app.inject('/api/questions/Q-1')).statusCode, 404);
   const study = json(await app.inject('/api/study')); assert.ok(!study.items.some((s: any) => ['Q-1', 'Q-2'].includes(s.questionId))); assert.equal(study.reviews.length, 0);
   const submitted = json(await app.inject({ method: 'POST', url: `/api/attempts/${attempt.id}/submit`, payload: { answers: { 'Q-1': { value: '旧卷仍可回答' }, 'Q-2': { value: 'false' } } } }));

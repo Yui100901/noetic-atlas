@@ -1,6 +1,10 @@
 import { queueDocumentPdf } from './pdf-index-service.js';
 import type { Category, DocumentRecord } from '../../../shared/models/types.js';
-import { documentDomainIds, type DocumentListItem } from '../../../shared/models/library.js';
+import {
+  documentDomainIds,
+  reservedDocumentId,
+  type DocumentListItem,
+} from '../../../shared/models/library.js';
 import { Store, makeId, nextStamp, now } from '../../core/store.js';
 import { documentSchema, fail, parse } from '../../core/validation.js';
 import { validateAssetReferences } from '../assets/service.js';
@@ -95,7 +99,7 @@ export function documentPage(store: Store, input: DocumentQuery) {
   return { items, total, page, pageSize };
 }
 
-export function documentKinds(store: Store) {
+export function documentKinds(store: Store, status: DocumentQuery['status'] = 'active') {
   store.database.projections.ensure(['documents']);
   const { query, expressions } = store.database;
   return store.database
@@ -104,20 +108,31 @@ export function documentKinds(store: Store) {
         .selectFrom('document_read_model')
         .select(expressions.field('data', 'kind').as('kind'))
         .distinct()
-        .where(expressions.booleanOrFalse(expressions.field('data', '_archived')), '=', 0),
+        .where(
+          expressions.booleanOrFalse(expressions.field('data', '_archived')),
+          '=',
+          status === 'archived' ? 1 : 0,
+        ),
     )
     .map((row) => String(row.kind))
     .sort((a, b) => a.localeCompare(b, 'zh-CN'));
 }
 
-export function getDocument(store: Store, documentId: string) {
+export function getDocument(store: Store, documentId: string, includeArchived = false) {
   const document = store.require<DocumentRecord & { _archived?: boolean }>('documents', documentId);
-  if (document._archived) fail(404, 'NOT_FOUND', '资料已归档');
+  if (document._archived && !includeArchived)
+    fail(404, 'NOT_FOUND', '资料已归档，请在资料库的“已归档资料”中查看或恢复');
   return normalizeDocument(store, document);
 }
 
 export function createDocument(store: Store, body: unknown) {
   const input = parse(documentSchema, body);
+  if (input.id && reservedDocumentId(input.id))
+    fail(
+      400,
+      'DOCUMENT_ID_RESERVED',
+      `资料 ID ${input.id} 为系统操作保留，请更换 ID 或省略 ID 自动生成`,
+    );
   const document = normalizeDocument(store, {
     ...input,
     id: input.id || makeId('doc'),
@@ -130,8 +145,9 @@ export function createDocument(store: Store, body: unknown) {
 }
 
 export function updateDocument(store: Store, documentId: string, body: unknown) {
-  const previous = store.require<DocumentRecord>('documents', documentId),
+  const previous = store.require<DocumentRecord & { _archived?: boolean }>('documents', documentId),
     input = parse(documentSchema, body);
+  if (previous._archived) fail(409, 'DOCUMENT_ARCHIVED', '资料已归档，请先在资料库恢复后再编辑');
   if (input.id && input.id !== documentId) fail(400, 'ID_IMMUTABLE', 'ID 不能在编辑时更换');
   if (input.updatedAt && input.updatedAt !== previous.updatedAt)
     fail(409, 'DOCUMENT_VERSION_CONFLICT', '资料已更新，请刷新后再编辑');
@@ -149,12 +165,41 @@ export function updateDocument(store: Store, documentId: string, body: unknown) 
   return document;
 }
 
-export function archiveDocument(store: Store, documentId: string) {
-  const document = store.require<DocumentRecord>('documents', documentId);
-  store.put('documents', documentId, {
-    ...document,
-    _archived: true,
-    updatedAt: nextStamp(document.updatedAt),
+export function archiveDocument(store: Store, documentId: string, expectedUpdatedAt?: string) {
+  return store.transaction(() => {
+    const document = store.require<DocumentRecord & { _archived?: boolean }>(
+      'documents',
+      documentId,
+    );
+    if (expectedUpdatedAt && expectedUpdatedAt !== document.updatedAt)
+      fail(409, 'DOCUMENT_VERSION_CONFLICT', '资料已更新，请刷新后再确认归档');
+    if (!document._archived)
+      store.put('documents', documentId, {
+        ...document,
+        _archived: true,
+        updatedAt: nextStamp(document.updatedAt),
+      });
+    return { ok: true };
   });
-  return { ok: true };
+}
+
+export function restoreDocument(
+  store: Store,
+  documentId: string,
+  expectedUpdatedAt: string | null,
+) {
+  return store.transaction(() => {
+    const { _archived, ...document } = store.require<DocumentRecord & { _archived?: boolean }>(
+      'documents',
+      documentId,
+    );
+    if (!_archived || (document.updatedAt ?? null) !== expectedUpdatedAt)
+      fail(409, 'DOCUMENT_VERSION_CONFLICT', '资料已更新或恢复，请刷新后核对');
+    // Only change visibility. Original content, citations, assets and version IDs
+    // must survive even if today's upload limits differ from the original ones.
+    const restored = { ...document, updatedAt: nextStamp(document.updatedAt) };
+    store.put('documents', documentId, restored);
+    queueDocumentPdf(store, restored);
+    return { ok: true };
+  });
 }

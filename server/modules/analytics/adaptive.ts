@@ -1,6 +1,7 @@
 import type { AdaptiveAnalytics, AdaptiveRecallMetrics } from '../../../shared/models/analytics.js';
-import type { FsrsMemory, ReviewRating } from '../../../shared/models/adaptive-review.js';
+import type { FsrsMemory, ReviewDirection, ReviewRating } from '../../../shared/models/adaptive-review.js';
 import type { Store } from '../../core/store.js';
+import { queueDirection } from '../review-scheduler/directions.js';
 import { addDays, calendar } from './calendar.js';
 
 const percentage = (successes: number, total: number) => total ? Math.round(successes / total * 10000) / 100 : null;
@@ -13,7 +14,7 @@ function liveQueue(store: Store, at: Date, timeZone: string): AdaptiveAnalytics[
   const d = store.database, x = d.expressions, clock = calendar(timeZone), today = clock.date(at);
   const cards = d.all(d.query.selectFrom('review_cards').select('id').select([
     x.field<string>('data', 'questionId').as('questionId'), x.field<string | null>('data', 'partId').as('partId'),
-    x.field<string>('data', 'direction').as('direction'), x.field<string | null>('data', 'dueAt').as('dueAt'),
+    x.field<ReviewDirection>('data', 'direction').as('direction'), x.field<string | null>('data', 'dueAt').as('dueAt'),
     x.field<boolean | number>('data', 'suspended').as('suspended'), x.field<string>('data', 'memory').as('memory'),
     x.field<string>('data', 'createdAt').as('createdAt'), x.field<string | null>('data', 'lastReviewedAt').as('lastReviewedAt'),
   ]));
@@ -21,6 +22,7 @@ function liveQueue(store: Store, at: Date, timeZone: string): AdaptiveAnalytics[
   // due/suspension state is not retained, so omitting that card would silently
   // undercount the backlog. Withhold the snapshot rather than fabricate one.
   if (cards.some(card => Date.parse(card.createdAt) > at.getTime() || card.lastReviewedAt && Date.parse(card.lastReviewedAt) > at.getTime())) return null;
+  const legacyStandard = new Set(cards.filter(row => row.direction === 'standard' && !row.partId).map(row => row.questionId));
   const represented = new Set(cards.map(card => identity(card.questionId, card.partId)));
   const legacyQuery = (table: 'study' | 'study_parts') => d.query.selectFrom(table).select([
     x.field<string>('data', 'questionId').as('questionId'), x.field<string | null>('data', 'partId').as('partId'),
@@ -34,14 +36,16 @@ function liveQueue(store: Store, at: Date, timeZone: string): AdaptiveAnalytics[
   const wanted = [...new Set([...eligibleCards, ...legacy].map(row => row.questionId))];
   const sources = new Map(wanted.length ? d.all(d.query.selectFrom('questions').select('id').select([
     x.field<string>('data', 'type').as('type'), x.questionLearningLeaves('data').as('leaves'),
+    x.nestedField<number | null>('data', ['vocabulary', 'reverseEnabled']).as('reverseEnabled'),
   ]).select(eb => eb.case().when(x.field('data', 'vocabulary'), 'is', null).then(0).else(1).end().as('hasVocabulary'))
+    .select(eb => eb.case().when(x.field('data', 'concept'), 'is', null).then(0).else(1).end().as('hasConcept'))
     .where(x.idInJson('id', wanted)).where(x.field('data', 'status'), '=', 'published'))
     .map(row => [row.id, { ...row, parts: new Set((JSON.parse(row.leaves) as Array<{ partId?: string }>).flatMap(leaf => leaf.partId ? [leaf.partId] : [])) }]) : []);
   const queue = { asOf: at.toISOString(), due: 0, overdue: 0, relearning: 0, today: 0, suspended: 0 };
-  const validSource = (row: { questionId: string; partId: string | null }, direction?: string) => {
+  const validSource = (row: { questionId: string; partId: string | null }, direction?: ReviewDirection) => {
     const source = sources.get(row.questionId);
     return !!source && (source.type === 'group' ? !!row.partId && source.parts.has(row.partId) : !row.partId)
-      && (!direction || direction === 'standard' || !!source.hasVocabulary && !row.partId);
+      && (!direction || !!queueDirection(direction, source, legacyStandard.has(row.questionId)));
   };
   const addDue = (dueAt: string, relearning: boolean) => {
     queue.due++; if (clock.date(new Date(dueAt)) < today) queue.overdue++; else queue.today++;

@@ -1,3 +1,4 @@
+import { documentDetailPath } from '../../../shared/models/library.js';
 import { documentContentVersion } from '../library/sources.js';
 import type { SearchItem, SearchResponse, SearchType } from '../../../shared/models/search.js';
 import { SEARCH_TYPES } from '../../../shared/models/search.js';
@@ -60,7 +61,7 @@ export function unifiedSearch(store: Store, input: SearchQuery): SearchResponse 
     itemCategories.set(row.key, data.categoryIds || []);
     for (const id of data.categoryIds || []) categoryIds.add(id);
     const matchIn: SearchItem['matchIn'] = row.rank === 0 || row.rank === 2 ? 'id' : row.rank === 1 || row.rank === 3 || row.rank === 4 ? 'title' : row.rank === 6 ? 'reference' : 'content';
-    found.set(row.key, { key: row.key, type: row.kind as SearchType, id: row.entity_id!, title: data.title, excerpt: row.excerpt || '', href: data.href,
+    found.set(row.key, { key: row.key, type: row.kind as SearchType, id: row.entity_id!, title: data.title, excerpt: row.excerpt || '', href: row.kind === 'document' ? '#' + documentDetailPath(row.entity_id!) : data.href,
       description: data.description==='PDF · 仅检索元数据'?'PDF资料 · 支持已索引文本检索':data.description, ...(data.status ? { status: data.status } : {}), domainIds: [...data.domainIds || []],
       ...(data.questionId ? { questionId: data.questionId } : {}), ...(data.partId ? { partId: data.partId } : {}), ...(data.updatedAt ? { updatedAt: data.updatedAt } : {}), matchIn });
   }

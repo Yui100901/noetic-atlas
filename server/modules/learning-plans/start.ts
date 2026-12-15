@@ -4,6 +4,7 @@ import { fail } from '../../core/validation.js';
 import type { LearningDay, LearningTask } from '../../../shared/models/learning-plan.js';
 import { createFocus, createFocusItems, type FocusIdentity } from '../focus-review/service.js';
 import { createFocusSchema } from '../focus-review/schema.js';
+import { canPracticeDirection } from '../review-scheduler/directions.js';
 import { planResults } from './progress.js';
 import { applyAttemptRetention } from '../settings/service.js';
 import { initialPracticeTiming } from '../practice/practice-timing.js';
@@ -49,9 +50,6 @@ export function startLearningDay(
     (t) => !completed.has(t.id) && (!input.goalId || t.goalId === input.goalId),
   );
   if (!pending.length) fail(422, 'PLAN_FINISHED', '当前范围内的计划任务已经完成');
-  const mode = input.mode || day.goals.find((g) => g.goal.id === pending[0]!.goalId)!.goal.mode;
-  if (mode === 'practice' || (!input.mode && !input.goalId))
-    pending = pending.filter((t) => t.goalId === pending[0]!.goalId);
   const identities = (tasks: LearningTask[]): FocusIdentity[] =>
     tasks.map((task) => {
       const goal = day.goals.find((g) => g.goal.id === task.goalId)!;
@@ -67,20 +65,38 @@ export function startLearningDay(
   // Drop unavailable live sources from this launch, leaving their tasks pending.
   // This permits other valid tasks to proceed without inventing completion.
   const sources = new Map<string, Question | undefined>();
-  pending = pending.filter((task) => {
+  const available = (task: LearningTask) => {
     if (!sources.has(task.questionId))
       sources.set(task.questionId, store.get<Question>('questions', task.questionId));
     const q = sources.get(task.questionId);
-    return (
-      q?.status === 'published' && (!task.partId || q.parts?.some((p) => p.id === task.partId))
+    if (!q || q.status !== 'published') return false;
+    if (
+      q.type === 'group'
+        ? !task.partId || !q.parts?.some((p) => p.id === task.partId)
+        : !!task.partId
+    )
+      return false;
+    return canPracticeDirection(
+      task.direction,
+      !task.partId && !!(q.vocabulary || q.concept),
+      q.vocabulary?.reverseEnabled !== false,
     );
-  });
-  if (!pending.length)
-    fail(
+  };
+  // Goals are frozen in priority order. Choose the mode only after finding a
+  // goal that can actually launch, even if higher-priority tasks still exist.
+  const first = day.goals.find(({ goal }) =>
+    pending.some((task) => task.goalId === goal.id && available(task)),
+  );
+  if (!first)
+    return fail(
       422,
       'PLAN_SOURCES_UNAVAILABLE',
-      '剩余任务的原题已删除或未发布，请先修复题目；原计划进度保留',
+      '剩余任务的原题已删除、未发布或练习方向已不可用，请先修复题目；原计划进度保留',
     );
+  const mode = input.mode || first.goal.mode;
+  if (mode === 'practice' || (!input.mode && !input.goalId))
+    pending = pending.filter((t) => t.goalId === first.goal.id);
+  pending = pending.filter(available);
   const goalId =
     input.goalId ||
     (new Set(pending.map((t) => t.goalId)).size === 1 ? pending[0]!.goalId : undefined);

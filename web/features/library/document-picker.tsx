@@ -1,9 +1,10 @@
+import { documentDetailPath } from '../../../shared/models/library';
 import { useState } from 'react';
 import { BookOpen, X } from 'lucide-react';
 import type { DocumentRecord } from '../../../shared/models/types';
 import type { DocumentListItem } from '../../../shared/models/library';
 import type { Paged } from '../../../shared/utils/pagination';
-import { idPath, qs, request, useDebounced, useResource } from '../../shared/lib/api';
+import { qs, request, useDebounced, useResource } from '../../shared/lib/api';
 import { ErrorNotice, Loading, Pagination, SearchBox } from '../../shared/ui/components';
 import './document-sources.css';
 
@@ -36,7 +37,7 @@ export function DocumentPicker({
     setBusy(true);
     setError('');
     try {
-      const document = await request<SelectedDocument>(`/api/documents/${idPath(id)}`);
+      const document = await request<SelectedDocument>(`/api${documentDetailPath(id)}`);
       onSelect(document);
       setOpen(false);
     } catch (reason) {

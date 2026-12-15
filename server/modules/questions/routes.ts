@@ -11,9 +11,10 @@ import { validateAssetReferences } from '../assets/service.js';
 import { validateDocumentCitations } from '../library/sources.js';
 import type { StoredPaper } from '../practice/service.js';
 import { getSettings } from '../settings/service.js';
+import { questionIdsWithHistory } from './identity.js';
 import { requireQuestionDraftVersion } from './drafts.js';
 import { assertNewQuestionId,exportPendingQuestions,importPendingQuestions } from './import-export.js';
-import { questionSaveSchema } from './maintenance-schema.js';
+import { deleteQuestionSchema,questionSaveSchema } from './maintenance-schema.js';
 import { questionQuerySchema } from './query-schema.js';
 import { captureQuestionRevision } from './revisions.js';
 
@@ -26,7 +27,16 @@ export function registerQuestionRoutes(app: FastifyInstance, store: Store) {
   app.post('/api/questions', async (request, reply) => {
     const {revisionReason='',draftId,draftUpdatedAt,...raw}=parse(questionSaveSchema,request.body);const input = normalizeQuestionBlankStems(raw); assertNewQuestionId(input.id); store.validateRefs(input); validateAssetReferences(store, input, getSettings(store));
     const q = { ...input, status: input.status === 'draft' ? 'draft' : 'pending', id: input.id || makeId('q'), createdAt: now(), updatedAt: now() } as Question;
-    store.transaction(()=>{if(draftId)requireQuestionDraftVersion(store,draftId,draftUpdatedAt!,null);validateDocumentCitations(store,q,true);store.insert('questions', q.id, q);captureQuestionRevision(store,undefined,q,'baseline',revisionReason);if(draftId)store.remove('question_drafts',draftId);}); return reply.code(201).send(store.question(q.id));
+    store.transaction(() => {
+      if (draftId) requireQuestionDraftVersion(store, draftId, draftUpdatedAt!, null);
+      if (input.id && !store.get('questions', q.id) && questionIdsWithHistory(store, [q.id]).has(q.id))
+        fail(409, 'QUESTION_ID_HAS_HISTORY', `题号 ${q.id} 仍关联旧题的学习或反馈记录，请更换题号或省略 ID 自动生成。恢复原题请使用备份导入。`);
+      validateDocumentCitations(store, q, true);
+      store.insert('questions', q.id, q);
+      captureQuestionRevision(store, undefined, q, 'baseline', revisionReason);
+      if (draftId) store.remove('question_drafts', draftId);
+    });
+    return reply.code(201).send(store.question(q.id));
   });
   app.put('/api/questions/:id', async request => {
     const qid = getId(request); const previous = store.require<Question>('questions', qid); const {revisionReason='',draftId,draftUpdatedAt,...raw}=parse(questionSaveSchema,request.body);const input = normalizeQuestionBlankStems(raw);
@@ -57,12 +67,16 @@ export function registerQuestionRoutes(app: FastifyInstance, store: Store) {
     return importPendingQuestions(store, data);
   });
   app.delete('/api/questions/:id', async request => {
-    const qid = getId(request); store.require<Question>('questions', qid);
-    const papers = store.all<StoredPaper>('papers').filter(p => p.questionIds.includes(qid));
-    const drafts = store.all<PaperDraft>('paper_drafts').filter(d => d.state.questionIds.includes(qid));
-    if (drafts.length) fail(409, 'QUESTION_IN_DRAFT', '题目仍被组卷草稿引用，请先编辑或删除相关草稿', { draftIds: drafts.map(d => d.id) });
-    if (papers.length) fail(409, 'QUESTION_IN_PAPER', '题目仍被当前试卷引用，请先从这些试卷中移除；可先将题目归档', { paperIds: papers.map(p => p.id), paperTitles: papers.map(p => p.title) });
+    const qid = getId(request);
+    const { expectedUpdatedAt } = parse(deleteQuestionSchema, request.query);
     return store.transaction(() => {
+      const current = store.require<Question>('questions', qid);
+      if (current.updatedAt !== expectedUpdatedAt)
+        fail(409, 'QUESTION_VERSION_CONFLICT', '题目已被修改或归档，请刷新页面核对最新内容后重新确认删除');
+      const papers = store.all<StoredPaper>('papers').filter(p => p.questionIds.includes(qid));
+      const drafts = store.all<PaperDraft>('paper_drafts').filter(d => d.state.questionIds.includes(qid));
+      if (drafts.length) fail(409, 'QUESTION_IN_DRAFT', '题目仍被组卷草稿引用，请先编辑或删除相关草稿', { draftIds: drafts.map(d => d.id) });
+      if (papers.length) fail(409, 'QUESTION_IN_PAPER', '题目仍被当前试卷引用，请先从这些试卷中移除；可先将题目归档', { paperIds: papers.map(p => p.id), paperTitles: papers.map(p => p.title) });
       store.remove('questions', qid);
       for(const table of ['question_drafts','question_revisions'] as const){const d=store.database;for(const row of d.all(d.query.selectFrom(table).select('id').where(d.expressions.field('data','questionId'),'=',qid)))store.remove(table,row.id);}
       if (store.get('study', qid)) store.remove('study', qid);

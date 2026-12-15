@@ -5,7 +5,7 @@ import type { Question } from '../../../shared/models/types.js';
 import { getSettings } from '../settings/service.js';
 import { paperDraftRetentionCandidates } from './paper-draft-retention.js';
 export { paperDraftRetentionCandidates } from './paper-draft-retention.js';
-import { id, fail, parse, types, gradingRequirementsSchema, questionGradingRequirementsSchema, questionVersionsSchema } from '../../core/validation.js';
+import { paperDraftVersionSchema, id, fail, parse, types, gradingRequirementsSchema, questionGradingRequirementsSchema, questionVersionsSchema } from '../../core/validation.js';
 import { makeId, nextStamp, type Store } from '../../core/store.js';
 
 const ids = z.array(id).max(500).refine(value => new Set(value).size === value.length, '题号不可重复');
@@ -39,6 +39,15 @@ export function validatePaperDraft(store: Store, state: PaperDraftState, options
     if (Array.isArray(filters.tagIds)) for (const tag of filters.tagIds) { if (typeof tag !== 'string') fail(400,'INVALID_REFERENCE','标签引用格式无效'); store.require('tags',tag); }
   }
 }
+// The caller owns the transaction so publishing and consuming the exact
+// draft revision either both succeed or leave both records unchanged.
+export function consumePaperDraft(store: Store, draft: { id: string; expectedUpdatedAt: string }, context?: string) {
+  const saved = store.get<PaperDraft>('paper_drafts', draft.id);
+  if (!saved || saved.updatedAt !== draft.expectedUpdatedAt || (context !== undefined && saved.context !== context))
+    fail(409, 'PAPER_DRAFT_VERSION_CONFLICT', '组题草稿已在其他页面修改或移除。当前内容已保留，请重新选择草稿后再继续。');
+  store.remove('paper_drafts', draft.id);
+}
+
 export function registerPaperDraftRoutes(app: FastifyInstance, store: Store) {
   app.get('/api/paper-drafts', async request => {
     const { context } = parse(z.object({context:z.string().min(1).max(160).optional()}).strict(),request.query);
@@ -67,5 +76,10 @@ export function registerPaperDraftRoutes(app: FastifyInstance, store: Store) {
       const draft={...previous,state:input.state as PaperDraftState,updatedAt:nextStamp(previous.updatedAt)}; store.put('paper_drafts',draft.id,draft); return draft;
     });
   });
-  app.delete('/api/paper-drafts/:id',async request=>{const params=parse(z.object({id}),request.params);store.remove('paper_drafts',params.id);return {deleted:true};});
+  app.delete('/api/paper-drafts/:id', async request => {
+    const params = parse(z.object({ id }).strict(), request.params);
+    const version = parse(paperDraftVersionSchema, request.body);
+    store.transaction(() => consumePaperDraft(store, { ...params, ...version }));
+    return { deleted: true };
+  });
 }

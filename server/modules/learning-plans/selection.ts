@@ -5,6 +5,7 @@ import type { DailyPushSettings } from '../../../shared/models/daily-push.js';
 import type { QuestionType } from '../../../shared/models/types.js';
 import type { SystemSettings } from '../../../shared/models/settings.js';
 import { dailyCalendar } from '../daily-push/calendar.js';
+import { queueDirection } from '../review-scheduler/directions.js';
 import { reviewQueue } from '../review-scheduler/service.js';
 import { learningMetadata } from '../practice/learning-results.js';
 import { taskIdentity } from './schema.js';
@@ -111,7 +112,9 @@ export function selectPlanTasks(
               structured: !!(row.word || row.concept),
               kind: (row.word ? 'vocabulary' : row.concept ? 'concept' : 'standard') as
                 'standard' | 'vocabulary' | 'concept',
-              reverseEnabled: !row.word || row.reverseEnabled !== 0,
+              hasVocabulary: !!row.word,
+              hasConcept: !!row.concept,
+              reverseEnabled: row.reverseEnabled,
             },
           ])
       : [],
@@ -127,26 +130,40 @@ export function selectPlanTasks(
             ? 'word_to_meaning'
             : 'standard',
     });
-  const cards = db.all(
+  const allCards = db.all(
     db.query
       .selectFrom('review_cards')
       .select([
         x.field<string>('data', 'questionId').as('questionId'),
         x.field<string | null>('data', 'partId').as('partId'),
-        x.field<string>('data', 'direction').as('direction'),
+        x.field<LearningTask['direction']>('data', 'direction').as('direction'),
         x.nestedField<number>('data', ['memory', 'reps']).as('reps'),
         x.nestedField<number>('data', ['memory', 'state']).as('memoryState'),
         x.field<string | null>('data', 'dueAt').as('dueAt'),
+        x.field<string | null>('data', 'legacyDueAt').as('legacyDueAt'),
+        x.field<string | null>('data', 'lastReviewedAt').as('lastReviewedAt'),
         x.field<boolean>('data', 'suspended').as('suspended'),
       ]),
   );
   const known = new Set<string>(),
-    represented = new Set<string>(),
+    represented = new Set(
+      allCards.map((card) => JSON.stringify([card.questionId, card.partId || null])),
+    ),
     suspended = new Set<string>();
+  const legacyStandard = new Set(
+    allCards
+      .filter((card) => card.direction === 'standard' && !card.partId)
+      .map((card) => card.questionId),
+  );
+  const cards = allCards.filter((card) => {
+    const source = flags.get(card.questionId);
+    return source && queueDirection(card.direction, source, legacyStandard.has(card.questionId));
+  });
   for (const card of cards) {
     const key = normalize(card);
-    represented.add(JSON.stringify([card.questionId, card.partId || null]));
-    if (card.reps > 0) known.add(key);
+    // A legacy forward schedule or an explicit due date is already planned
+    // even when the first FSRS event has not happened yet.
+    if (card.reps > 0 || card.dueAt || card.lastReviewedAt) known.add(key);
     if (card.suspended) suspended.add(key);
   }
   const legacy = new Map<string, { known: boolean; due: boolean }>();
@@ -194,7 +211,7 @@ export function selectPlanTasks(
       if (
         !card.suspended &&
         card.dueAt &&
-        card.memoryState === 2 &&
+        (card.memoryState === 2 || card.dueAt === card.legacyDueAt) &&
         dailyCalendar(new Date(card.dueAt), config.timeZone).dateKey <= dateKey &&
         !due.has(normalize(card))
       )
@@ -228,7 +245,7 @@ export function selectPlanTasks(
               ? []
               : ['standard'];
         for (const direction of directions) {
-          if (direction === 'meaning_to_word' && !flags.get(q.id)?.reverseEnabled) continue;
+          if (direction === 'meaning_to_word' && flags.get(q.id)?.reverseEnabled === 0) continue;
           const identity = {
               questionId: q.id,
               ...(partId ? { partId } : {}),

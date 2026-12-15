@@ -266,7 +266,7 @@ test('persistent grouped wrong snapshots alone protect assets and remain readabl
   let saved = await paper(app, '将删除的图片来源', [q.id]);
   const old = await submit(app, saved, { [`${q.id}::a`]: { value: 'false' }, [`${q.id}::b`]: { value: 'true' } });
   saved = await replacePaper(app, saved, [other.id]); await submit(app, saved, { [other.id]: { value: 'true' } }); await prune(app);
-  await call(app, `/api/questions/${q.id}`, 'DELETE'); await call(app, `/api/papers/${saved.id}?permanent=true`, 'DELETE');
+  await call(app, `/api/questions/${q.id}?expectedUpdatedAt=${(await call(app, `/api/questions/${q.id}`)).updatedAt}`, 'DELETE'); await call(app, `/api/papers/${saved.id}?permanent=true`, 'DELETE');
   await call(app, `/api/attempts/${old.id}`, 'GET', undefined, 404);
   const backup = await call(app, '/api/export');
   assert.ok(!backup.questions.some((entry: any) => entry.id === q.id)); assert.ok(!backup.papers.some((entry: any) => entry.id === saved.id));

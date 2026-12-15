@@ -1,3 +1,4 @@
+import { documentDetailPath } from '../../../shared/models/library';
 import { useEffect, useRef, useState } from 'react';
 import { Edit3, Trash2 } from 'lucide-react';
 import type {
@@ -60,7 +61,7 @@ export function DocumentCitationEditor({
     initial.current = true;
     const stamp = ++epoch.current;
     setBusy(true);
-    void request<SelectedDocument>(`/api/documents/${idPath(initialDocumentId)}`)
+    void request<SelectedDocument>(`/api${documentDetailPath(initialDocumentId)}`)
       .then((document) => {
         if (epoch.current === stamp && !latest.current.length) add(document);
       })

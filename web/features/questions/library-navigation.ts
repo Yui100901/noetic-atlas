@@ -35,7 +35,7 @@ export function libraryLocation(filters: Filters, page = 1, pageSize = 20): stri
   return '#/questions' + (params.size ? '?' + params : '');
 }
 export function safeLibraryReturn(value: string | null | undefined): string {
-  if(value&&/^#\/documents\/[^/?]+(?:\/source)?(?:\?|$)/.test(value))return contentReturn(value,'#/questions');
+  if(value&&/^#\/documents\/[^/?]+(?:\/(?:source|detail))?(?:\?|$)/.test(value))return contentReturn(value,'#/questions');
   if (!value || value.length > 20000 || value.split('?')[0] !== '#/questions') return '#/questions';
   const state = readLibraryLocation(value); return libraryLocation(state.filters,state.page,state.pageSize);
 }

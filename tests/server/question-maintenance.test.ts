@@ -365,6 +365,28 @@ test('repairing a missing attachment retains readable baseline evidence but cann
   assert.equal((await f.api('/api/questions/MISSING-ASSET/revisions')).total, 2);
 });
 
+test('permanent deletion requires the version the user confirmed, including after archival', async (t) => {
+  const f = await fixture(t);
+  const original = f.put();
+  const remove = (stamp: string, status: number) =>
+    f.api(
+      `/api/questions/Q?expectedUpdatedAt=${encodeURIComponent(stamp)}`,
+      'DELETE',
+      undefined,
+      status,
+    );
+  const edited = await f.api('/api/questions/Q', 'PUT', { ...original, title: '新版本' });
+  await f.api('/api/questions/Q', 'DELETE', undefined, 400);
+  assert.equal((await remove(original.updatedAt!, 409)).error.code, 'QUESTION_VERSION_CONFLICT');
+  assert.equal((await f.api('/api/questions/Q')).title, '新版本');
+  assert.equal((await f.api('/api/questions/Q/revisions')).total, 2);
+  const archived = await f.api('/api/questions/Q', 'PUT', { ...edited, status: 'archived' });
+  assert.equal((await remove(edited.updatedAt, 409)).error.code, 'QUESTION_VERSION_CONFLICT');
+  assert.equal((await f.api('/api/questions/Q')).status, 'archived');
+  assert.equal((await remove(archived.updatedAt, 200)).deleted, 'Q');
+  await remove(archived.updatedAt, 404);
+});
+
 test('bounded revisions and delete cascade affect only the selected source maintenance rows', async (t) => {
   const f = await fixture(t);
   f.store.put('settings', 'system', {
@@ -391,7 +413,7 @@ test('bounded revisions and delete cascade affect only the selected source maint
     { questionId: other.id, baseUpdatedAt: other.updatedAt, state: f.state(other) },
     201,
   );
-  await f.api('/api/questions/Q', 'DELETE');
+  await f.api(`/api/questions/Q?expectedUpdatedAt=${q.updatedAt}`, 'DELETE');
   assert.equal(f.store.database.records('question_revisions').length, 0);
   assert.equal((await f.api('/api/question-drafts?questionId=OTHER')).total, 1);
 });

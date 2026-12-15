@@ -11,6 +11,8 @@ import { Store, now, nextStamp } from '../../server/core/store.js';
 import { registerAiRoutes, redactAiSecretsInDatabase } from '../../server/modules/ai/routes.js';
 import { ApiError, parse, questionSchema } from '../../server/core/validation.js';
 import { buildPaper, createAttempt, submitAttempt, reviewAttempt, type StoredAttempt } from '../../server/modules/practice/service.js';
+import { attemptExportDocument } from '../../server/modules/transfer/exports.js';
+import { registerPracticeRoutes } from '../../server/modules/practice/routes.js';
 import { exportData } from '../../server/modules/transfer/migration.js';
 import { completionEndpoint } from '../../server/modules/ai/provider.js';
 import { configureAiTransport } from '../../shared/ai/ai-transport.js';
@@ -32,6 +34,7 @@ async function fixture(t: test.TestContext) {
     return reply.code(500).send({ error: { message: String(error) } });
   });
   registerAiRoutes(app, store);
+  registerPracticeRoutes(app, store);
   const requests: any[] = []; let customize: ((material: any, task: string) => unknown | Promise<unknown>) | undefined;
   let responseStatus = 200; let malformed = false;
   const server = createServer(async (request, response) => {
@@ -341,11 +344,50 @@ test('unscored AI verdicts apply only selected subjective judgments after explic
   assert.equal(selected.attempt.answers.S2.verdict, 'partial'); assert.equal(selected.attempt.answers.S1.verdict, undefined);
   assert.equal(selected.attempt.answers.S2.selfScore, undefined); assert.equal(selected.attempt.scoring.enabled, false);
   assert.deepEqual(selected.appliedScores, []); assert.deepEqual(selected.appliedVerdicts, ['S2']);
+  const exported = attemptExportDocument(f.store.require<StoredAttempt>('attempts', attempt.id));
+  assert.equal(exported.questions[0].verdict, null);
+  assert.equal(exported.questions[1].verdict, 'partial');
+  assert.match(exported.markdown, /阅卷：部分正确（无分练习）/);
+  assert.match(exported.markdown, /阅卷：未判定（无分练习）/);
   const remaining = await f.api(`/api/ai/runs/${run.id}/apply`, 'POST', { confirmed: true, applyScores: true, questionIds: ['S1', 'S3'], appendNotes: true });
   assert.equal(remaining.attempt.answers.S1.verdict, 'correct'); assert.equal(remaining.attempt.answers.S3.verdict, 'incorrect');
   assert.deepEqual(remaining.attempt.answers.O1, attempt.answers.O1); assert.match(f.store.study('S3').notes, /建议判定：错误/);
   const repeated = await f.api(`/api/ai/runs/${run.id}/apply`, 'POST', { confirmed: true, applyScores: true });
   assert.deepEqual(repeated.appliedVerdicts, []); assert.equal(repeated.attempt.updatedAt, remaining.attempt.updatedAt);
+});
+
+test('an applied AI judgment invalidates an old manual editor and a manual edit blocks stale AI results', async t => {
+  const f = await fixture(t); await f.enable();
+  const a = f.submitted(), url = '/api/attempts/' + a.id;
+  const base = await f.api(url);
+  const grade = () => f.api('/api/ai/grade', 'POST', {attemptId:a.id,questionIds:['S1']});
+  const apply = (id:string,status=200) => f.api('/api/ai/runs/' + id + '/apply', 'POST', { confirmed:true, applyScores:true },status);
+  const first = await apply((await grade()).id);
+  assert.notEqual(first.attempt.contentVersion,base.contentVersion);
+  const stale = await f.api(url+'/review','PUT',{scores:{S1:null,S2:4},expectedContentVersion:base.contentVersion},409);
+  assert.equal(stale.error.code,'ATTEMPT_VERSION_CONFLICT');
+  assert.deepEqual((await f.api(url)).answers,first.attempt.answers);
+  const second = await grade();
+  await f.api(url+'/review','PUT',{scores:{S2:4},expectedContentVersion:first.attempt.contentVersion});
+  assert.equal((await apply(second.id,409)).error.code,'AI_ATTEMPT_VERSION_CONFLICT');
+});
+
+test('zero-point subjective subquestions use AI verdicts without grading 0/0', async t => {
+  const f = await fixture(t); await f.enable();
+  const part = {title:'子题',stemMarkdown:'试题',answerMarkdown:'参考',options:[],correctAnswers:[]};
+  f.store.put('questions','G',question('G',{type:'group',parts:[
+    {...part,id:'a',type:'true_false',weight:300,correctAnswers:['true']},
+    {...part,id:'b',type:'short_answer',weight:1},
+  ]}));
+  const paper = buildPaper(f.store,{title:'文字判定',description:'',mode:'manual',questionIds:['G'],scoring:{enabled:true,questionPoints:{G:1}}});
+  const a = submitAttempt(f.store,createAttempt(f.store,paper),{'G::b':{value:'不正确的回答'}});
+  f.customize((material:any)=>({items:material.items.map((item:any)=>({questionId:item.questionId,verdict:'incorrect',score:null,maxPoints:item.maxPoints,comment:'明确错误',strengths:[],improvements:[]}))}));
+  const run = await f.api('/api/ai/grade','POST',{attemptId:a.id});
+  assert.equal(run.result.items[0].maxPoints,null);
+  const result = await f.api('/api/ai/runs/'+run.id+'/apply','POST',{confirmed:true,applyScores:true});
+  assert.deepEqual(result.appliedScores,[]);
+  assert.equal(result.attempt.answers['G::b'].mastery,0);
+  assert.equal(result.attempt.answerStates['G::b'],'incorrect');
 });
 
 test('AI refuses blank unscored answers judged correct or partial, while an explicit incorrect result is usable', async t => {

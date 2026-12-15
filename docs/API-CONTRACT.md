@@ -37,7 +37,7 @@
 - `GET /api/vocabulary?word=...`：按NFKC及大小写规范化后的英语词头精确查找，返回`{word,matches:[{id,title,status}]}`。英文领域或题号经分享重映射后仍按实际领域及词头查询；缺词返回空数组，不自动新增或改变审核状态。多份词卡保留各自状态供选择。网页引用为`#/vocabulary/<词头>`，考试期间此接口同样受锁定。
 - `POST /api/questions`：新增题目。显式 draft 保存为草稿，其他状态统一进入 pending；新题不能直接发布。
 - `PUT /api/questions/:id`：修改题目，可携带 updatedAt 校验版本；未发布题不能借编辑直接变为 published。
-- `DELETE /api/questions/:id`：永久删除。源题集仍引用时返回 `QUESTION_IN_PAPER`；删除清理该题学习状态及旧复习动作，保留历史作答快照与独立 FSRS 卡片／事件。原题不可用后不进入可复习队列，已有 FSRS 反馈仍可统计和迁移。
+- `DELETE /api/questions/:id?expectedUpdatedAt=...`：永久删除时必须提供所确认的题目版本，已更新或归档时返回 409 `QUESTION_VERSION_CONFLICT`，请刷新核对后重新确认。源题集仍引用时返回 `QUESTION_IN_PAPER`；删除清理该题学习状态及旧复习动作，保留历史作答快照与独立 FSRS 卡片／事件。原题不可用后不进入可复习队列，已有 FSRS 反馈仍可统计和迁移。保留历史的旧题号用于恢复备份，单题新建时复用此题号返回 409 `QUESTION_ID_HAS_HISTORY`，批量新增会分配新题号并在 `idMap` 中返回映射。
 - `POST /api/questions/metadata`：严格接收 `{ids}`，1—50,000个不重复题号，返回 `{items,missingIds}`；按输入顺序提供 `id/title/type/status`，包含未发布状态，不读取正文或学习笔记。用于大型题集编辑与草稿恢复的只读批量核对。
 - `POST /api/questions/review`：`{ids,action:'approve'|'return_to_draft',confirmed:true,expectedUpdatedAt}`。最多 500 道 pending 题，版本 map 恰好覆盖选题，整批校验后原子处理。
 - `GET /api/questions/import-template`：新题 JSON 模板。
@@ -57,7 +57,9 @@
 
 - `GET /api/documents`：按 search、collection、kind、domainId、categoryId、tagIds、format 和分页查询。
 - `GET /api/documents/kinds`：去重后的有效资料类型，不读取正文供类型选择器使用。
-- `GET /api/documents/:id`、`POST /api/documents`、`PUT /api/documents/:id`、`DELETE /api/documents/:id`：管理资料，删除为归档。
+- `GET /api/documents/:id`、`POST /api/documents`、`PUT /api/documents/:id`、`DELETE /api/documents/:id`：管理资料，删除为归档，可传 `expectedUpdatedAt` 防止归档其他页面刚更新的版本。列表、分页及类型接口默认只返回正常资料，传 `status=archived` 查看已归档资料。详情传 `includeArchived=true` 可读取已归档资料。
+- `GET /api/documents/:id/detail`：无歧义的资料详情路径。新建资料保留 `page`、`kinds`、`new`，使用这些 ID 返回 400 `DOCUMENT_ID_RESERVED`。已有资料和备份中的同名资料仍可用此路径查看，更新和归档沿用原接口。
+- `POST /api/documents/:id/restore`：提交 `expectedUpdatedAt` 恢复已归档资料（旧资料无时间戳时填 null），版本冲突返回 409。保留正文、附件、历史版本和分类、标签关联。
 - `GET /api/document-drafts?documentId=...`：该资料最近的编辑草稿；省略documentId仅返回新增资料上下文，按更新时间倒序，默认每个上下文最多3份。
 - `POST /api/document-drafts`：`{documentId:null|string,baseDocumentUpdatedAt:null|string,state}`，允许未填标题／类型的独立草稿，返回201；不会写入正式资料。
 - `PUT /api/document-drafts/:id`：`{expectedUpdatedAt,state}`，覆盖同ID草稿，版本冲突返回409；已删除稿不能通过更新复活。
@@ -79,12 +81,14 @@
 - `GET /api/papers/:id/questions/:questionId`：读取题集内指定作答项的完整快照与答案；前端独立阅读地址为`#/papers/:id/questions/:questionId`，返回目标为原题集，前后题按同一题集展开后的保存顺序确定。不会替换为当前源题内容。组合小题使用编码后的`原题ID::小题ID`。考试期间仍受其他功能访问锁限制。
 - `POST /api/papers`、`PUT /api/papers/:id`：手动卷使用 questionIds；随机卷使用 filters、count 或 scoring。领域专项需 `organization:'domain',domainId`，其他卷使用 other。可选 `gradingRequirements` 为经trim的0—10000字符全卷补充要求；创建时省略或空白均无附加要求，编辑时省略保留，显式空字符串／空白清除。`questionGradingRequirements`以作答项ID为key：省略key沿用原题标准，显式字符串仅覆盖本集，空字符串本集清空。组合主观小题使用`原题ID::小题ID`，客观题或非成员ID不接受覆盖。修改创建新版本，不修改已开始作答的快照。
 - `POST /api/papers/preview`：同一组题结构，返回`PaperPreview`而不保存；含题集摘要、`previewQuestions`当前页完整题目与答案解析、逐题标准、`inheritedGradingRequirements`、全部所选原题`questionVersions`及`previewPage/previewPageSize/previewTotal`。默认每页10个整题单位，`previewPageSize`支持5／10／20；公共材料与小题同页。随机首次预览返回具体选题，后续翻页或保存传`previewQuestionIds`锁定同一批ID和顺序，配合`expectedQuestionVersions`校验原题版本；服务器仍核对筛选范围和计分约束，失效返回冲突，不悄悄重新抽题。候选不足、无精确分值组合或展开后超限时拒绝，不静默放宽条件。
-- `DELETE /api/papers/:id`：归档；加 `?permanent=true` 永久删除源卷，保留作答快照。
+- `DELETE /api/papers/:id`：归档；加 `?permanent=true` 永久删除源卷，保留作答快照。其他题集和草稿中指向源卷的 `filters.paperId`、`random.paperId` 会同时清除，已选题和快照保留。源卷仍有自己的编辑草稿时拒绝删除。
 - `POST /api/papers/:id/restore`：显式 `{confirmed:true}` 恢复非空且全部成员已发布的归档题集，保留原快照、版本和分值。已有作答不受影响，不因历史来源元数据而自动刷新内容。
 - `GET /api/paper-drafts?context=...`：最近组题草稿数组，按 updatedAt 排序。
 - `POST /api/paper-drafts`：`{context,state:PaperDraftState}`，保存新的组题草稿并按 context 裁剪最近 maxPaperDrafts 份。
 - `PUT /api/paper-drafts/:id`：`{expectedUpdatedAt,state}`，继续原草稿时覆盖同一 ID，版本不符返回 `PAPER_DRAFT_VERSION_CONFLICT`。
-- `DELETE /api/paper-drafts/:id`：删除组题草稿。
+- `DELETE /api/paper-drafts/:id` 需在请求体传入 `{expectedUpdatedAt}`，与当前草稿版本一致才可删除。
+
+从草稿保存正式题集时，`POST /api/papers` 和 `PUT /api/papers/:id` 接受 `draft: {id, expectedUpdatedAt}`。创建时草稿的 context 应为 `new`，编辑时应为目标题集 ID。题集写入与草稿清理在同一事务完成，客户端无需再次删除。草稿已被修改、删除或不属于当前上下文时返回 409 `PAPER_DRAFT_VERSION_CONFLICT`，保留当前表单可重新选择草稿。
 
 PaperDraftState 保存未完成的卷名、组织、题目顺序、筛选、随机规则、计分开关、逐题分值、总分及可选 gradingRequirements 等，不要求它已经满足正式成卷条件。组题草稿与答题草稿分别管理，默认上限均为 3。
 
@@ -145,6 +149,10 @@ today及recent的每条记录包含`paperAvailable`和`progress`。progress的st
 - `GET /api/exams/active`：`{attempt:Attempt|null}`，查询当前考试。
 - `POST /api/exams/sync`：同步到期状态，返回当前考试；`POST /api/attempts/:id/sync` 同步一份作答并返回 Attempt。
 - `POST /api/quick-practice`：指定 questionId，或使用 filters 与 excludeQuestionId 随机单题自测；`POST /api/attempts/:id/reveal` 仅允许随机／单题会话提前查看解析。
+
+作答详情和写入结果的 `contentVersion` 对应本次作答的状态、答案和评分。客户端保存草稿、交卷和阅卷时应传 `expectedContentVersion`，取自上次读取或写入成功的返回值。计时心跳不改变此版本。冲突时返回 409 `ATTEMPT_VERSION_CONFLICT`，不写入任何修改。页面保留本地输入，重新读取后合并不同题的改动，同一项的冲突需确认。兼容未传版本的旧客户端，这些请求无法检测过期内容。
+
+组合题中满分舍入为 0 的主观小题使用 `verdicts` 独立判定。传数字评分返回 400 `ZERO_POINT_VERDICT_REQUIRED`。AI 评价时该小题的 `score` 和 `maxPoints` 均为 null。完成卷中不计分的主观题保留 `grading: "unscored"`，另以 `verdict` 返回已确认判定或 null。Markdown 和 PDF 均显示文字判定，空白卷和答案卷不带出该记录。
 
 普通练习只累计已确认的前台作答时段，GET及答案自动保存不会启动或推进计时。`practiceTiming`保存`elapsedMilliseconds、sessionId、sessionElapsedMilliseconds、sessionStartedAt、running`，其中时间戳只作会话信息，不用于补算离页时长；客户端使用单调时钟显示未确认的当前时段，前台每30秒保存检查点，离页／后台／交卷时发送最终暂停。提交前先保存当前时段，提交后冻结elapsedSeconds；异常结束而未发送暂停时只保留最近检查点，不把关闭间隔补入。旧普通草稿以已保存elapsedSeconds继续，既有已提交用时保留。
 

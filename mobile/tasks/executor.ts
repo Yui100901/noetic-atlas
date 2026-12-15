@@ -33,12 +33,21 @@ export function executeNativeTask(
           .then((value) => {
             if (!finished) worker.postMessage({ type: 'ai-http-result', id: message.id, value });
           })
-          .catch(() => {
+          .catch((reason: unknown) => {
+            // The worker must not mistake a local response limit for an outage
+            // and forward the same material to a second provider.
+            const code = reason instanceof Error ? reason.message : '';
+            const known = [
+              'AI_RESPONSE_TOO_LARGE',
+              'AI_STREAM_TOO_LARGE',
+              'AI_TIMEOUT',
+              'AI_CANCELLED',
+            ];
             if (!finished)
               worker.postMessage({
                 type: 'ai-http-result',
                 id: message.id,
-                error: 'AI_NETWORK_ERROR',
+                error: known.includes(code) ? code : 'AI_NETWORK_ERROR',
               });
           });
       } else if (message.type === 'result') {

@@ -102,6 +102,7 @@ try {
       );
     store.database.putRecord('ai_settings', 'local', {
       ...config,
+      fallbacks: [],
       maxTokens: Math.max(config.maxTokens, 8192),
       timeoutSeconds: Math.max(config.timeoutSeconds, 120),
     });

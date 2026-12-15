@@ -60,7 +60,7 @@ try {
     assert.ok(++calls <= 1, 'LIVE_USAGE_REQUEST_LIMIT');
     return originalFetch(...args);
   };
-  const { updatedAt: _updated, ...portable } = config;
+  const { updatedAt: _updated, fallbacks: _fallbacks, ...portable } = config;
   const configured = await app.inject({
     method: 'PUT',
     url: '/api/ai/settings',

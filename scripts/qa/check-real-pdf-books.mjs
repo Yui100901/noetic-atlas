@@ -147,7 +147,7 @@ async function background(operation, body, checkpointed = false) {
 }
 try {
   if (config) {
-    const { updatedAt: _updatedAt, ...portable } = config;
+    const { updatedAt: _updatedAt, fallbacks: _fallbacks, ...portable } = config;
     await api('/api/ai/settings', 'PUT', portable);
   }
   for (const [index, book] of sourceFiles.entries()) {

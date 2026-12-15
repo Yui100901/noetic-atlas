@@ -48,7 +48,9 @@ test('Android restores validated SQLite copies atomically with independent recov
     await call(source, `/api/attempts/${attempt.id}/submit`, 'POST', { answers: { [questionId]: { value: 'A' } } });
   }
   await call(source, `/api/attempts/${quickIds[0]}`, 'GET', undefined, 404);
-  await call(source, '/api/ai/settings', 'PUT', { enabled: true, baseUrl: 'https://api.example.com/v1', model: 'foreign-model', supportsImages: false, sendImages: false, timeoutSeconds: 60, maxTokens: 4096, key: 'foreign-secret-restore-test' });
+  await call(source, '/api/ai/settings', 'PUT', { enabled: true, baseUrl: 'https://api.example.com/v1', model: 'foreign-model', supportsImages: false, sendImages: false, timeoutSeconds: 60, maxTokens: 4096, key: 'foreign-secret-restore-test',
+    fallbacks: [{ modelId: 'backup', enabled: true, baseUrl: 'https://backup.example/v1', model: 'backup-model', supportsImages: false, timeoutSeconds: 20, maxTokens: 2048, key: 'foreign-backup-restore-secret' }],
+  });
   const sourceBytes = sourceStorage.bytes();
   const mutate = (fn: (db: Database) => void) => { const db = new sql.Database(sourceBytes); try { fn(db); return db.export(); } finally { db.close(); } };
   const question = learningSeed().questions[0]!;
@@ -67,6 +69,7 @@ test('Android restores validated SQLite copies atomically with independent recov
   const empty = new sql.Database(); const emptyBytes = empty.export(); empty.close();
   for (const bytes of [new TextEncoder().encode('not a SQLite database'), emptyBytes,
     mutate(db => db.run('DROP TABLE questions')),
+    mutate(db => db.run("UPDATE ai_settings SET data=json_set(data,'$.fallbacks[0].baseUrl','file:///unsupported')")),
     mutate(db => db.run("UPDATE metadata SET value='2' WHERE key='schema_version'")),
     mutate(db => db.run("UPDATE metadata SET value='2' WHERE key='document_projection_version'")),
     mutate(db => db.run('PRAGMA user_version=2')),
@@ -84,6 +87,8 @@ test('Android restores validated SQLite copies atomically with independent recov
     assert.deepEqual(targetStorage.bytes(), initialTarget, 'invalid candidate must never touch current disk');
     assert.equal((await call(target, `/api/questions/${questionId}`)).study.notes, '本机原始数据');
   }
+  const fallbackOnly = mutate(db => db.run("UPDATE ai_settings SET data=json_set(data,'$.key','')"));
+  assert.equal((await target.previewRestore(fallbackOnly, 'fallback-only.sqlite')).sourceHadAiKey, true);
   const preview = await target.previewRestore(candidate, 'complete.sqlite');
   assert.equal(preview.sourceHadAiKey, true); assert.equal(preview.counts.ai_runs, 1); assert.equal(preview.counts.learning_results, 2); assert.equal(preview.counts.study_parts, 1); assert.equal(preview.currentCounts.ai_runs, 0); assert.match(preview.sha256, /^[a-f0-9]{64}$/);
   assert.deepEqual(targetStorage.bytes(), initialTarget, 'preview must remain read-only');
@@ -119,6 +124,7 @@ test('Android restores validated SQLite copies atomically with independent recov
   assert.equal((await call(target, `/api/questions/${questionId}`)).study.notes, '来自整库备份');
   assert.equal((await call(target, '/api/settings')).randomQuestionCount, 7);
   const ai = await call(target, '/api/ai/settings'); assert.equal(ai.enabled, false); assert.equal(ai.hasKey, false); assert.equal(ai.model, 'foreign-model');
+  assert.equal(ai.fallbacks[0].hasKey, false); assert.equal(ai.fallbacks[0].model, 'backup-model');
   assert.equal((await call(target, '/api/ai/runs'))[0].result.explanationMarkdown, '保留分析历史');
   assert.equal((await call(target, '/api/questions?search=FAKE%20RESTORE%20PROJECTION')).total, 0, 'untrusted cached projections are rebuilt');
   assert.equal((await call(target, `/api/questions/${questionId}`)).title, question.title, 'imported triggers cannot mutate restored entities');
@@ -131,6 +137,7 @@ test('Android restores validated SQLite copies atomically with independent recov
   assert.equal(restored.exec('PRAGMA integrity_check')[0]!.values[0]![0], 'ok');
   restored.close();
   const rawText = new TextDecoder().decode(targetStorage.bytes());
+  assert.ok(!rawText.includes('foreign-backup-restore-secret'));
   assert.ok(!rawText.includes('foreign-secret-restore-test')); assert.ok(!rawText.includes('local-secret-restore-test'));
   await call(target, `/api/study/${questionId}`, 'PUT', { notes: '旧页面排队写入' }, 409);
   assert.equal((await call(target, `/api/questions/${questionId}`)).study.notes, '来自整库备份');

@@ -140,6 +140,18 @@ function fixture(t: test.TestContext) {
     timeoutSeconds: 60,
     maxTokens: 8192,
     key: 'SECRET-MIGRATION-TEST',
+    fallbacks: [
+      {
+        modelId: 'backup',
+        enabled: false,
+        baseUrl: 'https://backup.example/v1',
+        model: 'backup',
+        supportsImages: false,
+        timeoutSeconds: 30,
+        maxTokens: 4096,
+        key: 'FALLBACK-CREDENTIAL-MIGRATION',
+      },
+    ],
   });
   const run = {
     id: 'AI-MIGRATION',
@@ -191,6 +203,11 @@ test('domain SQLite migration preserves whole mixed attempts, drafts, learning e
   assert.ok(copy.get('learning_results', attempt.id));
   assert.equal(copy.get('study', 'FIXTURE-BOOL').notes, '保留领域笔记');
   assert.equal(copy.database.getRecord<any>('ai_settings', 'local').key, '');
+  assert.equal(copy.database.getRecord<any>('ai_settings', 'local').fallbacks[0].key, '');
+  assert.equal(
+    store.database.getRecord<any>('ai_settings', 'local').fallbacks[0].key,
+    'FALLBACK-CREDENTIAL-MIGRATION',
+  );
   assert.ok(copy.database.getRecord('ai_runs', 'AI-MIGRATION'));
   assert.equal(copy.database.getRecord('ai_runs', 'AI-UNRELATED'), undefined);
   assert.equal(
@@ -214,6 +231,7 @@ test('domain SQLite migration preserves whole mixed attempts, drafts, learning e
   const bytes = Buffer.from(result.bytes);
   for (const secret of [
     'SECRET-MIGRATION-TEST',
+    'FALLBACK-CREDENTIAL-MIGRATION',
     'PRIVATE-UNRELATED-BODY-MUST-NOT-LEAK',
     'PRIVATE-UNRELATED-AI-MUST-NOT-LEAK',
   ])

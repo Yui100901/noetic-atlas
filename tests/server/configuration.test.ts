@@ -48,6 +48,53 @@ test('configuration export selects only portable preferences, never credentials,
   await f.call('/api/settings/export?includeKey=true', undefined, 400);
 });
 
+test('configuration migration keeps ordered model identities, never exports secrets and only preserves keys for unchanged endpoints', async t => {
+  const f = await fixture(t);
+  f.withAi();
+  const legacy = exportConfiguration(f.store);
+  const model = (modelId: string, enabled = true) => ({
+    modelId, enabled, baseUrl: `https://${modelId}.example/v1`, model: modelId, supportsImages: false,
+    timeoutSeconds: 30, maxTokens: 2048, key: `secret-${modelId}`,
+  });
+  saveAiSettings(f.store, { ...legacy.ai!, fallbacks: [model('second'), model('third', false)] });
+  const data = await f.call('/api/settings/export');
+  assert.equal(data.ai.modelId, 'primary');
+  assert.deepEqual(data.ai.fallbacks.map((m: any) => [m.modelId, m.enabled]), [['second', true], ['third', false]]);
+  assert.doesNotMatch(JSON.stringify(data), /secret-|hasKey|"key"|clearKey/);
+  for (const fields of [{ key: 'injected-secret' }, { clearKey: true }, { hasKey: true }, { modelId: 'primary' },
+    { baseUrl: 'https://third.example/?token=injected-secret' }]) {
+    const invalid = structuredClone(data);
+    Object.assign(invalid.ai.fallbacks[1], fields);
+    const result = await f.call('/api/settings/import/preview', { data: invalid }, 400);
+    assert.doesNotMatch(JSON.stringify(result), /injected-secret/);
+  }
+  const { sendImages, fallbacks: [second, third], ...first } = data.ai;
+  data.ai = { ...second, sendImages, fallbacks: [third, first] };
+  const plan = await f.call('/api/settings/import/preview', { data });
+  assert.equal(plan.aiKey.action, 'preserve');
+  assert.ok(plan.warnings.some((w: string) => w.includes('自动降级')));
+  const result = await f.call('/api/settings/import', { data, fingerprint: plan.fingerprint, confirmed: true });
+  assert.doesNotMatch(JSON.stringify({ plan, result }), /secret-/);
+  assert.equal(result.ai.fallbacks[0].hasKey, true);
+  assert.equal(readPrivateSettings(f.store).key, 'secret-second');
+  assert.deepEqual(readPrivateSettings(f.store).fallbacks?.map(m => m.key), ['secret-third', 'secret-must-never-migrate']);
+
+  data.ai.fallbacks[0].baseUrl = 'https://different.example/v1';
+  const change = previewConfiguration(f.store, data);
+  assert.equal(change.aiKey.action, 'clear');
+  assert.match(change.aiKey.message, /清除 1 份/);
+  importConfiguration(f.store, { data, fingerprint: change.fingerprint, confirmed: true });
+  assert.equal(readPrivateSettings(f.store).key, 'secret-second');
+  assert.deepEqual(readPrivateSettings(f.store).fallbacks?.map(m => m.key), ['', 'secret-must-never-migrate']);
+
+  const reset = previewConfiguration(f.store, legacy);
+  assert.equal(reset.aiKey.action, 'clear');
+  assert.deepEqual(reset.aiChanges.find(c => c.key === 'fallbacks')?.after, []);
+  importConfiguration(f.store, { data: legacy, fingerprint: reset.fingerprint, confirmed: true });
+  assert.equal(readPrivateSettings(f.store).key, 'secret-must-never-migrate');
+  assert.deepEqual(exportConfiguration(f.store).ai, legacy.ai);
+});
+
 test('preview is read-only and explicit import overrides already customized preferences without touching content/history', async t => {
   const f = await fixture(t); f.withAi();
   f.store.put('settings', 'system', { ...getSettings(f.store), randomQuestionCount: 45 });
@@ -163,7 +210,8 @@ for (const mode of ['web', 'native'] as const) test(`${mode} OpenAPI describes t
   const f = await fixture(t, mode); f.withAi();
   const doc = await f.call('/api/openapi.json'), schema = doc.components.schemas.ConfigurationExport;
   assert.equal(schema.properties.format.const ?? schema.properties.format.enum?.[0], 'noetic-atlas-configuration'); assert.equal(schema.additionalProperties, false);
-  for (const name of ['key', 'token', 'hasKey', 'updatedAt']) assert.equal(name in schema.properties.ai.properties, false);
+  for (const fields of [schema.properties.ai.properties, schema.properties.ai.properties.fallbacks.items.properties])
+    for (const name of ['key', 'token', 'hasKey', 'clearKey', 'updatedAt']) assert.equal(name in fields, false);
   const exported = doc.paths['/api/settings/export'].get; assert.ok(exported.parameters.some((p: any) => p.name === 'includeAi'));
   const media = doc.paths['/api/settings/import'].post.requestBody.content['application/json'], request = media.schema;
   assert.ok(request.required.includes('fingerprint')); assert.ok(request.required.includes('confirmed')); assert.equal(request.properties.confirmed.const ?? request.properties.confirmed.enum?.[0], true);

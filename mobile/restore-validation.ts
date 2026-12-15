@@ -1,3 +1,4 @@
+import type { PrivateAiSettings } from '../shared/ai/ai';
 import { validateSQLitePrivateRecords } from '../server/modules/transfer/sqlite-validation';
 import type { SqlJsStatic } from 'sql.js';
 import { buildApp } from '../server/index';
@@ -25,7 +26,8 @@ export async function prepareSQLiteRestore(sql: SqlJsStatic, input: Uint8Array) 
     // questions, snapshots, scoring, configuration, learning data or references.
     importData(checker, exportData(source));
     validateSQLitePrivateRecords(source);
-    const sourceHadAiKey = source.database.records<any>('ai_settings').some(value => Boolean(value.key));
+    const sourceHadAiKey = source.database.records<PrivateAiSettings>('ai_settings')
+      .some(value => Boolean(value.key) || value.fallbacks?.some(model => model.key));
     setVirtualFile(path, databaseForPath(path).export());
     source.db.close(); source = undefined;
     checker.db.close(); checker = undefined;

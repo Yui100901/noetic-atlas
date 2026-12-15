@@ -35,7 +35,11 @@ export function AiUsageDetail({ diagnostics }: { diagnostics?: AiDiagnostics }) 
       <strong>本次Token用量</strong>
       <p className="muted">
         {coverage(usage)}
-        {diagnostics?.provider ? ` · ${diagnostics.provider}` : ''}
+        {diagnostics?.provider === 'multiple'
+          ? ' · 多服务'
+          : diagnostics?.provider
+            ? ` · ${diagnostics.provider}`
+            : ''}
       </p>
       <dl className="ai-usage-metrics">
         {[
@@ -115,6 +119,9 @@ export function AiUsageStatisticsCard({
             <summary>按服务、模型和任务查看（{resource.data.groups.length}组）</summary>
             {resource.data.groups.length ? (
               <>
+                <p className="muted">
+                  同一条记录可能调用多个服务或模型。各组分别统计实际调用，总记录数只计一次。调用明细不全时按整条记录归组。
+                </p>
                 <div className="ai-usage-table">
                   <table>
                     <thead>

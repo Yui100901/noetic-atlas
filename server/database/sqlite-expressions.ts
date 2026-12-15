@@ -108,7 +108,19 @@ export class SqliteExpressions {
   }
   /** Read-only fallback for old daily records, independent of dirty caches. */
   paperProgressRoots(ref: string): RawBuilder<string> {
-    return sql<string>`(select coalesce(json_group_array(json_object('id',json_extract(member.value,'$.id'),'type',json_extract(member.value,'$.type'),'parts',case when json_extract(member.value,'$.type')='group' then (select coalesce(json_group_array(json_object('id',json_extract(part.value,'$.id'),'type',json_extract(part.value,'$.type'),'weight',coalesce(json_extract(part.value,'$.weight'),1))),'[]') from json_each(member.value,'$.parts') as part) else null end)),'[]') from json_each(${sql.ref(ref)},'$.snapshot') as member)`;
+    // SQLite may strip the JSON subtype across a scalar subquery. Mark the
+    // projected parts as JSON again so json_object embeds an array, not text.
+    return sql<string>`(select coalesce(json_group_array(json_object(
+      'id',json_extract(member.value,'$.id'),
+      'type',json_extract(member.value,'$.type'),
+      'parts',json(case when json_extract(member.value,'$.type')='group' then
+        (select coalesce(json_group_array(json_object(
+          'id',json_extract(part.value,'$.id'),
+          'type',json_extract(part.value,'$.type'),
+          'weight',coalesce(json_extract(part.value,'$.weight'),1)
+        )),'[]') from json_each(member.value,'$.parts') as part)
+      else null end)
+    )),'[]') from json_each(${sql.ref(ref)},'$.snapshot') as member)`;
   }
   /** Identity metadata only; summary reads never materialize question bodies. */
   questionLearningLeaves(ref:string):RawBuilder<string> {

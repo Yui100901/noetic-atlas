@@ -209,18 +209,24 @@ AI 使用 OpenAI-compatible Chat Completions 协议，结果为结构化 JSON，
 
 | 接口 | 请求与结果 |
 | --- | --- |
-| `GET /api/ai/settings` | AiSettings，仅返回 hasKey，不返回密钥 |
-| `PUT /api/ai/settings` | enabled、baseUrl、model、supportsImages、sendImages、timeoutSeconds、maxTokens；可附 updatedAt、只写 key 或 clearKey |
-| `POST /api/ai/test` | `{}` → `{ok,message,model}`，真实连通测试 |
+| `GET /api/ai/settings` | 主模型与有序备用列表。每项只返回 hasKey，不返回密钥 |
+| `PUT /api/ai/settings` | enabled、baseUrl、model、supportsImages、sendImages、timeoutSeconds、maxTokens，可附 modelId、fallbacks、updatedAt、只写 key 或 clearKey |
+| `POST /api/ai/test` | `{}` → `{ok,message,model}`，按保存顺序测试，model 为实际响应模型 |
 | `GET /api/ai/capabilities` | 开启情况与支持的功能，不等于已验证远端在线 |
 | `GET /api/ai/runs` | 按 kind、questionId、attemptId、状态、模型和日期过滤并分页 |
 | `GET /api/ai/usage` | 使用相同筛选，汇总全范围实际Token及服务／模型／任务分组，不受历史分页限制 |
 | `GET /api/ai/runs/:id` | 单条结构化分析记录 |
 | `DELETE /api/ai/runs/:id` | 删除分析记录，不撤销已经采纳的内容 |
 
-key 省略保留，空字符串或 clearKey 清除。baseUrl 支持 HTTP(S) 根地址或完整 chat/completions 路径；不允许嵌入账号、查询参数或片段。密钥通过 Authorization Bearer 发送，不自动跟随重定向。默认超时 60 秒（可设 5–180），输出上限 16384 tokens（可设 256–32000）。
+顶层 `enabled` 控制全部 AI 功能，`sendImages` 控制是否允许发送本地图片。其余连接参数描述主模型。旧配置无需迁移，默认主模型标识为 `primary`。`fallbacks` 按优先级从高到低排列，最多 7 项。直接 PUT 省略该数组时保留现有列表，传 `[]` 时清空。每项包含 `modelId`、`enabled`、`baseUrl`、`model`、`supportsImages`、`timeoutSeconds`、`maxTokens`，可另传 `key` 或 `clearKey`。备用项的 `enabled` 只控制该项。带图请求跳过不支持图片的备用项。
 
-任务成功返回 `AiRun<Result>`，kind以共享AI类型为准（含`connection_test`连通测试），含 id、createdAt、model、warnings、questionIds、result 及应用标记。内部版本上下文和 API 凭据不对外返回。失败不伪造成功记录。
+`modelId` 为 1 至 64 个英文字母、数字、下划线或连字符，整组唯一。排序或切换主模型时请连同标识移动。只在标识和规范化请求端点都相同且省略 `key` 时保留原密钥，空字符串或 `clearKey: true` 清除密钥。配置文件不含密钥，导入时若文件包含 AI 设置则整体替换列表，包括将旧版单模型文件视为空备用列表。
+
+baseUrl 支持 HTTP(S) 根地址或完整 chat/completions 路径；不允许嵌入账号、查询参数或片段。密钥通过 Authorization Bearer 发送，不自动跟随重定向。默认超时 60 秒（可设 5–180），输出上限 16384 tokens（可设 256–32000）。
+
+每次模型请求从主模型开始，遇到网络中断、超时、额度不足、限流、鉴权或服务不可用时，依序尝试启用的备用模型，成功即停。每项独立计时。取消、内容拒绝、达到输出上限、输入或输出校验失败时不切换。切换不会重放已经完成的业务步骤。
+
+任务成功返回 `AiRun<Result>`，kind以共享AI类型为准（含`connection_test`连通测试），含 id、createdAt、model、warnings、questionIds、result 及应用标记。内部版本上下文和 API 凭据不对外返回。失败不伪造成功记录。记录的 `model` 及模型筛选以最后一次调用为准。`diagnostics.attempts` 按调用顺序保留最近 200 次尝试。明细完整时用量按每次实际调用分组，明细不足时按整条记录归组。
 
 ### 实时进度与取消
 
@@ -233,7 +239,7 @@ key 省略保留，空字符串或 clearKey 清除。baseUrl 支持 HTTP(S) 根�
 | `result` | result；完整校验并保存后的最终 JSON 结果，与普通调用的响应对象一致 |
 | `error` | error:{code,message,statusCode?}；流建立后的失败，无最终成功结果 |
 
-不能将 `delta` 用于保存、评分或导入；只有 `result` 表示本次处理完成。流建立前同源检查、考试锁等失败仍使用普通 HTTP 错误；流建立后 HTTP 已为 200，客户端必须处理 `error` 并检查最终事件，不能仅按 HTTP 状态判成功。连接中断且未收到 `result` 也不能当作成功。服务不发送模型隐藏思考、提供商原始错误、凭据或堆栈。
+收到 `stage` 为 `model_start` 或 `model_fallback` 的 `status` 事件时，先清空当前预览，再接收新模型的片段。不能将 `delta` 用于保存、评分或导入。只有 `result` 表示本次处理完成。流建立前同源检查、考试锁等失败仍使用普通 HTTP 错误；流建立后 HTTP 已为 200，客户端必须处理 `error` 并检查最终事件，不能仅按 HTTP 状态判成功。连接中断且未收到 `result` 也不能当作成功。服务不发送模型隐藏思考、提供商原始错误、凭据或堆栈。
 
 浏览器取消通过 AbortSignal 断开请求，服务中止提供商读取，并在异步模型请求后、保存记录或自动发布前检查取消状态。Android 通过 `x-atlas-ai-progress` 对应的同进程订阅接收阶段更新，仍等待 JSON 和 SQLite 文件持久化后确认成功；当前原生 HTTP 通道缓冲完整响应，因此只显示真实阶段，不模拟逐字输出。取消后忽略原生请求的迟到结果，不继续保存或应用未完成结果。
 

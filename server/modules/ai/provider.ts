@@ -1,6 +1,7 @@
 import { AI_MATH_INSTRUCTIONS } from '../../../shared/ai/math.js';
 import { z } from 'zod';
-import type { AiSettings } from '../../../shared/ai/ai.js';
+import { ModelUnavailable, httpProviderError, providerError } from './provider-errors.js';
+import type { PrivateAiSettings } from '../../../shared/ai/ai.js';
 import {
   aiTransportSupportsStreaming,
   sendAiRequest,
@@ -8,16 +9,14 @@ import {
 } from '../../../shared/ai/ai-transport.js';
 import type { AiExecutionContext } from '../../../shared/ai/ai-progress.js';
 import { createSseParser } from '../../../shared/ai/sse.js';
-import { fail } from '../../core/validation.js';
+import { ApiError, fail } from '../../core/validation.js';
 import {
   reportedTokenUsage,
   mergeReportedUsage,
   type AiTokenUsage,
 } from '../../../shared/ai/usage.js';
 
-export interface PrivateAiSettings extends Omit<AiSettings, 'hasKey'> {
-  key: string;
-}
+export type { PrivateAiSettings } from '../../../shared/ai/ai.js';
 export interface AiImage {
   url: string;
   label: string;
@@ -71,7 +70,7 @@ function checkFinish(reason: unknown, context?: AiExecutionContext, maxTokens?: 
       `模型输出被截断${maxTokens ? `（本次最大输出 ${maxTokens} Token）` : ''}，未生成可应用结果。请在“系统配置 → AI辅助”提高最大输出 Token，或缩小编辑要求／分批处理后重试。`,
     );
   if (reason === 'aborted' || reason === 'insufficient_system_resource')
-    fail(
+    throw new ModelUnavailable(
       502,
       'AI_OUTPUT_TRUNCATED',
       '模型服务提前结束输出，未生成可应用结果。请稍后重试，或缩小本次处理范围并检查模型服务。',
@@ -113,8 +112,6 @@ function streamCollector(context: AiExecutionContext, maxTokens: number) {
         { ...(location ? { jsonLocation: location } : {}) },
       );
     }
-    if (envelope?.error)
-      fail(502, 'AI_PROVIDER_ERROR', '模型服务未完成本次请求，请检查配置与服务额度');
     const choice = Array.isArray(envelope?.choices)
       ? envelope.choices.find((item: any) => item && (item.index === undefined || item.index === 0))
       : undefined;
@@ -131,6 +128,7 @@ function streamCollector(context: AiExecutionContext, maxTokens: number) {
           reported.totalTokens !== null,
       });
     }
+    if (envelope?.error) providerError(envelope.error);
     if (!choice) return;
     if (choice.delta?.refusal) fail(422, 'AI_REFUSED', '模型拒绝了本次任务，请调整资料后重试');
     if (choice.finish_reason != null) {
@@ -160,10 +158,19 @@ function streamCollector(context: AiExecutionContext, maxTokens: number) {
     }
   };
   return {
+    // The transport discards streamed bodies. Keep a short, private
+    // non-success preview to detect quota and stream_options errors.
+    errorBody: () => preview + previewDecoder.decode(),
     push(chunk: Uint8Array, info: AiTransportChunkInfo) {
       context.telemetry?.({ type: 'provider_update', phase: 'response', httpStatus: info.status });
       if (context.signal?.aborted) throw new Error('AI_CANCELLED');
-      if (info.status < 200 || info.status >= 300) return;
+      if (info.status < 200 || info.status >= 300) {
+        if (preview.length < 8192)
+          preview += previewDecoder.decode(chunk.subarray(0, 8192 - preview.length), {
+            stream: true,
+          });
+        return;
+      }
       if (mode) {
         consume(chunk);
         return;
@@ -195,7 +202,11 @@ function streamCollector(context: AiExecutionContext, maxTokens: number) {
       // EOF without [DONE] is accepted only after an explicit completion marker.
       // Otherwise even parseable partial JSON must never become a saved result.
       if (!finishReason)
-        fail(502, 'AI_OUTPUT_TRUNCATED', '模型流式响应提前结束，未修改题库或成绩，请重试');
+        throw new ModelUnavailable(
+          502,
+          'AI_OUTPUT_TRUNCATED',
+          '模型流式响应提前结束，未修改题库或成绩，请重试',
+        );
       // Completion alone cannot turn an earlier interim counter into a final
       // supplier report. Final usage is marked only in/on the finish frame.
       return { text: content.join('') };
@@ -332,7 +343,6 @@ export async function requestAiJson<T>(
   const text = JSON.stringify({ task, outputSchema, untrustedMaterial: material });
   if (new TextEncoder().encode(text).length > 600_000)
     fail(413, 'AI_INPUT_TOO_LARGE', '本次资料过长，请分批处理（文本最多约 600 KB）');
-  const endpoint = completionEndpoint(settings.baseUrl);
   const content = images.length
     ? [
         { type: 'text', text },
@@ -344,7 +354,6 @@ export async function requestAiJson<T>(
     : text;
   if (context?.signal?.aborted) fail(499, 'AI_CANCELLED', 'AI 请求已取消');
   const streaming = !!context && context.streaming !== false && aiTransportSupportsStreaming();
-  const collector = streaming ? streamCollector(context!, settings.maxTokens) : undefined;
   context?.emit({ type: 'status', stage: 'model_start', message: '正在请求模型生成结果' });
   if (context && !streaming)
     context.emit({
@@ -352,6 +361,45 @@ export async function requestAiJson<T>(
       stage: 'buffered_transport',
       message: '当前原生网络通道暂不支持流式接收，将按实际工作阶段显示进度',
     });
+  const candidates = [settings, ...(settings.fallbacks ?? [])].filter(
+    (candidate) => candidate.enabled && (!images.length || candidate.supportsImages),
+  );
+  let lastFailure: ModelUnavailable | undefined;
+  for (const [index, model] of candidates.entries()) {
+    if (index) {
+      context?.emit({
+        type: 'status',
+        stage: 'model_fallback',
+        message: `当前模型不可用，正在切换至下一个可用模型（${index + 1}/${candidates.length}）`,
+      });
+    }
+    if (context?.signal?.aborted) fail(499, 'AI_CANCELLED', 'AI 请求已取消');
+    try {
+      return await requestModelJson(model, content, validator, streaming, context);
+    } catch (error) {
+      if (context?.signal?.aborted) fail(499, 'AI_CANCELLED', 'AI 请求已取消');
+      if (!(error instanceof ModelUnavailable)) throw error;
+      lastFailure = error;
+    }
+  }
+  if (!lastFailure)
+    return fail(400, 'AI_IMAGE_MODEL_REQUIRED', '本次请求含图片，请配置支持图片的模型');
+  if (candidates.length === 1) throw lastFailure;
+  return fail(
+    lastFailure.status,
+    lastFailure.code,
+    `已尝试 ${candidates.length} 个模型，均不可用。最后一次请求失败：${lastFailure.message}`,
+  );
+}
+
+async function requestModelJson<T>(
+  settings: Pick<PrivateAiSettings, 'model' | 'key' | 'baseUrl' | 'maxTokens' | 'timeoutSeconds'>,
+  content: unknown,
+  validator: z.ZodType<T>,
+  streaming: boolean,
+  context?: AiExecutionContext,
+): Promise<T> {
+  const endpoint = completionEndpoint(settings.baseUrl);
   const requestEnvelope = {
     model: settings.model,
     messages: [
@@ -369,30 +417,40 @@ export async function requestAiJson<T>(
   const safeModel = settings.key
     ? settings.model.replaceAll(settings.key, '[redacted]')
     : settings.model;
-  context?.telemetry?.({
-    type: 'provider_start',
-    model: safeModel,
-    provider: new URL(endpoint).origin
-      .replaceAll(settings.key || '\u0000', '[redacted]')
-      .slice(0, 300),
-    inputBytes: encoder.encode(requestBody).length,
-  });
+  const send = async (body: string) => {
+    const collector = streaming ? streamCollector(context!, settings.maxTokens) : undefined;
+    context?.telemetry?.({
+      type: 'provider_start',
+      model: safeModel,
+      provider: new URL(endpoint).origin
+        .replaceAll(settings.key || '\u0000', '[redacted]')
+        .slice(0, 300),
+      inputBytes: encoder.encode(body).length,
+    });
+    const response = await sendAiRequest(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(settings.key ? { Authorization: `Bearer ${settings.key}` } : {}),
+      },
+      body,
+      timeoutMs: settings.timeoutSeconds * 1000,
+      signal: context?.signal,
+      ...(collector ? { onChunk: collector.push, maxResponseBytes: MAX_STREAM_BYTES } : {}),
+    });
+    const error = response.status < 200 || response.status >= 300;
+    return {
+      ...response,
+      body: error && collector && !response.body ? collector.errorBody() : response.body,
+      collector,
+    };
+  };
   let succeeded = false,
     failureCode = 'AI_PROCESSING_FAILED';
   try {
-    let response!: Awaited<ReturnType<typeof sendAiRequest>>;
+    let response!: Awaited<ReturnType<typeof send>>;
     try {
-      response = await sendAiRequest(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(settings.key ? { Authorization: `Bearer ${settings.key}` } : {}),
-        },
-        body: requestBody,
-        timeoutMs: settings.timeoutSeconds * 1000,
-        signal: context?.signal,
-        ...(collector ? { onChunk: collector.push, maxResponseBytes: MAX_STREAM_BYTES } : {}),
-      });
+      response = await send(requestBody);
       if (streaming && unsupportedUsageOption(response.status, response.body)) {
         context?.telemetry?.({
           type: 'provider_update',
@@ -406,29 +464,10 @@ export async function requestAiJson<T>(
           code: 'AI_USAGE_OPTION_UNSUPPORTED',
         });
         if (context?.signal?.aborted) fail(499, 'AI_CANCELLED', 'AI 请求已取消');
-        const compatibleBody = JSON.stringify(requestEnvelope);
-        context?.telemetry?.({
-          type: 'provider_start',
-          model: safeModel,
-          provider: new URL(endpoint).origin
-            .replaceAll(settings.key || '\u0000', '[redacted]')
-            .slice(0, 300),
-          inputBytes: encoder.encode(compatibleBody).length,
-        });
-        response = await sendAiRequest(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(settings.key ? { Authorization: `Bearer ${settings.key}` } : {}),
-          },
-          body: compatibleBody,
-          timeoutMs: settings.timeoutSeconds * 1000,
-          signal: context?.signal,
-          ...(collector ? { onChunk: collector.push, maxResponseBytes: MAX_STREAM_BYTES } : {}),
-        });
+        response = await send(JSON.stringify(requestEnvelope));
       }
     } catch (error) {
-      if (error instanceof Error && 'status' in error) throw error;
+      if (error instanceof ApiError) throw error;
       if (context?.signal?.aborted || (error instanceof Error && error.message === 'AI_CANCELLED'))
         fail(499, 'AI_CANCELLED', 'AI 请求已取消');
       if (error instanceof Error && error.message === 'AI_STREAM_TOO_LARGE')
@@ -436,8 +475,12 @@ export async function requestAiJson<T>(
       if (error instanceof Error && error.message === 'AI_RESPONSE_TOO_LARGE')
         fail(502, 'AI_RESPONSE_TOO_LARGE', '模型返回内容超过 2 MiB，请减小题量');
       if (error instanceof Error && (error.name === 'AbortError' || error.message === 'AI_TIMEOUT'))
-        fail(504, 'AI_TIMEOUT', '模型请求超时，请减少题量或调整超时设置后重试');
-      fail(
+        throw new ModelUnavailable(
+          504,
+          'AI_TIMEOUT',
+          '模型请求超时，请减少题量或调整超时设置后重试',
+        );
+      throw new ModelUnavailable(
         502,
         'AI_CONNECTION_FAILED',
         '模型请求未完成：请检查 API 地址、网络、服务端跨域支持或超时设置',
@@ -449,38 +492,24 @@ export async function requestAiJson<T>(
       httpStatus: response.status,
       ...(!response.streamed ? { outputBytes: encoder.encode(response.body).length } : {}),
     });
-    if (response.status < 200 || response.status >= 300) {
-      const reason =
-        response.status === 401
-          ? '鉴权失败'
-          : response.status === 403
-            ? '无访问权限'
-            : response.status === 404
-              ? '端点或模型不存在'
-              : response.status === 429
-                ? '请求限流或额度不足'
-                : response.status >= 500
-                  ? '模型服务内部异常'
-                  : '请求未被服务接受';
-      fail(
-        502,
-        'AI_PROVIDER_ERROR',
-        `模型服务返回 HTTP ${response.status}（${reason}），未保存本次结果`,
-      );
-    }
+    if (response.status < 200 || response.status >= 300)
+      httpProviderError(response.status, response.body);
     if (new TextEncoder().encode(response.body).length > 2 * 1024 * 1024)
       fail(502, 'AI_RESPONSE_TOO_LARGE', '模型返回内容超过 2 MiB，请减小题量');
     let raw: unknown;
     let parsePhase = 'provider_envelope';
     try {
       context?.telemetry?.({ type: 'provider_update', phase: parsePhase });
-      const received = response.streamed ? collector!.finish() : { envelope: response.body };
+      const received = response.streamed
+        ? response.collector!.finish()
+        : { envelope: response.body };
       let value: unknown = received.text;
       if (received.envelope !== undefined) {
         const envelope = JSON.parse(received.envelope);
         const choice = envelope.choices?.[0];
         const usage = reportedTokenUsage(envelope?.usage ?? envelope?.usageMetadata);
         if (usage) context?.telemetry?.({ type: 'provider_usage', usage, final: true });
+        if (envelope?.error) providerError(envelope.error);
         checkFinish(choice?.finish_reason, context, settings.maxTokens);
         if (choice?.message?.refusal)
           fail(422, 'AI_REFUSED', '模型拒绝了本次任务，请调整资料后重试');
@@ -502,7 +531,7 @@ export async function requestAiJson<T>(
         .replace(/\s*```$/, '');
       raw = JSON.parse(clean);
     } catch (error) {
-      if (error instanceof Error && 'status' in error) throw error;
+      if (error instanceof ApiError) throw error;
       const location = jsonLocation(error),
         reason =
           parsePhase === 'provider_envelope'

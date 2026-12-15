@@ -1,4 +1,4 @@
-import type { AiSettings } from '../ai/ai.js';
+import type { AiFallbackModel, AiSettings } from '../ai/ai.js';
 import type { SystemSettings } from './settings.js';
 
 /** Portable preferences only; credentials and learning/content data never belong here. */
@@ -7,7 +7,9 @@ export interface ConfigurationExport {
   schemaVersion: 1;
   exportedAt: string;
   system: Omit<SystemSettings, 'id' | 'updatedAt'>;
-  ai?: Omit<AiSettings, 'hasKey' | 'updatedAt'>;
+  ai?: Omit<AiSettings, 'hasKey' | 'updatedAt' | 'fallbacks'> & {
+    fallbacks?: Omit<AiFallbackModel, 'hasKey'>[];
+  };
 }
 
 export interface ConfigurationChange { key: string; before: unknown; after: unknown }

@@ -7,7 +7,7 @@ import { aiFailedRunSchema } from '../ai/audit-schema.js';
 import { validateStoredAiDocumentJob } from '../ai/document-schema.js';
 import { questionFeedbackSchema } from '../quality-feedback/schema.js';
 import { qualityScanSchema, qualityIssueSchema } from '../content-quality/schema.js';
-import { completionEndpoint } from '../ai/provider.js';
+import { validateAiSettings } from '../ai/settings.js';
 import { validateAssetReferences } from '../assets/service.js';
 import { validateDocumentCitations } from '../library/sources.js';
 const invalid = (message: string): never => {
@@ -18,9 +18,7 @@ export function validateSQLitePrivateRecords(store: Store) {
   const settings = store.database.records<any>('ai_settings');
   if (settings.length > 1) invalid('AI 配置数量无效');
   for (const value of settings) {
-    const config = parse(aiSettingsSchema, value);
-    if (config.baseUrl) completionEndpoint(config.baseUrl);
-    if (config.enabled && (!config.baseUrl || !config.model)) invalid('AI 配置缺少地址或模型');
+    validateAiSettings(parse(aiSettingsSchema, value));
   }
   for (const value of store.database.records('ai_runs')) {
     if (value?.status === 'failed' || value?.status === 'cancelled') {

@@ -3,21 +3,33 @@ import type { QuestionInput } from '../models/types.js';
 import type { AiQuestionEditResult } from './question-edit.js';
 import type { AiTokenUsage, AiUsageSummary } from './usage.js';
 
-export interface AiSettings {
+/** Array order is priority. Identifiers stay with credentials across reordering. */
+export const MAX_AI_FALLBACKS = 7;
+export interface AiFallbackModel {
+  modelId: string;
   enabled: boolean;
   baseUrl: string;
   model: string;
   hasKey: boolean;
   supportsImages: boolean;
-  sendImages: boolean;
   timeoutSeconds: number;
   maxTokens: number;
+}
+export interface AiSettings extends Omit<AiFallbackModel, 'modelId'> {
+  /** Existing single-model installations use the implicit id "primary". */
+  modelId?: string;
+  fallbacks?: AiFallbackModel[];
+  sendImages: boolean;
   updatedAt: string;
 }
-export interface AiSettingsInput extends Omit<AiSettings, 'hasKey' | 'updatedAt'> {
+type WithKeyInput<T> = Omit<T, 'hasKey'> & { key?: string; clearKey?: boolean };
+export type AiSettingsInput = WithKeyInput<Omit<AiSettings, 'updatedAt' | 'fallbacks'>> & {
   updatedAt?: string;
-  key?: string;
-  clearKey?: boolean;
+  fallbacks?: WithKeyInput<AiFallbackModel>[];
+};
+export interface PrivateAiSettings extends Omit<AiSettings, 'hasKey' | 'fallbacks'> {
+  key: string;
+  fallbacks?: (Omit<AiFallbackModel, 'hasKey'> & { key: string })[];
 }
 export const AI_RUN_KINDS = [
   'explain',

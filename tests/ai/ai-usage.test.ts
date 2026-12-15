@@ -257,6 +257,71 @@ test('aggregated usage survives the bounded attempt diagnostic log without losin
   assert.equal(f.diagnostics()?.attempts.length, 200);
   assert.equal(f.diagnostics()?.usage?.calls, 202);
   assert.equal(f.diagnostics()?.usage?.totalTokens, 404);
+  f.store.database.putRecord('ai_runs', 'capped', {
+    kind: 'explain',
+    status: 'completed',
+    model: settings.model,
+    diagnostics: f.diagnostics(),
+  });
+  const report = aiUsageStatistics(f.store, aiHistoryQuerySchema.parse({}));
+  assert.equal(report.groups.length, 1);
+  assert.deepEqual(report.groups[0].usage, report.usage);
+  assert.equal(report.usage.totalTokens, 404);
+});
+
+test('failover separates calls by service and model while counting a run once per group', async (t) => {
+  const store = new Store(':memory:');
+  t.after(() => store.database.close());
+  const audit = async () =>
+    auditAiOperation(store, 'connection_test', async (context) => {
+      const emit = context!.telemetry!;
+      for (const [model, provider, tokens] of [
+        ['first', 'https://a.invalid', 0],
+        ['first', 'https://a.invalid', 3],
+        ['second', 'https://a.invalid', 5],
+        ['second', 'https://b.invalid', 7],
+      ] as const) {
+        emit({ type: 'provider_start', model, provider, inputBytes: 100 });
+        const ok = provider === 'https://b.invalid';
+        if (tokens)
+          emit({
+            type: 'provider_usage',
+            usage: reportedTokenUsage({
+              input_tokens: tokens,
+              output_tokens: 1,
+              total_tokens: tokens + 1,
+            })!,
+            final: ok,
+          });
+        emit({ type: 'provider_end', ok, ...(!ok ? { code: 'AI_CONNECTION_FAILED' } : {}) });
+      }
+      return { ok: true, message: 'ok', model: 'second' };
+    });
+  await audit();
+  await audit();
+  const report = aiUsageStatistics(store, aiHistoryQuerySchema.parse({ model: 'second' }));
+  assert.equal(report.runs, 2);
+  assert.equal(report.usage.calls, 8);
+  assert.equal(report.usage.reportedCalls, 6);
+  assert.equal(report.usage.completeCalls, 2);
+  assert.equal(report.usage.totalTokens, 36);
+  assert.deepEqual(
+    report.groups
+      .map((group) => [
+        group.model,
+        group.provider,
+        group.runs,
+        group.usage.calls,
+        group.usage.totalTokens,
+        group.usage.status,
+      ])
+      .sort(),
+    [
+      ['first', 'https://a.invalid', 2, 4, 8, 'partial'],
+      ['second', 'https://a.invalid', 2, 2, 12, 'partial'],
+      ['second', 'https://b.invalid', 2, 2, 16, 'complete'],
+    ],
+  );
 });
 
 test('statistics filter time/model/task across the full selection and preserve missing historical coverage', async (t) => {

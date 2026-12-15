@@ -16,7 +16,7 @@ const originalFetch=globalThis.fetch;let calls=0;globalThis.fetch=async(...args:
 const report:any={passed:false,syntheticOnly:true,database:':memory:',checks:[]};
 try{
  const api=async(url:string,method:any='GET',payload?:unknown)=>{const response=await app.inject({url,method,...(payload===undefined?{}:{payload})});if(response.statusCode>=400){const error=response.json().error;throw Object.assign(Error('LIVE_GRADE_FAILED'),{code:error.code,status:response.statusCode,validationIssues:error.details?.failure?.validationIssues});}return response.json();};
- const {updatedAt:unused,...portable}=settings;await api('/api/ai/settings','PUT',{...portable,timeoutSeconds:Math.max(settings.timeoutSeconds,90)});
+ const {updatedAt:unused,fallbacks:_fallbacks,...portable}=settings;await api('/api/ai/settings','PUT',{...portable,timeoutSeconds:Math.max(settings.timeoutSeconds,90)});
  await api('/api/questions','POST',{id:'GRADE-LIVE-TOKEN',title:'Token概念',type:'short_answer',stemMarkdown:'Token是否总等于一个汉字或一个英文单词？',answerMarkdown:'不等于。Token由分词器定义，可以是字词、子词或其他文本片段，具体切分与模型有关。'});
  const question=await api('/api/questions/GRADE-LIVE-TOKEN');await api('/api/questions/review','POST',{ids:[question.id],action:'approve',confirmed:true,expectedUpdatedAt:{[question.id]:question.updatedAt}});
  const paper=await api('/api/papers','POST',{title:'合成无分判题',mode:'manual',questionIds:[question.id],scoring:{enabled:false}}),started=await api(`/api/papers/${paper.id}/attempts`,'POST',{});

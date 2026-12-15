@@ -86,8 +86,6 @@ const qualityIssueViewOutput:JsonSchema={...qualityIssueOutput,required:[...(qua
 const feedbackViewOutput=toJson(questionFeedbackSchema.extend({sourceAvailable:z.boolean(),sourceChanged:z.boolean()}));
 const qualityReviewContextOutput:JsonSchema={type:'object',required:['issue','feedback'],properties:{issue:qualityIssueViewOutput,feedback:feedbackViewOutput}};
 const questionHistoryOutput:JsonSchema={type:'object',required:['retention','items','total','page','pageSize'],properties:{summary:questionStatisticsOutput,retention:{type:'object',properties:{limit:{type:'integer',minimum:0},available:{type:'integer',minimum:0}}},total:{type:'integer',minimum:0},page:{type:'integer',minimum:1},pageSize:{type:'integer'},items:{type:'array',items:{type:'object',required:['id','attemptId','source','paperId','paperTitle','paperVersion','submittedAt','historyAvailable','question','answer','verdict','points','score'],properties:{id:{type:'string'},attemptId:{type:'string'},source:{enum:['paper','quick']},paperId:{type:'string'},paperTitle:{type:'string'},gradingRequirements:toJson(validation.gradingRequirementsSchema),paperVersion:{type:'integer'},submittedAt:{type:'string',format:'date-time'},historyAvailable:{type:'boolean'},beforeReset:{type:'boolean'},question:toJson(validation.snapshotQuestionSchema.safeExtend({id:validation.leafId})),answer:toJson(validation.answerSchema),verdict:{enum:['correct','partial','incorrect','ungraded']},points:{type:['number','null']},score:{type:['number','null']}}}}}};
-const {key:_writeOnlyKey,clearKey:_clearKey,...aiPublicFields}=ai.aiSettingsSchema.shape;
-const aiPublicSettingsSchema=z.object({...aiPublicFields,hasKey:z.boolean()});
 const completedAiRunOutput = toJson(completedAiRunMetadataSchema.omit({ _context: true }));
 // Keep the public response catalog and restore/write contracts on the same
 // per-kind result registry. Provider repair schemas are intentionally separate.
@@ -315,7 +313,7 @@ function documentationSchema(entry:RouteEntry):FastifySchema {
   if(url==='/api/attempts/:id/ai-review')success=aiRunOutput;
   if(url==='/api/ai/test')success={type:'object',required:['ok','message','model'],properties:{ok:{const:true},message:{type:'string'},model:{type:'string'}}};
   if(url==='/api/ai/runs/:id/paper')success={type:'object',properties:{paper:paperOutput,run:aiRunOutput}};
-  if(url==='/api/ai/settings')success=toJson(aiPublicSettingsSchema);
+  if(url==='/api/ai/settings')success=toJson(ai.publicAiSettingsSchema);
   if(url==='/api/ai/document-jobs')success=method==='GET'?paged(aiDocumentSummaryOutput):aiDocumentJobOutput;
   if(/^\/api\/ai\/document-jobs\/:id(?:\/(?:plan|generate))?$/.test(url))success=aiDocumentJobOutput;
   if(url==='/api/ai/document-jobs/:id/import')success={type:'object',required:['added','items','job'],properties:{added:{type:'integer'},items:{type:'array',items:toJson(validation.questionSchema)},job:aiDocumentJobOutput}};

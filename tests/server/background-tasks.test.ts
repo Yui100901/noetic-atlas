@@ -215,6 +215,8 @@ test('cancellation during result staging stops the commit and model preview is n
   const f = fixture(t, async (_id, _input, _signal, progress) => {
     progress({ delta: 'previous response' });
     progress({ stage: 'model_start', message: '新模型批次' });
+    progress({ delta: '主模型未完成的输出' });
+    progress({ stage: 'model_fallback', message: '切换备用模型' });
     progress({ delta: '新输出'.repeat(8000) });
     return success();
   });

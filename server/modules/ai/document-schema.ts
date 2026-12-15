@@ -27,6 +27,7 @@ const block = z.object({
   title: z.string().max(300), summary: z.string().max(5000), topics: z.array(z.string().max(300)).max(30), planStatus: blockState, generationStatus: blockState, planAttempts: z.number().int().min(0), generationAttempts: z.number().int().min(0), planFailure: aiDocumentFailureSchema.optional(), generationFailure: aiDocumentFailureSchema.optional(),
   questions: z.array(questionSchema).max(AI_DOCUMENT_LIMITS.maxQuestionsPerBlock), importedQuestionIds: z.array(id).max(AI_DOCUMENT_LIMITS.maxQuestionsPerBlock), planRunId: id.optional(), generationRunId: id.optional(), generationQuestionLimit: z.number().int().min(1).max(AI_DOCUMENT_LIMITS.maxQuestionsPerBlock).optional(),
   sourceCitation: documentCitationSchema.optional(),
+  importActions: z.array(z.enum(['new', 'exact', 'keep', 'replace', 'both'])).min(1).max(AI_DOCUMENT_LIMITS.maxQuestionsPerBlock).optional(),
 }).strict();
 export const storedAiDocumentJobSchema = z.object({
   id, sourceName: z.string().min(1).max(300), sourceUrl: url.optional(), createdAt: z.string().datetime({ offset: true }), updatedAt: z.string().datetime({ offset: true }), status: z.enum(['pending', 'running', 'ready', 'partial', 'failed', 'completed']),
@@ -48,12 +49,19 @@ export function validateStoredAiDocumentJob(value: unknown): StoredAiDocumentJob
     if (item.planStatus === 'completed' && (!item.summary.trim() || !item.title.trim() || !item.topics.length)) fail(400, 'INVALID_AI_DOCUMENT_JOB', '已完成的教材总结缺少内容');
     if (item.generationStatus === 'completed' && (!item.questions.length || item.planStatus !== 'completed')) fail(400, 'INVALID_AI_DOCUMENT_JOB', '已完成的教材出题缺少有效预览');
     if (item.generationQuestionLimit && (item.generationQuestionLimit > job.questionsPerBlock || item.questions.length > item.generationQuestionLimit)) fail(400, 'INVALID_AI_DOCUMENT_JOB', '资料块题量超过已确认的本轮限制');
-    if (item.questions.some(question => question.status !== 'pending') || item.importedQuestionIds.length > item.questions.length || new Set(item.importedQuestionIds).size !== item.importedQuestionIds.length) fail(400, 'INVALID_AI_DOCUMENT_JOB', '教材出题预览或导入引用无效');
+    // Old imports stored the resolved question (possibly already published)
+    // in place of every candidate. Only those fully mapped blocks can have
+    // non-pending snapshots. IDs are positional, not a set of distinct rows.
+    const imported = item.importedQuestionIds.length;
+    const legacy = imported > 0 && !item.importActions;
+    if ((imported && (imported !== item.questions.length || item.generationStatus !== 'completed')) ||
+        (item.importActions && item.importActions.length !== imported) ||
+        (!legacy && item.questions.some(question => question.status !== 'pending')))
+      fail(400, 'INVALID_AI_DOCUMENT_JOB', '教材出题预览或导入引用无效');
   }
   const counts = aiDocumentCounts(job.blocks);
   if (new TextEncoder().encode(JSON.stringify(job.blocks.flatMap(block => block.questions))).length > 16_000_000) fail(400, 'INVALID_AI_DOCUMENT_JOB', '教材处理任务的预览结果超过容量限制');
-  const importedIds = job.blocks.flatMap(block => block.importedQuestionIds);
-  if (new Set(importedIds).size !== importedIds.length || job.status !== aiDocumentStatus(job.blocks) || Object.entries(counts).some(([key, count]) => job[key as keyof typeof counts] !== count) || counts.questionCount > job.maxQuestions || job.maxQuestions < job.questionsPerBlock) fail(400, 'INVALID_AI_DOCUMENT_JOB', '教材处理任务的统计、状态或题量预算不一致');
+  if (job.status !== aiDocumentStatus(job.blocks) || Object.entries(counts).some(([key, count]) => job[key as keyof typeof counts] !== count) || counts.questionCount > job.maxQuestions || job.maxQuestions < job.questionsPerBlock) fail(400, 'INVALID_AI_DOCUMENT_JOB', '教材处理任务的统计、状态或题量预算不一致');
   return job;
 }
 export function aiDocumentCounts(blocks: StoredAiDocumentJob['blocks']) {

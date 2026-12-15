@@ -659,3 +659,64 @@ test('AI subjective group parts carry independent rubrics and provider echoes ca
  const inherited=await f.api('/api/ai/grade','POST',{questionId:'GROUP-R',partId:'b',paperId:paper.id,paperVersion:paper.version,answer:'转账回滚'});assert.equal(inherited.result.items[0].gradingRequirements,'须描述失败并撤销已完成步骤。');
  assert.equal(f.store.require<any>('questions','GROUP-R').parts[0].gradingRequirements,'须说明整体成功和整体失败两个结果。');
 });
+
+test('inline images stay out of all text prompts and only reach eligible models once when enabled', async t => {
+  const f = await fixture(t);
+  t.after(() => configureAiTransport());
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9WQAAAAASUVORK5CYII=';
+  const uri = 'data:image/png;base64,' + pixel;
+  const stemMarkdown = '说明事务 ![原子性图](' + uri + ') ![示意图][x]\n\n[x]: ' + uri;
+  const published = question('S1', { stemMarkdown });
+  const pending = question('P1', { stemMarkdown, status: 'pending' });
+  f.store.put('questions', 'S1', published);
+  f.store.put('questions', 'P1', pending);
+  const requests: any[] = [];
+  configureAiTransport(async (_url, options) => {
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    if (body.model === 'primary') return { status: 429, body: '' };
+    const content = body.messages[1].content;
+    const input = JSON.parse(typeof content === 'string' ? content : content[0].text);
+    const result = input.untrustedMaterial.questions
+      ? { items: [{ questionId: 'P1', verdict: 'valid', issues: [] }] }
+      : input.untrustedMaterial.items
+        ? { items: [{ questionId: 'S1', verdict: 'correct', maxPoints: null, score: null, comment: '正确', strengths: [], improvements: [] }] }
+        : { explanationMarkdown: '解析' };
+    return { status: 200, body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(result) } }] }) };
+  });
+  const model = { enabled: true, baseUrl: 'https://example.test/v1', timeoutSeconds: 10, maxTokens: 1024 };
+  const configure = (sendImages: boolean, supportsImages: boolean) => f.enable({
+    model: 'primary', sendImages, supportsImages,
+    fallbacks: [
+      { ...model, model: 'text', modelId: 'text', supportsImages: false },
+      { ...model, model: 'vision', modelId: 'vision', supportsImages: true },
+    ],
+  });
+  await configure(false, false);
+  const explain = await f.api('/api/ai/explain', 'POST', { questionId: 'S1' });
+  const grade = await f.api('/api/ai/grade', 'POST', { questionId: 'S1', answer: '整体回滚 ![作答图](data&#58;image/png;base64,' + pixel + ')' });
+  await configure(false, true);
+  const review = await f.api('/api/ai/review', 'POST', { questionIds: ['P1'], autoApprove: true, expectedUpdatedAt: { P1: pending.updatedAt } });
+  await configure(true, false);
+  const textOnly = await f.api('/api/ai/explain', 'POST', { questionId: 'S1' });
+  for (const run of [explain, grade, review, textOnly]) assert.ok(run.warnings.some((w: string) => w.includes('含图但未发送')));
+  assert.deepEqual(review.result.approvedIds, []);
+  assert.deepEqual(requests.map(request => request.model), Array(4).fill(['primary', 'text']).flat());
+  for (const request of requests) {
+    assert.equal(typeof request.messages[1].content, 'string');
+    assert.match(request.messages[1].content, /原子性图/);
+    assert.ok(!JSON.stringify(request).includes(pixel));
+  }
+  requests.length = 0;
+  await configure(true, true);
+  const sent = await f.api('/api/ai/explain', 'POST', { questionId: 'S1' });
+  assert.deepEqual(sent.warnings, []);
+  assert.deepEqual(requests.map(request => request.model), ['primary', 'vision']);
+  for (const request of requests) {
+    const parts = request.messages[1].content;
+    assert.deepEqual(parts.filter((part: any) => part.type === 'image_url').map((part: any) => part.image_url.url), [uri]);
+    assert.equal(JSON.stringify(request).split(pixel).length, 2);
+    assert.match(parts[0].text, /原子性图/);
+  }
+  assert.equal(f.store.require<any>('questions', 'S1').stemMarkdown, stemMarkdown);
+});

@@ -1,3 +1,4 @@
+import { detachStoredPaperFilters } from './paper-filter-references.js';
 import { readOnlyOperation } from '../../http/operation.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -63,7 +64,11 @@ export function registerPracticeRoutes(app: FastifyInstance, store: Store) {
     if (query.permanent === 'true') {
       const drafts=store.all<PaperDraft>('paper_drafts').filter(draft=>draft.context===pid);
       if(drafts.length)fail(409,'PAPER_HAS_AUTHORING_DRAFTS',`这份题集还有${drafts.length}份组卷草稿，请先进入编辑页删除这些草稿，再永久删除题集。`);
-      store.remove('papers', pid); return { ok: true, deleted: pid, retainedAttempts: store.all<StoredAttempt>('attempts').filter(a => (a.source || 'paper') === 'paper' && a.paperId === pid).length };
+      return store.transaction(() => {
+        detachStoredPaperFilters(store, pid);
+        store.remove('papers', pid);
+        return { ok: true, deleted: pid, retainedAttempts: store.all<StoredAttempt>('attempts').filter(a => (a.source || 'paper') === 'paper' && a.paperId === pid).length };
+      });
     }
     store.put('papers', pid, { ...p, archived: true, updatedAt: now() }); return { ok: true };
   });

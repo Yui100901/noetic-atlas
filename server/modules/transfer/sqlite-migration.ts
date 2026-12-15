@@ -1,3 +1,4 @@
+import { detachStoredPaperFilters } from '../practice/paper-filter-references.js';
 import { mkdtempSync, promises as fsPromises, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -87,6 +88,7 @@ export async function exportSQLiteMigration(
       });
     }
     cleanStoredLearningMetadata(db);
+    detachStoredPaperFilters(copy);
     // Rebuild derived text/hash/reference indexes from retained owners only.
     // VACUUM below removes discarded content and credentials from free pages.
     db.transaction(() => {

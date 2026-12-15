@@ -70,6 +70,10 @@ test('generated textbook candidates protect managed images before import and rel
   const original = documentJob(f.store, job.id); validateStoredAiDocumentJob(original); validateAllAssetReferences(f.store);
   assert.equal((await f.api('/api/assets'))[0].referenced, true);
   await f.api('/api/assets/' + image.id, undefined, 409, 'DELETE');
+  // The original AI response is an independent owner, even if the editable
+  // candidate changes. Release that history to exercise the job alone.
+  await f.api('/api/ai/runs/' + original.blocks[0]!.generationRunId, undefined, 200, 'DELETE');
+  assert.equal(assetIsReferenced(f.store, image.id), true);
   assert.throws(() => f.store.transaction(() => {
     const changed = structuredClone(original); changed.blocks[0]!.questions = [];
     f.store.database.putRecord('ai_import_jobs', job.id, changed);

@@ -351,9 +351,10 @@ export function reviewAttempt(store: Store, attempt: StoredAttempt, scores: Reco
     }
     const changedMastery = new Set<string>();
     for (const [id, level] of Object.entries(mastery)) {
-      if (!attempt.questions.some(q => q.id === id)) fail(400, 'INVALID_MASTERY_QUESTION', '掌握自评题号不属于本次练习');
+      const question = attempt.questions.find(q => q.id === id) ?? fail(400, 'INVALID_MASTERY_QUESTION', '掌握自评题号不属于本次练习');
       const old = attempt.answers[id]; if (old?.mastery !== level) changedMastery.add(id);
-      attempt.answers[id] = { ...old, value: old?.value || '', mastery: level };
+      const value = old?.value ?? (question.type === 'fill_blank' ? question.blanks!.map(() => '') : '');
+      attempt.answers[id] = { ...old, value, mastery: level };
     }
     for (const id of changedMastery) {
       // A later score correction edits the retained historical sheet only;

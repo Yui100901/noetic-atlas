@@ -1,5 +1,6 @@
 import { AI_MATH_INSTRUCTIONS } from '../../../shared/ai/math.js';
 import { z } from 'zod';
+import { withoutInlineImages } from './image-text.js';
 import { ModelUnavailable, httpProviderError, providerError } from './provider-errors.js';
 import type { PrivateAiSettings } from '../../../shared/ai/ai.js';
 import {
@@ -340,14 +341,17 @@ export async function requestAiJson<T>(
 ): Promise<T> {
   if (!settings.enabled) fail(409, 'AI_DISABLED', 'AI 辅助尚未开启，请到系统配置中启用');
   if (!settings.model.trim()) fail(400, 'AI_MODEL_REQUIRED', '请先配置模型名称');
-  const text = JSON.stringify({ task, outputSchema, untrustedMaterial: material });
+  const text = JSON.stringify({ task, outputSchema, untrustedMaterial: material }, (_key, value) =>
+    typeof value === 'string' ? withoutInlineImages(value) : value,
+  );
   if (new TextEncoder().encode(text).length > 600_000)
     fail(413, 'AI_INPUT_TOO_LARGE', '本次资料过长，请分批处理（文本最多约 600 KB）');
-  const content = images.length
+  const attachments = settings.sendImages && settings.supportsImages ? images : [];
+  const content = attachments.length
     ? [
         { type: 'text', text },
-        ...images.flatMap((image) => [
-          { type: 'text', text: `图片资料：${image.label}` },
+        ...attachments.flatMap((image) => [
+          { type: 'text', text: `图片资料：${withoutInlineImages(image.label)}` },
           { type: 'image_url', image_url: { url: image.url, detail: 'auto' } },
         ]),
       ]
@@ -362,7 +366,7 @@ export async function requestAiJson<T>(
       message: '当前原生网络通道暂不支持流式接收，将按实际工作阶段显示进度',
     });
   const candidates = [settings, ...(settings.fallbacks ?? [])].filter(
-    (candidate) => candidate.enabled && (!images.length || candidate.supportsImages),
+    (candidate) => candidate.enabled && (!attachments.length || candidate.supportsImages),
   );
   let lastFailure: ModelUnavailable | undefined;
   for (const [index, model] of candidates.entries()) {

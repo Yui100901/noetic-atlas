@@ -66,7 +66,7 @@ test('complete migration preserves an authoring draft after its question is arch
   assert.equal((await source.inject({method:'PUT',url:`/api/paper-drafts/${draft.id}`,payload:{expectedUpdatedAt:continued.updatedAt,state:{...continued.state,questionIds:['Q1','Q2']}}})).statusCode,400);
   const backup=json(await source.inject('/api/export'));assert.equal(backup.paperDrafts.length,1);const target=await make();json(await target.inject({method:'POST',url:'/api/import',payload:{mode:'merge',data:backup}}));assert.deepEqual(json(await target.inject('/api/paper-drafts')),backup.paperDrafts);assert.equal(json(await target.inject('/api/questions/Q1')).status,'archived');
   assert.equal((await target.inject({method:'DELETE',url:'/api/questions/Q1'})).statusCode,409);
-  const invalid=structuredClone(backup);invalid.paperDrafts[0].state.filters.paperId='missing-set';const empty=await make();const rejected=await empty.inject({method:'POST',url:'/api/import',payload:{mode:'merge',data:invalid}});assert.ok([400,404].includes(rejected.statusCode),rejected.body);assert.equal(json(await empty.inject('/api/questions?status=all')).total,0);assert.deepEqual(json(await empty.inject('/api/paper-drafts')),[]);
+  const invalid=structuredClone(backup);invalid.paperDrafts[0].state.filters.categoryId='missing-category';const empty=await make();const rejected=await empty.inject({method:'POST',url:'/api/import',payload:{mode:'merge',data:invalid}});assert.ok([400,404].includes(rejected.statusCode),rejected.body);assert.equal(json(await empty.inject('/api/questions?status=all')).total,0);assert.deepEqual(json(await empty.inject('/api/paper-drafts')),[]);
 });
 
 test('permanent paper deletion requires clearing its authoring drafts without dropping unrelated drafts',async t=>{

@@ -1,7 +1,7 @@
 import type { DatabaseConnection } from './connection.js';
-import { assetReferenceSources } from './asset-reference-sources.js';
+import { requiredAssetSources } from './asset-reference-sources.js';
 
-const sources = [...assetReferenceSources, 'domains', 'categories', 'tags', 'assets'] as const;
+const sources = [...requiredAssetSources, 'domains', 'categories', 'tags', 'assets'] as const;
 
 /** Independent of read projections: refreshing a list must never consume the
  * evidence that an externally changed source still needs startup validation. */

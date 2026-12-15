@@ -1,4 +1,4 @@
-/** Remove retired product-specific metadata only at its known structured paths.
+/** Normalize known legacy representations only at their structured paths.
  * Text, arbitrary user objects, personal collections and learning history remain intact.
  */
 type ObjectRecord = Record<string, unknown>;
@@ -21,6 +21,21 @@ const question = (value: unknown) => without(value, 'resumePriority');
 const filters = (value: unknown) => without(value, 'priority');
 export const learningMetadataTables = ['questions', 'papers', 'attempts', 'learning_results', 'paper_drafts'] as const;
 
+// Older reviews created {value: '', mastery} for untouched blanks. Match
+// only that submitted shape. Ordinary answer writes still use strict validation.
+function cleanSkippedBlanks(value: unknown): unknown {
+  if (!object(value) || value.status !== 'submitted' || !Array.isArray(value.questions) || !object(value.answers)) return value;
+  let answers = value.answers;
+  for (const question of value.questions) {
+    if (!object(question) || question.type !== 'fill_blank' || typeof question.id !== 'string' || !Array.isArray(question.blanks)) continue;
+    const answer = answers[question.id];
+    if (!object(answer) || answer.value !== '' || answer.mastery == null) continue;
+    if (answers === value.answers) answers = { ...answers };
+    answers[question.id] = { ...answer, value: question.blanks.map(() => '') };
+  }
+  return answers === value.answers ? value : { ...value, answers };
+}
+
 export function cleanLearningRecord<T>(table: string, value: T): T {
   let next: unknown = value;
   if (table === 'questions') next = question(next);
@@ -29,6 +44,7 @@ export function cleanLearningRecord<T>(table: string, value: T): T {
     next = field(next, 'snapshot', items => array(items, question));
   }
   if (table === 'attempts' || table === 'learning_results') next = field(next, 'questions', items => array(items, question));
+  if (table === 'attempts') next = cleanSkippedBlanks(next);
   if (table === 'paper_drafts') next = field(next, 'state', state => field(field(state, 'filters', filters), 'random', filters));
   return next as T;
 }

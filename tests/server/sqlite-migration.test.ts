@@ -18,11 +18,20 @@ import {
   exportSQLiteMigration,
   sqliteMigrationPlan,
 } from '../../server/modules/transfer/sqlite-migration.js';
+import { registerAiRoutes } from '../../server/modules/ai/routes.js';
+import { configureAiTransport } from '../../shared/ai/ai-transport.js';
 import { registerTransferRoutes } from '../../server/modules/transfer/routes.js';
 import { ApiError, documentSchema } from '../../server/core/validation.js';
 import { archiveAttemptQuestionHistory } from '../../server/modules/questions/history-store.js';
+import {
+  createDocument,
+  documentPage,
+  updateDocument,
+} from '../../server/modules/library/service.js';
+import { documentListQuerySchema } from '../../server/modules/library/list.js';
 import { captureDocumentVersion } from '../../server/modules/library/sources.js';
 import { createAsset } from '../../server/modules/assets/service.js';
+import { recordManualReview } from '../../server/modules/review-scheduler/service.js';
 import { taskCommitKey } from '../../server/modules/tasks/commit-marker.js';
 
 test('SQLite migration removes both temporary databases after success or a failed copy', async () => {
@@ -319,6 +328,60 @@ test('migration API validates domain selection and requires a current preview fo
   assert.equal(response.rawPayload.subarray(0, 16).toString(), 'SQLite format 3\0');
 });
 
+test('shared source text never pulls unrelated documents, drafts or assets into a domain copy', async (t) => {
+  const { store, open } = fixture(t);
+  const image = createAsset(store, {
+    filename: 'private.png',
+    mimeType: 'image/png',
+    dataBase64:
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  });
+  for (const domainId of ['fixture-computer', 'other']) {
+    const document = createDocument(store, {
+      id: domainId,
+      title: `资料 ${domainId}`,
+      kind: '文档',
+      domainIds: [domainId],
+      bodyMarkdown: '笔记模板',
+    });
+    const { id, updatedAt, ...state } = updateDocument(store, document.id, {
+      ...document,
+      bodyMarkdown: domainId === 'other' ? 'PRIVATE-DOCUMENT' : '公开笔记',
+    });
+    if (domainId === 'other')
+      store.put('document_drafts', 'private', {
+        id: 'private',
+        documentId: id,
+        baseDocumentUpdatedAt: updatedAt,
+        state: { ...state, bodyMarkdown: `PRIVATE-DRAFT ![草图](/api/assets/${image.id}/content)` },
+        createdAt: updatedAt,
+        updatedAt,
+      });
+  }
+  const selection = { domainIds: ['fixture-computer'] },
+    preview = sqliteMigrationPlan(store, selection).preview;
+  assert.equal(preview.counts.documents, 1);
+  assert.equal(preview.counts.document_versions, 1);
+  assert.equal(preview.counts.document_drafts, 0);
+  assert.equal(preview.counts.assets, 0);
+  const { bytes } = await exportSQLiteMigration(store, selection, preview.fingerprint),
+    copy = open(bytes);
+  assert.deepEqual(
+    documentPage(copy, documentListQuerySchema.parse({})).items.map((item) => item.id),
+    selection.domainIds,
+  );
+  assert.deepEqual(
+    copy.all<any>('document_versions').map((item) => item.documentId),
+    selection.domainIds,
+  );
+  assert.deepEqual(copy.all('document_drafts'), []);
+  assert.equal(copy.get('assets', image.id), undefined);
+  for (const text of ['PRIVATE-DOCUMENT', 'PRIVATE-DRAFT'])
+    assert.equal(bytes.includes(Buffer.from(text)), false);
+  assert.equal(store.all('document_versions').length, 2);
+  assert.ok(store.get('document_drafts', 'private'));
+});
+
 test('domain migration retains cited source versions, associated editing drafts/assets and independent answers after whole-history cleanup', async (t) => {
   const { store, open } = fixture(t),
     stamp = '2026-11-06T00:00:00.000Z';
@@ -385,6 +448,7 @@ test('domain migration retains cited source versions, associated editing drafts/
   const selection = { domainIds: ['fixture-computer'] },
     preview = sqliteMigrationPlan(store, selection).preview;
   assert.equal(preview.counts.assets, 1);
+  assert.match(preview.warnings.join(''), /另含 1 篇.*资料.*草稿/);
   assert.equal(preview.counts.documents, 1);
   assert.equal(preview.counts.document_drafts, 1);
   const result = await exportSQLiteMigration(store, selection, preview.fingerprint),
@@ -466,4 +530,115 @@ test('domain migration preserves independent summaries and FSRS chains for delet
     copy.all<any>('review_events').filter((row) => row.questionId === questionId),
     events,
   );
+});
+
+test('domain copies distinguish an ordinary question with :: from a matching group leaf', async (t) => {
+  const { store, open } = fixture(t);
+  const groupId = 'A::series',
+    questionId = `${groupId}::001`;
+  const group = fixtureQuestion(groupId, 'group', {
+    categoryIds: ['other-category'],
+    tagIds: [],
+    answerMarkdown: '',
+    explanationMarkdown: '',
+    parts: ['001', '002'].map((id) => ({
+      id,
+      title: `小题 ${id}`,
+      type: 'true_false',
+      stemMarkdown: `判断 ${id}`,
+      answerMarkdown: '正确',
+      explanationMarkdown: '',
+      options: [],
+      correctAnswers: ['true'],
+    })),
+  });
+  store.put('questions', groupId, group);
+  store.put('questions', questionId, fixtureQuestion(questionId, 'short_answer'));
+  store.putStudy({ ...store.study(questionId), favorite: true, notes: '独立题笔记' });
+  recordManualReview(store, { questionId, rating: 'good', requestId: 'ordinary' });
+  store.putStudy({ ...store.study(groupId, '001'), notes: '组合题笔记' });
+  const attempt = submitAttempt(store, createQuickAttempt(store, { questionId: groupId }), {
+    [questionId]: { value: 'false' },
+    [`${groupId}::002`]: { value: 'true' },
+  });
+  const ai = store.database.getRecord<any>('ai_runs', 'AI-MIGRATION');
+  store.database.putRecord('ai_runs', 'AI-PART', {
+    ...ai,
+    id: 'AI-PART',
+    questionIds: [questionId],
+    _context: { questionVersions: {}, sourceByItem: { [questionId]: groupId } },
+  });
+  const tables = ['study', 'study_parts', 'reviews', 'review_cards', 'review_events'] as const;
+  for (const [domainId, included, excluded] of [
+    ['fixture-computer', questionId, groupId],
+    ['other', groupId, questionId],
+  ] as const) {
+    const selection = { domainIds: [domainId] },
+      preview = sqliteMigrationPlan(store, selection).preview;
+    const { bytes } = await exportSQLiteMigration(store, selection, preview.fingerprint),
+      copy = open(bytes);
+    assert.ok(copy.get('questions', included));
+    assert.equal(copy.get('questions', excluded), undefined);
+    assert.equal(!!copy.get('attempts', attempt.id), included === groupId);
+    assert.equal(!!copy.database.getRecord('ai_runs', 'AI-PART'), included === groupId);
+    for (const table of tables) {
+      const rows = copy.all<any>(table);
+      assert.equal(preview.counts[table], rows.length);
+      assert.deepEqual(
+        rows.filter((row) => row.questionId === included),
+        store.all<any>(table).filter((row) => row.questionId === included),
+      );
+      assert.equal(
+        rows.some((row) => row.questionId === excluded),
+        false,
+      );
+    }
+  }
+});
+
+test('portable SQLite copies require explicit AI reactivation, even for keyless endpoints', async (t) => {
+  const { store, open } = fixture(t);
+  const settings = store.database.getRecord<any>('ai_settings', 'local');
+  const calls: string[] = [];
+  configureAiTransport(async (url) => {
+    calls.push(url);
+    return { status: 401, body: '' };
+  });
+  t.after(() => configureAiTransport());
+  for (const keyless of [false, true]) {
+    const original = {
+      ...settings,
+      key: keyless ? '' : settings.key,
+      fallbacks: settings.fallbacks.map((item: any) => ({
+        ...item,
+        enabled: true,
+        key: keyless ? '' : item.key,
+      })),
+    };
+    store.database.putRecord('ai_settings', 'local', original);
+    const selection = { domainIds: keyless ? ['fixture-computer'] : [] },
+      preview = sqliteMigrationPlan(store, selection).preview,
+      copy = open((await exportSQLiteMigration(store, selection, preview.fingerprint)).bytes);
+    const app = Fastify();
+    app.setErrorHandler((error, _request, reply) => {
+      if (error instanceof ApiError) reply.code(error.status).send({ code: error.code });
+      else reply.code(500).send();
+    });
+    registerAiRoutes(app, copy);
+    try {
+      const restored = (await app.inject('/api/ai/settings')).json();
+      assert.equal(restored.enabled, false);
+      assert.equal(restored.hasKey, false);
+      assert.equal(restored.fallbacks[0].hasKey, false);
+      assert.equal(restored.fallbacks[0].enabled, true);
+      assert.equal(restored.fallbacks[0].modelId, original.fallbacks[0].modelId);
+      const result = await app.inject({ method: 'POST', url: '/api/ai/test', payload: {} });
+      assert.equal(result.statusCode, 409);
+      assert.equal(result.json().code, 'AI_DISABLED');
+      assert.deepEqual(calls, []);
+      assert.deepEqual(store.database.getRecord('ai_settings', 'local'), original);
+    } finally {
+      await app.close();
+    }
+  }
 });

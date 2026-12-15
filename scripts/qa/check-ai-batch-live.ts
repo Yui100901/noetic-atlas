@@ -77,7 +77,7 @@ async function api(path: string, method = 'GET', payload?: unknown, expected = 2
   return result;
 }
 async function configure(selectedModel = model) {
-  const { key, updatedAt: _privateVersion, ...configuration } = privateSettings;
+  const { key, updatedAt: _privateVersion, fallbacks: _fallbacks, ...configuration } = privateSettings;
   const result = await api('/api/ai/settings', 'PUT', { ...configuration, key, enabled: true, model: selectedModel, timeoutSeconds: 180, maxTokens: 8192 });
   assert.ok(!Object.hasOwn(result, 'key'), 'PUBLIC_SETTINGS_MUST_NOT_RETURN_KEY');
 }

@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Save, Sparkles, Unplug } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Save, Sparkles, Trash2, Unplug } from 'lucide-react';
 import { request, send, useResource } from '../../shared/lib/api';
 import type { AiSettingsView } from './ai-api';
 import { ErrorNotice, Field, Loading, useApp } from '../../shared/ui/components';
+import { MAX_AI_FALLBACKS } from '../../../shared/ai/ai';
+import {
+  moveModel,
+  newFallback,
+  settingsDraft,
+  settingsInput,
+  type ModelDraft,
+  type SettingsDraft,
+} from './ai-settings-state';
 import './ai.css';
+import './ai-settings.css';
 import { AiProgressPanel, aiFailureMessage, useAiProgress } from './ai-progress';
 
 export interface AiSettingsStatus {
@@ -23,19 +33,19 @@ export function AiSettingsForm({
   const resource = useResource<AiSettingsView>('/api/ai/settings');
   const { toast, reload } = useApp();
   const [externalSettings, setExternalSettings] = useState<AiSettingsView | null>(null);
-  const [form, setForm] = useState<AiSettingsView | null>(null);
-  const [key, setKey] = useState('');
-  const [clearKey, setClearKey] = useState(false);
+  const [form, setForm] = useState<SettingsDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [connection, setConnection] = useState<{ message: string; model: string }>();
+  const [testing, setTesting] = useState(false);
   useEffect(() => {
     // Only initialize here. A late read must not reset an input entered between
     // updating the resource baseline and running this passive effect.
-    if (resource.data) setForm((current) => current || resource.data);
+    const saved = resource.data;
+    if (saved) setForm((current) => current || settingsDraft(saved));
   }, [resource.data]);
-  const dirty =
-    !!form && (JSON.stringify(form) !== JSON.stringify(resource.data) || !!key || clearKey);
+  const savedDraft = resource.data && settingsDraft(resource.data);
+  const dirty = !!form && !!savedDraft && JSON.stringify(form) !== JSON.stringify(savedDraft);
   const latest = useRef({ dirty, busy, stamp: form?.updatedAt });
   latest.current = { dirty, busy, stamp: form?.updatedAt };
   useEffect(() => {
@@ -56,7 +66,7 @@ export function AiSettingsForm({
           if (latest.current.stamp !== value.updatedAt) setExternalSettings(value);
         } else {
           resource.setData(value);
-          setForm(value);
+          setForm(settingsDraft(value));
           setExternalSettings(null);
         }
       })
@@ -71,9 +81,7 @@ export function AiSettingsForm({
     const saved = externalSettings || resource.data;
     if (!saved || busy) return;
     resource.setData(saved);
-    setForm(saved);
-    setKey('');
-    setClearKey(false);
+    setForm(settingsDraft(saved));
     setExternalSettings(null);
     setError('');
   };
@@ -88,18 +96,11 @@ export function AiSettingsForm({
     }
     setBusy(true);
     setError('');
-    setMessage('');
+    setConnection(undefined);
     try {
-      const { hasKey: _hasKey, ...settings } = form;
-      const result = await send<AiSettingsView>('/api/ai/settings', 'PUT', {
-        ...settings,
-        ...(key.trim() ? { key: key.trim() } : {}),
-        clearKey,
-      });
+      const result = await send<AiSettingsView>('/api/ai/settings', 'PUT', settingsInput(form));
       resource.setData(result);
-      setForm(result);
-      setKey('');
-      setClearKey(false);
+      setForm(settingsDraft(result));
       setExternalSettings(null);
       reload();
       toast('AI辅助配置已保存');
@@ -110,21 +111,28 @@ export function AiSettingsForm({
     }
   };
   const test = async () => {
+    setTesting(true);
     setBusy(true);
     setError('');
-    setMessage('');
+    setConnection(undefined);
     try {
-      const result = await progress.run<{ ok: boolean; message: string }>('/api/ai/test', {});
-      setMessage(result.message || '连接成功');
-    } catch (err) {
-      setError(aiFailureMessage(err));
+      const result = await progress.run<{ ok: boolean; message: string; model: string }>(
+        '/api/ai/test',
+        {},
+      );
+      setConnection(result);
+    } catch {
+      // The progress panel already displays the request failure or cancellation.
     } finally {
       setBusy(false);
+      setTesting(false);
     }
   };
   if (resource.loading) return <Loading />;
   if (resource.error || !form)
     return <ErrorNotice message={resource.error || '配置读取失败'} retry={resource.refresh} />;
+  const { models } = form;
+  const updateModels = (models: ModelDraft[]) => setForm({ ...form, models });
   return (
     <form className="ai-tools form-stack ai-settings-form" onSubmit={save}>
       <section className="card settings-section ai-settings-panel ui-stack">
@@ -149,123 +157,25 @@ export function AiSettingsForm({
             </button>
             <button className="button primary" disabled={busy} type="submit">
               <Save size={15} />
-              {busy ? '正在保存…' : '保存 AI 配置'}
+              {busy && !testing ? '正在保存…' : '保存 AI 配置'}
             </button>
           </div>
         </div>
-        <AiProgressPanel value={progress.progress} cancel={progress.cancel} />
         {error && <ErrorNotice message={error} />}{' '}
         {externalSettings && (
           <div className="notice warning" role="status">
             AI 配置已更新，当前输入仍保留。请放弃 AI 修改以载入最新值，再重新编辑。
           </div>
         )}{' '}
-        {message && (
-          <div className="notice success" role="status">
-            {message}
-          </div>
-        )}
-        <label className="check-row">
-          <input
-            disabled={busy}
-            type="checkbox"
-            checked={form.enabled}
-            onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
-          />
-          开启 AI 辅助功能
-        </label>
-        <div className="form-grid">
-          <Field
-            label="API 端点 / Base URL"
-            hint="填写服务根地址或以 /v1 结尾的地址；支持本机或服务器上的兼容服务。HTTP会明文发送内容和凭据，请按服务环境选择。"
-          >
-            <input
-              disabled={busy}
-              required={form.enabled}
-              type="url"
-              value={form.baseUrl}
-              onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
-              placeholder="https://api.example.com/v1"
-              autoComplete="off"
-            />
-          </Field>
-          <Field label="模型名称">
-            <input
-              disabled={busy}
-              required={form.enabled}
-              maxLength={200}
-              value={form.model}
-              onChange={(e) => setForm({ ...form, model: e.target.value })}
-              placeholder="服务提供方的模型 ID"
-            />
-          </Field>
-          <Field
-            label="API Key / Token"
-            hint={
-              form.hasKey
-                ? '已保存凭据。留空保留；填写新值替换。界面不会读取原值。'
-                : '尚未保存凭据；无鉴权的本地服务可以留空。'
-            }
-          >
-            <input
-              disabled={busy}
-              type="password"
-              value={key}
-              onChange={(e) => {
-                setKey(e.target.value);
-                setClearKey(false);
-              }}
-              autoComplete="new-password"
-              placeholder={form.hasKey ? '•••••••• 已保存（留空保留）' : '输入 Key 或 Token'}
-            />
-          </Field>
-          <Field label="请求超时（秒）">
-            <input
-              disabled={busy}
-              type="number"
-              required
-              min="5"
-              max="180"
-              value={form.timeoutSeconds}
-              onChange={(e) => setForm({ ...form, timeoutSeconds: Number(e.target.value) })}
-            />
-          </Field>
-          <Field
-            label="最大输出 Token"
-            hint="初始默认16384。这是单次输出上限，并非固定用量；完整字段修改或批量任务可适当增大，但不能超过模型支持范围。已有自定义值不会自动覆盖。"
-          >
-            <input
-              disabled={busy}
-              type="number"
-              required
-              min="256"
-              max="32000"
-              value={form.maxTokens}
-              onChange={(e) => setForm({ ...form, maxTokens: Number(e.target.value) })}
-            />
-          </Field>
-        </div>
         <div className="check-row">
           <label>
             <input
               disabled={busy}
               type="checkbox"
-              checked={clearKey}
-              onChange={(e) => {
-                setClearKey(e.target.checked);
-                if (e.target.checked) setKey('');
-              }}
+              checked={form.enabled}
+              onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
             />
-            保存时清除已有凭据
-          </label>
-          <label>
-            <input
-              disabled={busy}
-              type="checkbox"
-              checked={form.supportsImages}
-              onChange={(e) => setForm({ ...form, supportsImages: e.target.checked })}
-            />
-            模型支持图片输入
+            开启 AI 辅助功能
           </label>
           <label>
             <input
@@ -277,10 +187,127 @@ export function AiSettingsForm({
             允许发送题目中的本地图片
           </label>
         </div>
+        <div>
+          <h3>模型优先级</h3>
+          <p className="ai-request-note">
+            优先请求主模型。额度不足、网络中断或服务暂不可用时，按顺序尝试已启用的备用模型。
+            备用服务可能收到同一份资料并产生费用，请仅启用可信服务。
+          </p>
+        </div>
+        {models.map((model, index) => {
+          const saved = savedDraft?.models.find((item) => item.modelId === model.modelId);
+          const title = index === 0 ? '主模型' : `备用模型 ${index}`;
+          const change = (patch: Partial<ModelDraft>) =>
+            updateModels(models.map((item) => (item === model ? { ...model, ...patch } : item)));
+          const fields = (
+            <ModelFields
+              model={model}
+              busy={busy}
+              required={index === 0 ? form.enabled : model.enabled}
+              saved={saved}
+              change={change}
+            />
+          );
+          return (
+            <section className="ai-model" key={model.modelId} aria-label={title}>
+              <div className="ai-model-heading">
+                <strong>
+                  {title}
+                  {index > 0 && model.model && ` · ${model.model}`}
+                </strong>
+                {index > 0 && (
+                  <div className="action-row">
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={model.enabled}
+                        disabled={busy}
+                        onChange={(e) => change({ enabled: e.target.checked })}
+                      />
+                      启用
+                    </label>
+                    <button
+                      type="button"
+                      className="button"
+                      disabled={busy || !model.enabled}
+                      onClick={() => updateModels(moveModel(models, index, 0))}
+                    >
+                      设为主模型
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`上移${title}`}
+                      title="上移"
+                      disabled={busy || index === 1}
+                      onClick={() => updateModels(moveModel(models, index, index - 1))}
+                    >
+                      <ArrowUp size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`下移${title}`}
+                      title="下移"
+                      disabled={busy || index === models.length - 1}
+                      onClick={() => updateModels(moveModel(models, index, index + 1))}
+                    >
+                      <ArrowDown size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button danger-text"
+                      aria-label={`移除${title}`}
+                      title="移除"
+                      disabled={busy}
+                      onClick={() => updateModels(models.filter((item) => item !== model))}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                )}
+              </div>
+              {index === 0 ? (
+                fields
+              ) : (
+                <details
+                  open={!saved}
+                  onInvalidCapture={(event) => {
+                    event.currentTarget.open = true;
+                  }}
+                >
+                  <summary>连接参数{model.baseUrl && ` · ${model.baseUrl}`}</summary>
+                  {fields}
+                </details>
+              )}
+            </section>
+          );
+        })}
+        <div className="action-row">
+          <button
+            type="button"
+            className="button"
+            disabled={busy || models.length - 1 >= MAX_AI_FALLBACKS}
+            onClick={() => updateModels([...models, newFallback()])}
+          >
+            <Plus size={15} />
+            添加备用模型
+          </button>
+          <small className="muted">
+            {models.length - 1} / {MAX_AI_FALLBACKS}
+          </small>
+        </div>
         <p className="ai-request-note">
-          图片仅在以上两项同时启用时发送。未发送图片时会提示信息缺失，AI审核不会自动通过有此风险的题目。凭据保存在本机数据库，分享包不包含凭据；完整
-          SQLite 副本应自行妥善保管。
+          仅在允许发送本地图片且主模型支持图片输入时发送图片。带图请求会跳过不支持图片的备用模型。
+          图片缺失时，AI 审核不会自动通过。凭据保存在本机数据库，请妥善保管完整 SQLite 副本。
         </p>
+        <AiProgressPanel value={progress.progress} cancel={progress.cancel} />
+        {connection && (
+          <div className="notice success" role="status">
+            <span>{connection.message || '连接成功'}</span>
+            {connection.model && <span> · 响应模型为 {connection.model}</span>}
+          </div>
+        )}
         <div className="ai-actions">
           <button className="button" disabled={busy} type="button" onClick={() => void test()}>
             <Unplug size={15} />
@@ -290,8 +317,123 @@ export function AiSettingsForm({
             AI 整理题目
           </a>
         </div>
-        <p className="muted">先保存再测试；测试会向所配置的服务发送一条简短请求。</p>
+        <p className="muted">先保存再测试。测试会按优先级发送简短请求，任一模型成功后即停止。</p>
       </section>
     </form>
+  );
+}
+
+function ModelFields({
+  model,
+  busy,
+  required,
+  saved,
+  change,
+}: {
+  model: ModelDraft;
+  busy: boolean;
+  required: boolean;
+  saved?: ModelDraft;
+  change: (patch: Partial<ModelDraft>) => void;
+}) {
+  const changedEndpoint = saved?.hasKey && saved.baseUrl !== model.baseUrl.trim();
+  return (
+    <div className="ui-stack">
+      <div className="form-grid">
+        <Field
+          label="API 端点 / Base URL"
+          hint="填写服务根地址或以 /v1 结尾的地址。HTTP 会明文发送内容和凭据，建议远程服务使用 HTTPS。"
+        >
+          <input
+            disabled={busy}
+            required={required}
+            type="url"
+            maxLength={2000}
+            value={model.baseUrl}
+            onChange={(e) => change({ baseUrl: e.target.value, key: '' })}
+            placeholder="https://api.example.com/v1"
+            autoComplete="off"
+          />
+        </Field>
+        <Field label="模型名称">
+          <input
+            disabled={busy}
+            required={required}
+            maxLength={200}
+            value={model.model}
+            onChange={(e) => change({ model: e.target.value })}
+            placeholder="服务提供方的模型 ID"
+          />
+        </Field>
+        <Field
+          label="API Key / Token"
+          hint={
+            changedEndpoint
+              ? '只有请求端点相同时才保留原凭据。如新服务需要鉴权，请填写对应凭据。'
+              : model.hasKey
+                ? '已保存凭据。留空保留，填写新值替换。界面不会读取原值。'
+                : '尚未保存凭据；无鉴权的本地服务可以留空。'
+          }
+        >
+          <input
+            disabled={busy}
+            type="password"
+            maxLength={8000}
+            value={model.key}
+            onChange={(e) => {
+              change({ key: e.target.value, clearKey: false });
+            }}
+            autoComplete="new-password"
+            placeholder={
+              !changedEndpoint && model.hasKey ? '•••••••• 已保存（留空保留）' : '输入 Key 或 Token'
+            }
+          />
+        </Field>
+        <Field label="请求超时（秒）">
+          <input
+            disabled={busy}
+            type="number"
+            required
+            min="5"
+            max="180"
+            value={model.timeoutSeconds}
+            onChange={(e) => change({ timeoutSeconds: Number(e.target.value) })}
+          />
+        </Field>
+        <Field label="最大输出 Token" hint="默认 16384，按模型支持的范围设置单次输出上限。">
+          <input
+            disabled={busy}
+            type="number"
+            required
+            min="256"
+            max="32000"
+            value={model.maxTokens}
+            onChange={(e) => change({ maxTokens: Number(e.target.value) })}
+          />
+        </Field>
+      </div>
+      <div className="check-row">
+        <label>
+          <input
+            disabled={busy}
+            type="checkbox"
+            checked={model.clearKey}
+            onChange={(e) => {
+              change({ clearKey: e.target.checked, key: '' });
+            }}
+          />
+          保存时清除已有凭据
+        </label>
+        <label>
+          <input
+            disabled={busy}
+            type="checkbox"
+            checked={model.supportsImages}
+            onChange={(e) => change({ supportsImages: e.target.checked })}
+          />
+          模型支持图片输入
+        </label>
+      </div>
+    </div>
   );
 }

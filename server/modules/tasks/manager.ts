@@ -246,7 +246,8 @@ export class BackgroundTaskManager {
                   );
                 return;
               }
-              if (value.stage === 'model_start') active.previewText = '';
+              if (value.stage === 'model_start' || value.stage === 'model_fallback')
+                active.previewText = '';
               task.stage = value.stage;
               task.message = value.message;
               task.current = index;

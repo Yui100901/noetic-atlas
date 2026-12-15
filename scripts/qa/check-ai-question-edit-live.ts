@@ -18,7 +18,7 @@ const app=await buildApp({databasePath:':memory:',seedPath:'missing-edit-live-se
 const report:Record<string,unknown>={passed:false,provider:new URL(settings.baseUrl).hostname,model:settings.model,syntheticOnly:true,database:':memory:'};
 try{
  const api=async(url:string,method:any='GET',payload?:unknown)=>{const response=await app.inject({url,method,...(payload===undefined?{}:{payload})});if(response.statusCode>=400){const value=response.json();throw Object.assign(Error('LIVE_EDIT_REQUEST_FAILED'),{status:response.statusCode,code:value?.error?.code||'UNKNOWN'});}return response.json();};
- const {updatedAt:_settingsVersion,...portableSettings}=settings;
+ const {updatedAt:_settingsVersion,fallbacks:_fallbacks,...portableSettings}=settings;
  await api('/api/ai/settings','PUT',{...portableSettings,maxTokens:Math.max(4096,Math.min(settings.maxTokens,8192)),timeoutSeconds:Math.max(settings.timeoutSeconds,90)});
  const q=await api('/api/questions','POST',{id:'AI-EDIT-LIVE-SYNTHETIC',title:'基本算术校对',type:'single_choice',stemMarkdown:'在通常的整数算术中，2加2等于多少？',options:[{key:'A',text:'4'},{key:'B',text:'5'}],correctAnswers:['B'],answerMarkdown:'5',explanationMarkdown:'将两个2相加得到4。'});
  const before=await api('/api/questions/'+q.id);

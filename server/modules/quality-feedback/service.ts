@@ -149,7 +149,7 @@ export async function reviewQuestionFeedback(store: Store, feedback: QuestionFee
     const runId = makeId('ai'), reviewedAt = now();
     const comparisons = outcome.comparisons.map(comparison => { const candidate = candidates.find(item => item.candidate.id === comparison.candidateId)!.candidate; return { ...comparison, questionId: candidate.questionId, ...(candidate.partId ? { partId: candidate.partId } : {}) }; });
     const review = { ...outcome, comparisons, runId, reviewedAt, sourceFingerprint: feedback.contentFingerprint, candidateCount: candidates.length };
-    const run: AiRun<typeof review> = { id: runId, kind: 'feedback_review', status: 'completed', createdAt: reviewedAt, model: settings.model, result: review, questionIds: [feedback.questionId], feedbackId: feedback.id, warnings: ['AI复查仅提供建议，不改变反馈处理状态或题目发布状态。'], diagnostics };
+    const run: AiRun<typeof review> = { id: runId, kind: 'feedback_review', status: 'completed', createdAt: reviewedAt, model: diagnostics?.attempts.at(-1)?.model ?? settings.model, result: review, questionIds: [feedback.questionId], feedbackId: feedback.id, warnings: ['AI复查仅提供建议，不改变反馈处理状态或题目发布状态。'], diagnostics };
     putCompletedAiRun(store, { ...run, _context: { questionVersions: { [feedback.questionId]: version(source.question) }, sourceByItem: { [feedback.questionId]: feedback.questionId } } });
     const { lastFailure: _oldFailure, ...previous } = feedback;
     const next = questionFeedbackSchema.parse({ ...previous, review, updatedAt: nextStamp(feedback.updatedAt) });

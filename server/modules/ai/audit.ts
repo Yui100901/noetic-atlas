@@ -33,6 +33,7 @@ const phase = (value: unknown, fallback = 'processing') =>
 function failureAdvice(code: string, httpStatus?: number) {
   if (httpStatus === 401 || httpStatus === 403) return '检查服务端点、API密钥和账号权限后重试。';
   if (httpStatus === 404) return '检查服务端点路径和模型名称是否受该服务支持。';
+  if (httpStatus === 402) return '检查服务账户的可用余额和额度，或调整模型顺序后重试。';
   if (httpStatus === 429) return '服务请求过于频繁或额度不足，请检查额度，降低并发并稍后重试。';
   if (httpStatus && httpStatus >= 500) return '模型服务暂时异常，请稍后重试当前失败批次。';
   if (code === 'AI_TIMEOUT') return '减少当前批次内容或题量，或在设置中提高请求超时后重试。';
@@ -107,6 +108,9 @@ export async function auditAiOperation<T>(
   let finishedUsage = emptyAiUsage();
   let provider: string | undefined;
   const context: AiExecutionContext = {
+    get activeModel() {
+      return current?.model;
+    },
     signal: base?.signal,
     streaming: base ? base.streaming !== false : false,
     emit(event) {

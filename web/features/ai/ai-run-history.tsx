@@ -231,7 +231,7 @@ export function AiRunHistory({
           </>
         )}
         <label>
-          模型名称（精确匹配）
+          最终调用的模型（精确匹配）
           <input
             type="search"
             aria-label="AI记录模型"
@@ -444,9 +444,29 @@ export function AiRunHistory({
                   )}
                 </dl>
                 {selected.diagnostics.attempts?.length ? (
-                  <pre className="ai-history-result">
-                    {JSON.stringify(selected.diagnostics.attempts, null, 2)}
-                  </pre>
+                  <>
+                    <ol className="ai-history-result" aria-label="模型调用顺序">
+                      {selected.diagnostics.attempts.map((attempt) => (
+                        <li key={attempt.index} value={attempt.index}>
+                          <strong>{attempt.model || selected.model}</strong>
+                          {attempt.provider && ` · ${attempt.provider}`}
+                          {attempt.status === 'completed'
+                            ? ' · 成功'
+                            : attempt.status === 'failed'
+                              ? ' · 失败'
+                              : ''}
+                          {attempt.httpStatus && ` · HTTP ${attempt.httpStatus}`}
+                          {attempt.code && ` · ${attempt.code}`}
+                        </li>
+                      ))}
+                    </ol>
+                    <details>
+                      <summary>查看调用明细 JSON</summary>
+                      <pre className="ai-history-result">
+                        {JSON.stringify(selected.diagnostics.attempts, null, 2)}
+                      </pre>
+                    </details>
+                  </>
                 ) : null}
               </details>
             )}

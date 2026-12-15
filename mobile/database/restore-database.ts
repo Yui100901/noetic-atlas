@@ -1,3 +1,4 @@
+import { redactAiKeys } from '../../server/modules/ai/settings';
 import { SUPPORTED_READ_PROJECTION_VERSIONS } from '../../server/database/projection-version';
 import type { Database, SqlJsStatic } from 'sql.js';
 import { z } from 'zod';
@@ -234,7 +235,7 @@ export function redactRestoreAiSettings(database: DatabaseSync) {
     const value = JSON.parse(String(row.data));
     database
       .prepare('UPDATE ai_settings SET data=? WHERE id=?')
-      .run(JSON.stringify({ ...value, key: '', enabled: false }), row.id!);
+      .run(JSON.stringify({ ...redactAiKeys(value), enabled: false }), row.id!);
   }
   database.exec('VACUUM');
 }

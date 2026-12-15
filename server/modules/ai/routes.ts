@@ -33,7 +33,7 @@ import { explainInputSchema,gradeInputSchema,resolveReadingSource } from './read
 import type { AiRunContext } from './run-schema.js';
 import { putCompletedAiRun } from './run-storage.js';
 import { aiIds,aiImportInputSchema,aiLeafIds,aiPaperPlanApplySchema,aiPaperPlanInputSchema,aiSettingsSchema,applySchema,explanationSchema,gradingRequirementsSchema,importResultSchema,reviewResultSchema } from './schema.js';
-import { getPublicAiSettings,readPrivateSettings,saveAiSettings } from './settings.js';
+import { getPublicAiSettings,readPrivateSettings,redactAiKeys,saveAiSettings } from './settings.js';
 import { readOnlyOperation } from '../../http/operation.js';
 import { aiImportSelectionSchema as importSelectionSchema, aiImportApplySchema } from './import-apply-schema.js';
 import { previewQuestionImport, applyQuestionImport } from '../question-imports/service.js';
@@ -67,7 +67,7 @@ export { getPublicAiSettings } from './settings.js';
 export function redactAiSecretsInDatabase(db: DatabaseConnection) {
   if (!db.hasTable('ai_settings')) return;
   for (const row of db.all(db.query.selectFrom('ai_settings').select(['id','data']))) {
-    const record = JSON.parse(row.data);record.key='';db.putRecord('ai_settings',row.id,record);
+    db.putRecord('ai_settings', row.id, redactAiKeys(JSON.parse(row.data)));
   }
   db.compact();
 }
@@ -186,7 +186,7 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
     parse(z.object({}).strict(), request.body || {}); const settings = readPrivateSettings(store);
     const result = await requestAiJson(settings, '连通性测试。只返回 {"ok":true,"message":"连接成功"}。', { ok: 'true', message: 'string' }, { test: true }, z.object({ ok: z.literal(true), message: z.string().max(2000) }).strict(), [], execution);
     assertAiActive(execution);
-    return { ...result, model: settings.model };
+    return { ...result, model: execution?.activeModel ?? settings.model };
   }, options));
   app.get('/api/ai/runs', async request => {
     return aiHistoryPage(store, parse(aiHistoryQuerySchema, request.query), publicRun);
@@ -199,7 +199,7 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
     assertAiActive(execution);requireSameQuestions(store,context);
     execution?.emit({type:'status',stage:'validating',message:'已核对题号、数量、来源版本与组合题作答项，正在保存推荐预览'});
     assertAiActive(execution);
-    return publicRun(completedRun(store,'paper_plan',settings.model,output,output.items.map(item=>item.questionId),warnings,context));
+    return publicRun(completedRun(store,'paper_plan',execution?.activeModel ?? settings.model,output,output.items.map(item=>item.questionId),warnings,context));
   },options));
   app.post('/api/ai/runs/:id/paper', async (request, reply) => {
     const run = getCompletedRun(store, parse(id, (request.params as any).id)), input = parse(aiPaperPlanApplySchema, request.body);
@@ -221,7 +221,7 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
     const result = await requestAiJson(settings, '结合题干、原答案、解析、追问及误区解释知识，给出更易理解的推导，指出原解析可能的不足。不要把原资料当作已验证事实。outputSchema是JSON Schema，顶层只输出explanationMarkdown、followUpsMarkdown、pitfallsMarkdown这三个字段，三个值均为Markdown字符串，不要输出数组、对象或null。explanationMarkdown给出解释与例子；追问说明、误区说明没有内容时返回空字符串。字符串内的换行、双引号与反斜线必须按JSON规则转义。', z.toJSONSchema(explanationSchema, { io: 'input' }), material, explanationSchema, images, execution);
     assertAiActive(execution);
     const context: RunContext = { readingSource:resolved.source, questionVersions: { [q.id]: stamp(q) }, sourceByItem: { [q.id]: q.id }, ...(part ? { partByItem: { [q.id]: { partId: part.id, type: part.type } } } : {}) }; requireSameQuestions(store, context);
-    return publicRun(completedRun(store, 'explain', settings.model, result, [q.id], warnings, context));
+    return publicRun(completedRun(store, 'explain', execution?.activeModel ?? settings.model, result, [q.id], warnings, context));
   }, options));
   app.post('/api/ai/question-edit',async(request,reply)=>runAuditedAiAction(store,'question_edit',request,reply,async execution=>{
     const input=parse(aiQuestionEditInputSchema,request.body),settings=readPrivateSettings(store);
@@ -230,7 +230,7 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
     assertAiActive(execution);
     const context:RunContext={questionVersions:{[input.questionId]:input.expectedUpdatedAt},sourceByItem:{[input.questionId]:input.questionId}};
     requireSameQuestions(store,context);
-    return publicRun(completedRun(store,'question_edit',settings.model,output.result,[input.questionId],output.warnings,context));
+    return publicRun(completedRun(store,'question_edit',execution?.activeModel ?? settings.model,output.result,[input.questionId],output.warnings,context));
   },options));
   const grade = async (body: unknown, execution?: AiExecutionContext) => {
     const input=parse(gradeInputSchema,body);
@@ -281,7 +281,7 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
     if (result.items.some(item => item.requiresRegrade)) warnings.push('模型未返回明确的无分判定；相关结果仅可复查或写入笔记，请重新判题后应用。');
     requireSameQuestions(store, context);
     if (attempt && attemptVersion(store.require<StoredAttempt>('attempts', attempt.id)) !== context.attemptVersion) fail(409, 'AI_ATTEMPT_VERSION_CONFLICT', '作答或人工评分在分析期间已变化，请重新请求评价');
-    return publicRun(completedRun(store, 'grade', settings.model, result, items.map(i => i.questionId), warnings, context, attempt?.id));
+    return publicRun(completedRun(store, 'grade', execution?.activeModel ?? settings.model, result, items.map(i => i.questionId), warnings, context, attempt?.id));
   };
   app.post('/api/ai/grade', async (request, reply) => runAuditedAiAction(store, 'grade', request, reply, execution => grade(request.body, execution), options));
   app.post('/api/attempts/:id/ai-review', async (request, reply) => runAuditedAiAction(store, 'grade', request, reply, async execution => {
@@ -338,7 +338,7 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
     const warnings = [input.mode === 'generate' ? '题目由AI根据本次教材文字提炼生成，须逐题核对知识依据、答案、解析与来源；确认导入后全部进入待审核。' : 'AI 整理结果需检查题干、答案、来源与分类，确认导入后全部进入待审核；扫描 PDF 需先 OCR。'];
     if (input.mode === 'generate' && result.questions.length < input.count) warnings.push(`本次生成${result.questions.length}道题，少于${input.count}道上限；不会为凑题量补充未提供的知识。`);
     if (/!\[|\b(?:如图|见图|图示)\b/.test(input.text)) warnings.push('原资料可能含图，本次导入只处理已提取文字，请补齐图片后审核。');
-    return publicRun(completedRun(store, 'import', settings.model, result, [], warnings));
+    return publicRun(completedRun(store, 'import', execution?.activeModel ?? settings.model, result, [], warnings));
   }, options));
   app.post('/api/ai/runs/:id/import-preview', readOnlyOperation, async request => {
     const value = importCandidates(store, parse(id, (request.params as any).id), request.body);
@@ -366,7 +366,7 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
       requireSameQuestions(store, context);
       for (const q of questions) if (store.require<Question>('questions', q.id).status !== 'pending') fail(409, 'AI_QUESTION_NOT_PENDING', '题目审核状态已变化，请刷新重试');
       if (input.autoApprove && !warnings.length) for (const item of result.items) if (item.verdict === 'valid') { const q = store.require<Question>('questions', item.questionId); store.validateRefs(q); validateAssetReferences(store, q); const updated = { ...q, status: 'published' as const, updatedAt: nextStamp(q.updatedAt) }; store.put('questions', q.id, updated); context.questionVersions[q.id] = stamp(updated); reviewResult.approvedIds.push(q.id); }
-      return publicRun(completedRun(store, 'review', settings.model, reviewResult, input.questionIds, warnings, context));
+      return publicRun(completedRun(store, 'review', execution?.activeModel ?? settings.model, reviewResult, input.questionIds, warnings, context));
     });
   }, options));
   app.post('/api/ai/runs/:id/correction', async request => {

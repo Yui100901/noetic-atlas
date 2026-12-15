@@ -82,6 +82,87 @@ test('AI settings default off, redact credentials, preserve omitted key, clear e
   assert.equal(completionEndpoint('https://example.com/v1/chat/completions'), 'https://example.com/v1/chat/completions');
 });
 
+test('AI settings keep endpoint-bound keys through promotion, not through endpoint changes', async t => {
+  const f = await fixture(t);
+  const legacy = await f.enable();
+  const { hasKey, sendImages, updatedAt, ...primary } = legacy;
+  const backup = { ...primary, model: 'backup', modelId: 'b', baseUrl: 'https://backup.example/v1' };
+  const put = (input: object, status = 200) => f.api('/api/ai/settings', 'PUT', input, status);
+  const saved = await put({ ...primary, sendImages, updatedAt, fallbacks: [{ ...backup, key: 'secret-b' }] });
+  assert.equal(saved.fallbacks[0].hasKey, true);
+  assert.doesNotMatch(JSON.stringify(saved), /secret-|"key"|clearKey/);
+  const promoted = { ...backup, sendImages, updatedAt: saved.updatedAt, fallbacks: [{ ...primary, modelId: 'primary' }] };
+  for (const invalid of [
+    { ...backup }, { ...backup, modelId: 'c', model: '' },
+    { ...backup, modelId: 'c', baseUrl: 'https://invalid.example?token=secret-b', enabled: false },
+    { ...backup, modelId: 'c', key: 'secret-b', clearKey: true },
+  ]) {
+    const error = await put({ ...promoted, fallbacks: [invalid] }, 400);
+    assert.doesNotMatch(JSON.stringify(error), /secret-/);
+  }
+  await put({ ...promoted, fallbacks: Array.from({ length: 8 }, (_, i) => ({ ...backup, modelId: 'c' + i })) }, 400);
+  const moved = await put(promoted);
+  assert.equal(moved.hasKey, true);
+  assert.equal(moved.fallbacks[0].hasKey, true);
+  const calls: string[] = [];
+  t.after(() => configureAiTransport());
+  configureAiTransport(async (_url, options) => {
+    calls.push(options.headers.Authorization);
+    return { status: 429, body: 'secret-error' };
+  });
+  const exhausted = await f.api('/api/ai/test', 'POST', {}, 502);
+  assert.deepEqual(calls, ['Bearer secret-b', 'Bearer secret-do-not-export-7654321']);
+  assert.match(exhausted.error.message, /2 个模型/);
+  const history = await f.api('/api/ai/runs');
+  assert.equal(history.length, 1);
+  assert.equal(history[0].status, 'failed');
+  assert.equal(history[0].diagnostics.providerCalls, 2);
+  assert.doesNotMatch(JSON.stringify([exhausted, history]), /secret-/);
+  await put(promoted, 409);
+  const changed = await put({ ...promoted, updatedAt: moved.updatedAt, baseUrl: 'https://different.example/v1',
+    fallbacks: [{ ...promoted.fallbacks[0], clearKey: true }] });
+  assert.equal(changed.hasKey, false);
+  assert.equal(changed.fallbacks[0].hasKey, false);
+});
+
+test('HTTP failover saves one explanation, reports the actual responder and returns to primary on recovery', async t => {
+  const f = await fixture(t);
+  const { hasKey, sendImages, updatedAt, ...primary } = await f.enable();
+  const backup = { ...primary, modelId: 'second', model: 'standby', key: 'secret-standby' };
+  const quota = createServer((req, res) => {
+    req.resume();
+    res.writeHead(429, { 'Content-Type': 'application/json' });
+    res.end('{"error":{"message":"secret-error"}}');
+  });
+  await new Promise<void>(done => quota.listen(0, '127.0.0.1', done));
+  t.after(() => new Promise<void>(done => quota.close(() => done())));
+  const baseUrl = 'http://127.0.0.1:' + (quota.address() as { port: number }).port;
+  const config = { ...primary, sendImages, updatedAt, baseUrl, fallbacks: [backup] };
+  const saved = await f.api('/api/ai/settings', 'PUT', config);
+  const run = await f.api('/api/ai/explain', 'POST', { questionId: 'S1' });
+  assert.equal(run.model, 'standby');
+  assert.deepEqual(run.diagnostics.attempts.map((a: any) => [a.model, a.httpStatus, a.status]),
+    [[primary.model, 429, 'failed'], ['standby', 200, 'completed']]);
+  assert.equal(run.diagnostics.usage.calls, 2);
+  assert.equal(f.requests[0].auth, 'Bearer secret-standby');
+  const history = await f.api('/api/ai/runs');
+  assert.deepEqual(history, [run]);
+  assert.doesNotMatch(JSON.stringify(history), /secret-/);
+  const connected = await f.api('/api/ai/test', 'POST', {});
+  assert.equal(connected.model, 'standby');
+  const [testRun] = await f.api('/api/ai/runs?kind=connection_test');
+  assert.equal(testRun.model, 'standby');
+  assert.deepEqual(testRun.result, connected);
+  assert.deepEqual(await f.api('/api/ai/settings'), saved);
+  quota.removeAllListeners('request');
+  quota.on('request', (req, res) => {
+    req.resume();
+    res.end(JSON.stringify({ choices: [{ message: { content: '{"ok":true,"message":"ready"}' } }] }));
+  });
+  assert.equal((await f.api('/api/ai/test', 'POST', {})).model, primary.model);
+  assert.equal(f.requests.length, 2);
+});
+
 test('AI explanation creates reviewable run and explicitly appends notes without replacing user notes', async t => {
   const f = await fixture(t); await f.enable(); f.store.put('study', 'S1', { ...f.store.study('S1'), notes: '我的原始笔记' });
   const run = await f.api('/api/ai/explain', 'POST', { questionId: 'S1' });

@@ -107,7 +107,7 @@ async function step(name: string, action: () => Promise<Record<string, unknown> 
 try {
   const source = await prepareTextbook();
   app = await buildApp({ databasePath: ':memory:', seedPath: 'no-live-textbook-seed', staticRoot: 'dist/web', dailyPushScheduler: false, logger: false });
-  const { key, updatedAt: _sourceVersion, ...configuration } = privateSettings;
+  const { key, updatedAt: _sourceVersion, fallbacks: _fallbacks, ...configuration } = privateSettings;
   await api('/api/ai/settings', 'PUT', { ...configuration, enabled: true, key, timeoutSeconds: 180, maxTokens: 8192 });
   await api('/api/domains', 'POST', { id: 'live-computer', name: '计算机', description: '隔离教材验收', sortOrder: 0 }, 201);
   await api('/api/categories', 'POST', { id: 'live-python', domainId: 'live-computer', name: 'Python基础', parentId: null, description: '变量、表达式与语句', sortOrder: 0 }, 201);

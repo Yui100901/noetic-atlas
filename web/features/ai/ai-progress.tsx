@@ -74,8 +74,9 @@ export function useAiProgress() {
     const onProgress = (event: AiProgressUpdate) => {
       if (!valid() || active.signal.aborted) return;
       if (event.type === 'status') {
-        if (event.stage === 'model_start') { stream.current = ''; clearTimeout(flush.current); flush.current = undefined; }
-        setProgress(old => ({...old,message:event.message,...(event.current===undefined?{}:{current:event.current}),...(event.total===undefined?{}:{total:event.total}),...(event.stage === 'model_start'?{preview:[]}:{}),stages:old.stages.at(-1) === event.message ? old.stages : [...old.stages,event.message].slice(-12)}));
+        const resetPreview = event.stage === 'model_start' || event.stage === 'model_fallback';
+        if (resetPreview) { stream.current = ''; clearTimeout(flush.current); flush.current = undefined; }
+        setProgress(old => ({...old,message:event.message,...(event.current===undefined?{}:{current:event.current}),...(event.total===undefined?{}:{total:event.total}),...(resetPreview?{preview:[]}:{}),stages:old.stages.at(-1) === event.message ? old.stages : [...old.stages,event.message].slice(-12)}));
       }
       else {
         // Bound preview memory independently of the final, validated response.

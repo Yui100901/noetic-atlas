@@ -1,0 +1,35 @@
+.ai-settings-panel .ai-model {
+  min-width: 0;
+  padding-block-start: var(--space-4, 16px);
+  border-top: 1px solid var(--border);
+}
+.ai-model-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3, 12px);
+  margin-block-end: var(--space-3, 12px);
+}
+.ai-model-heading strong,
+.ai-model summary {
+  overflow-wrap: anywhere;
+}
+.ai-model-heading .action-row {
+  flex-wrap: wrap;
+}
+.ai-model summary {
+  color: var(--muted, var(--theme-muted));
+  cursor: pointer;
+  font-size: 13px;
+  padding-block: var(--space-2, 8px);
+}
+.ai-model details[open] summary {
+  margin-block-end: var(--space-3, 12px);
+}
+@media (max-width: 760px) {
+  .ai-model-heading .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+}

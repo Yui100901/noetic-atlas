@@ -247,7 +247,7 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
       const scoring = normalizeScoring(attempt.questions, attempt.scoring);
       const selected = input.questionIds || attempt.questions.filter(q => isSubjectiveType(q.type)).map(q => q.id);
       if (!selected.length || selected.length > 20) fail(400, 'AI_GRADE_BATCH_LIMIT', '每次请选择 1 至 20 道主观题');
-      items = selected.map(qid => { const q = attempt!.questions.find(q => q.id === qid); if (!q || !isSubjectiveType(q.type)) return fail(400, 'AI_SUBJECTIVE_ONLY', 'AI 判题仅支持本次练习中的简答或论述题'); context.sourceByItem[qid] = q.sourceQuestionId || qid; if(q.partId) { context.partByItem ||= {}; context.partByItem[qid] = { partId: q.partId, type: q.type as LeafQuestionType }; } return { questionId: qid, question: modelQuestion(q), gradingRequirements: q.gradingRequirements || '', answer: attempt!.answers[qid]?.value || '', maxPoints: scoring.enabled ? scoring.questionPoints[qid]! : null }; });
+      items = selected.map(qid => { const q = attempt!.questions.find(q => q.id === qid); if (!q || !isSubjectiveType(q.type)) return fail(400, 'AI_SUBJECTIVE_ONLY', 'AI 判题仅支持本次练习中的简答或论述题'); context.sourceByItem[qid] = q.sourceQuestionId || qid; if(q.partId) { context.partByItem ||= {}; context.partByItem[qid] = { partId: q.partId, type: q.type as LeafQuestionType }; } return { questionId: qid, question: modelQuestion(q), gradingRequirements: q.gradingRequirements || '', answer: attempt!.answers[qid]?.value || '', maxPoints: scoring.enabled && scoring.questionPoints[qid]! > 0 ? scoring.questionPoints[qid]! : null }; });
       context.attemptVersion = attemptVersion(attempt);
     } else {
       const resolved=resolveReadingSource(store,input),q=resolved.question;
@@ -311,7 +311,7 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
         const item = (run.result as AiGradeResult).items.find(item => item.questionId === questionId) || fail(400, 'AI_RUN_QUESTION_MISMATCH', '判题结果缺少所选题目'), question = attempt.questions.find(question => question.id === questionId);
         if (!question || !isSubjectiveType(question.type)) fail(400, 'AI_RUN_QUESTION_MISMATCH', '判题结果不属于本次练习中的主观题');
         if (item.requiresRegrade) fail(400, 'AI_GRADE_VERDICT_MISSING', '该记录没有明确判定，请重新请求 AI 评价后应用');
-        const maxPoints = scoring.enabled ? scoring.questionPoints[questionId]! : null;
+        const maxPoints = scoring.enabled && scoring.questionPoints[questionId]! > 0 ? scoring.questionPoints[questionId]! : null;
         if (item.maxPoints !== maxPoints || (maxPoints == null ? item.score != null : item.score == null || item.score < 0 || item.score > maxPoints)) fail(400, 'AI_SCORE_OUT_OF_RANGE', '判题结果与本次练习分值不一致，请重新评价');
         if (item.score != null && maxPoints != null && item.verdict !== aiScoreVerdict(item.score, maxPoints)) fail(400, 'AI_GRADE_VERDICT_CONFLICT', '判定与建议得分不一致，请重新评价');
         const answer = attempt.answers[questionId]?.value || '', answered = Array.isArray(answer) ? answer.some(value => value.trim()) : answer.trim();

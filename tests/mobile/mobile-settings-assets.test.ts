@@ -32,7 +32,7 @@ test('mobile offline assets, configuration and paper organization use the exact 
     assert.equal(paper.organization, 'domain'); assert.equal(paper.domainId, seed.domains[0].id);
     const attempt = await api(`/api/papers/${paper.id}/attempts`, 'POST', undefined, 201);
     submitted = await api(`/api/attempts/${attempt.id}/submit`, 'POST', { answers: { [question.id]: { value: '离线作答' } } });
-    await api(`/api/papers/${paper.id}?permanent=true`, 'DELETE'); await api(`/api/questions/${question.id}`, 'DELETE');
+    await api(`/api/papers/${paper.id}?permanent=true`, 'DELETE'); await api(`/api/questions/${question.id}?expectedUpdatedAt=${(await api(`/api/questions/${question.id}`)).updatedAt}`, 'DELETE');
     assert.equal((await api(`/api/attempts/${attempt.id}`)).answers[question.id].value, '离线作答');
     assert.equal((await api(`/api/assets/${image.id}`, 'DELETE', undefined, 409)).error.code, 'ASSET_IN_USE');
     assert.ok((await api(`/api/attempts/${attempt.id}/export-document?mode=completed`)).markdown.includes(`/api/assets/${image.id}/content`));

@@ -1,16 +1,18 @@
 import { createHash } from 'node:crypto';
 import type { AttemptReviewOverview,ReviewCard,ReviewCardView,ReviewDirection,ReviewEvent,ReviewIdentity,ReviewQueue,ReviewQueueItem,ReviewRating } from '../../../shared/models/adaptive-review.js';
-import { REVIEW_RATINGS,REVIEW_RATING_LABELS } from '../../../shared/models/adaptive-review.js';
+import { REVIEW_DIRECTIONS,REVIEW_RATINGS,REVIEW_RATING_LABELS } from '../../../shared/models/adaptive-review.js';
 import { isAnswerPresent } from '../../../shared/practice/attempt-timing.js';
 import { getObjectiveCorrect,isSubjectiveType } from '../../../shared/questions/question-utils.js';
 import type { Store } from '../../core/store.js';
 import { nextStamp,now } from '../../core/store.js';
 import { fail,id as identifier,parse } from '../../core/validation.js';
 import { dailyCalendar } from '../daily-push/calendar.js';
+import { withdrawPlanReviews } from '../learning-plans/review-evidence.js';
 import { recordPlanEvidence } from '../learning-plans/progress.js';
 import { learningJudgment } from '../practice/learning-state.js';
 import type { StoredAttempt } from '../practice/service.js';
 import { getSettings } from '../settings/service.js';
+import { queueDirection } from './directions.js';
 import { emptyMemory,retrievability,reviewMemory } from './engine.js';
 import { reviewCardSchema,reviewEventSchema } from './schema.js';
 
@@ -51,15 +53,33 @@ function eventsFor(store: Store, cardId: string): ReviewEvent[] {
   const d = store.database;
   return d.all(d.query.selectFrom('review_events').select('data').where(d.expressions.field('data', 'cardId'), '=', cardId)).map(row => JSON.parse(row.data) as ReviewEvent).sort(eventOrder);
 }
-function makeCard(store: Store, identity: ReviewIdentity, at: Date): ReviewCard {
+function legacyDates(store: Store, identity: ReviewIdentity) {
+  if (identity.direction === 'meaning_to_word') return;
   const d = store.database, table = identity.partId ? 'study_parts' : 'study', key = identity.partId ? JSON.stringify([identity.questionId, identity.partId]) : identity.questionId;
   const dates = [d.expressions.field<string | null>('data', 'nextReviewAt').as('nextReviewAt'), d.expressions.field<string | null>('data', 'lastReviewedAt').as('lastReviewedAt')];
   const study = d.one(d.query.selectFrom(table).select(dates).where('id', '=', key))
-    || (identity.partId ? d.one(d.query.selectFrom('study').select(dates).where('id', '=', identity.questionId)) : undefined)
-    || { nextReviewAt: null, lastReviewedAt: null }, stamp = at.toISOString();
+    || (identity.partId ? d.one(d.query.selectFrom('study').select(dates).where('id', '=', identity.questionId)) : undefined);
+  if (!study?.nextReviewAt && !study?.lastReviewedAt) return;
+  // Once a card exists the question-level dates are its compatibility
+  // mirror. They can never serve as a new direction's legacy baseline.
+  if (!identity.partId && d.one(d.query.selectFrom('review_cards').select('id').where('id', 'in',
+    REVIEW_DIRECTIONS.map(direction => reviewCardId({ questionId: identity.questionId, direction }))))) return;
+  return study;
+}
+function makeCard(store: Store, identity: ReviewIdentity, at: Date): ReviewCard {
+  const study = legacyDates(store, identity) || { nextReviewAt: null, lastReviewedAt: null }, stamp = at.toISOString();
   return { ...identity, id: reviewCardId(identity), algorithm: 'FSRS-6', libraryVersion: '5.4.2', baseline: emptyMemory(at), memory: emptyMemory(at),
     dueAt: study.nextReviewAt, lastReviewedAt: study.lastReviewedAt, legacyDueAt: study.nextReviewAt, legacyLastReviewedAt: study.lastReviewedAt,
     suspended: false, manualDueAt: null, createdAt: stamp, updatedAt: stamp };
+}
+function newCardForWrite(store: Store, identity: ReviewIdentity, at: Date): ReviewCard {
+  // If the first action is on the reverse side, preserve any genuine
+  // single-direction schedule before the first write replaces the mirror.
+  if (identity.direction === 'meaning_to_word') {
+    const forward = makeCard(store, { questionId: identity.questionId, direction: 'word_to_meaning' }, at);
+    if (forward.legacyDueAt || forward.legacyLastReviewedAt) store.insert('review_cards', forward.id, forward);
+  }
+  return makeCard(store, identity, at);
 }
 export function replayReviewCard(card: ReviewCard, events: ReviewEvent[], writeEvents?: (event: ReviewEvent) => void): ReviewCard {
   let memory = structuredClone(card.baseline);
@@ -157,6 +177,7 @@ export function syncAttemptReviewEvents(store: Store, attempt: StoredAttempt, ra
   if (attempt.focusSessionId) return;
   if (settings.strategy !== 'fsrs' || attempt.status !== 'submitted' || store.get<any>('learning_results', attempt.id)?.reset) return;
   const planEvidence:Parameters<typeof recordPlanEvidence>[1]=[];
+  const withdrawn = new Set<string>();
   const selected = affectedLeafIds ? new Set(affectedLeafIds) : null;
   const headers = sourceHeaders(store, attempt.questions.map(question => question.sourceQuestionId || question.id));
   for (const question of attempt.questions) {
@@ -165,13 +186,14 @@ export function syncAttemptReviewEvents(store: Store, attempt: StoredAttempt, ra
     if (!state.identity) { if (requested) fail(400, 'REVIEW_NOT_ELIGIBLE', state.reason!); continue; }
     const identity = state.identity, id = attemptReviewId(attempt.id, question.id, identity.direction), previous = store.get<ReviewEvent>('review_events', id);
     const card = store.get<ReviewCard>('review_cards', reviewCardId(identity));
-    if (requested === null && previous?.ratingSource === 'manual' && !isSubjectiveType(question.type) && !previous.parameters.autoRateObjective) {
-      if (card) { store.remove('review_events', id); writeCard(store, card, eventsFor(store, card.id)); }
-      continue;
-    }
-    if (!state.automatic) {
+    const clearManual = requested === null && previous?.ratingSource === 'manual' && !isSubjectiveType(question.type) && !previous.parameters.autoRateObjective;
+    if (!state.automatic || clearManual) {
       if (requested) fail(400, 'REVIEW_NOT_GRADED', state.reason!);
-      if (previous && card) { store.remove('review_events', id); writeCard(store, card, eventsFor(store, card.id)); }
+      if (previous && card) {
+        store.remove('review_events', id);
+        withdrawn.add(id);
+        writeCard(store, card, eventsFor(store, card.id));
+      }
       continue;
     }
     if (!isSubjectiveType(question.type) && !settings.autoRateObjective && !previous && requested === undefined) continue;
@@ -179,12 +201,13 @@ export function syncAttemptReviewEvents(store: Store, attempt: StoredAttempt, ra
     const override = requested === null ? undefined : requested || (previous?.ratingSource === 'manual' && state.outcome === 'correct' && !state.assisted ? previous.rating : undefined);
     const rating = override || state.automatic, ratingSource = override ? 'manual' : 'automatic';
     if (previous && previous.rating === rating && previous.ratingSource === ratingSource) continue;
-    const stamp = now(), base = card || makeCard(store, identity, new Date(attempt.submittedAt!));
+    const stamp = now(), base = card || newCardForWrite(store, identity, new Date(attempt.submittedAt!));
     const event: ReviewEvent = { ...identity, id, cardId: base.id, source: 'attempt', attemptId: attempt.id, leafId: question.id, rating, ratingSource,
       occurredAt: attempt.submittedAt!, recordedAt: previous?.recordedAt || stamp, updatedAt: stamp, parameters: previous?.parameters || structuredClone(settings), algorithm: 'FSRS-6', libraryVersion: '5.4.2', before: base.memory, after: base.memory };
     store.put('review_events', id, event); writeCard(store, { ...base, manualDueAt: null }, eventsFor(store, base.id));
     planEvidence.push({dayId:attempt.learningDayId,...identity,kind:'review',at:event.occurredAt,sourceId:id});
   }
+  withdrawPlanReviews(store, withdrawn);
   recordPlanEvidence(store,planEvidence);
 }
 
@@ -209,13 +232,13 @@ export function recordManualReview(store: Store, input: { questionId: string; pa
     return reviewCardView(store, identity, at);
   }
   store.transaction(() => {
-    const card = store.get<ReviewCard>('review_cards', reviewCardId(identity)) || makeCard(store, identity, at), stamp = at.toISOString();
+    const card = store.get<ReviewCard>('review_cards', reviewCardId(identity)) || newCardForWrite(store, identity, at), stamp = at.toISOString();
     const event: ReviewEvent = { ...identity, id, cardId: card.id, source: 'manual', rating: input.rating, ratingSource: 'manual', occurredAt: stamp, recordedAt: stamp, updatedAt: stamp,
       parameters: structuredClone(getSettings(store).reviewScheduling), algorithm: 'FSRS-6', libraryVersion: '5.4.2', before: card.memory, after: card.memory };
     store.put('review_events', id, event); writeCard(store, { ...card, manualDueAt: null }, eventsFor(store, card.id), stamp);
     const study = store.study(identity.questionId, identity.partId), reviewId = 'review-' + createHash('sha256').update(id).digest('hex').slice(0, 32);
     recordPlanEvidence(store,[{dayId:context.learningDayId,...identity,kind:'review',at:stamp,sourceId:id}]);
-    store.put('reviews', reviewId, { id: reviewId, questionId: identity.questionId, ...(identity.partId ? { partId: identity.partId } : {}), mastery: study.mastery ?? 2, reviewedAt: stamp, source: 'manual', rating: input.rating, schedulerEventId: id });
+    store.put('reviews', reviewId, { id: reviewId, questionId: identity.questionId, ...(identity.partId ? { partId: identity.partId } : {}), mastery: study.mastery ?? 2, reviewedAt: stamp, source: 'manual', rating: input.rating, schedulerEventId: id, learningDayId: context.learningDayId });
   });
   return reviewCardView(store, identity, at);
 }
@@ -223,7 +246,7 @@ export function recordManualReview(store: Store, input: { questionId: string; pa
 export function changeReviewCard(store: Store, input: { questionId: string; partId?: string; direction?: ReviewDirection; suspended?: boolean; dueAt?: string | null }, at = new Date()): ReviewCardView {
   const identity = sourceIdentity(store, input.questionId, input.partId, input.direction);
   store.transaction(() => {
-    const current = store.get<ReviewCard>('review_cards', reviewCardId(identity)) || makeCard(store, identity, at);
+    const current = store.get<ReviewCard>('review_cards', reviewCardId(identity)) || newCardForWrite(store, identity, at);
     const card = { ...current, ...(input.suspended !== undefined ? { suspended: input.suspended } : {}), ...(input.dueAt !== undefined ? { manualDueAt: input.dueAt } : {}) };
     writeCard(store, card, eventsFor(store, card.id));
   });
@@ -281,13 +304,8 @@ export function reviewQueue(store: Store, input: { page: number; pageSize: numbe
   const pending: ReviewQueueItem[] = [], summary = { due: 0, overdue: 0, relearning: 0, today: 0, suspended: 0 };
   const add = (identity: ReviewIdentity, dueAt: string | null, card: ReviewCard | null) => {
     const question = questions.get(identity.questionId); if (!question || question.type === 'group' && !identity.partId || identity.partId && !question.parts?.some((part: any) => part.id === identity.partId)) return;
-    const logicalDirection: ReviewDirection = question.hasConcept && identity.direction === 'standard' ? 'word_to_meaning' : identity.direction;
-    // Keep old reverse memory/events, but do not offer disabled tasks again.
-    if(logicalDirection === 'meaning_to_word' && question.reverseEnabled === 0) return;
-    // A legacy standard card is the concept's established forward identity.
-    // Keep a previously-created extra forward chain as history, not a second
-    // live due task competing with the canonical old card.
-    if (question.hasConcept && legacyStandard.has(identity.questionId) && identity.direction === 'word_to_meaning') return;
+    const logicalDirection = queueDirection(identity.direction, question, legacyStandard.has(identity.questionId));
+    if (!logicalDirection) return;
     if (input.direction && input.direction !== logicalDirection) return;
     if (card?.suspended) { summary.suspended++; return; }
     if (!dueAt || !Number.isFinite(Date.parse(dueAt)) || Date.parse(dueAt) > at.getTime()) return;

@@ -221,3 +221,28 @@ test('card and batch overview reads return metadata without stems, reference ans
   store.database.run = () => { throw new Error('GET must not write'); };
   reviewCardView(store, { questionId: 'TF' }, day(2)); const before = calls; attemptReviewOverview(store, value); assert.ok(calls - before < 10); reviewQueue(store, { page: 1, pageSize: 10 }, day(2));
 });
+
+test('a genuine single-direction schedule survives a first reverse action without mirrored dates crossing sides', t => {
+  const { store } = fixture(t);
+  const forward = { questionId: 'WORD', direction: 'word_to_meaning' } as const;
+  const reverse = { questionId: 'WORD', direction: 'meaning_to_word' } as const;
+  const nextReviewAt = day(4).toISOString(), lastReviewedAt = day(1).toISOString();
+  store.putStudy({ ...store.study('WORD'), nextReviewAt, lastReviewedAt });
+  assert.equal(reviewCardView(store, forward, day(2)).dueAt, nextReviewAt);
+  assert.equal(reviewCardView(store, reverse, day(2)).dueAt, null);
+  assert.equal(reviewCardView(store, reverse, day(2)).lastReviewedAt, null);
+  assert.equal(store.all('review_cards').length, 0, 'previews do not materialize cards');
+  changeReviewCard(store, { ...reverse, dueAt: day(3).toISOString() }, day(2));
+  assert.equal(reviewCardView(store, forward, day(3)).lastReviewedAt, lastReviewedAt);
+  assert.equal(reviewCardView(store, forward, day(3)).dueAt, nextReviewAt);
+  assert.equal(reviewCardView(store, forward, day(3)).eventCount, 0);
+  changeReviewCard(store, { ...reverse, dueAt: null }, day(3));
+  assert.equal(reviewCardView(store, reverse, day(3)).dueAt, null);
+  const queue = reviewQueue(store, { page: 1, pageSize: 10 }, day(5));
+  assert.deepEqual(queue.items.map(item => item.direction), ['word_to_meaning']);
+  assert.equal(store.study('WORD').nextReviewAt, nextReviewAt);
+  const copy = new Store(':memory:'); t.after(() => copy.db.close());
+  importData(copy, exportData(store));
+  assert.equal(reviewCardView(copy, forward, day(5)).dueAt, nextReviewAt);
+  assert.equal(reviewCardView(copy, reverse, day(5)).dueAt, null);
+});

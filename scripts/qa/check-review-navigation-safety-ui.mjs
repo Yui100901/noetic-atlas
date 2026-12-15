@@ -11,8 +11,8 @@ await mkdir(output,{recursive:true});
 const fixture=`import assert from 'node:assert/strict';import {buildApp} from './server/index.ts';
 const app=await buildApp({databasePath:':memory:',seedPath:'missing-review-navigation-seed',staticRoot:'dist/web',dailyPushScheduler:false,logger:false});
 const api=async(url,method='GET',payload)=>{const response=await app.inject({url,method,...(payload===undefined?{}:{payload})});assert.ok(response.statusCode<400,url+': '+response.body);return response.json();};
-const questions=Array.from({length:105},(_,index)=>({id:'SAFE-Q'+String(index).padStart(3,'0'),title:'审核与页签 '+String(index).padStart(3,'0'),type:'true_false',stemMarkdown:'事务整体提交或回滚。',correctAnswers:['true'],status:index<75?'pending':'published',categoryIds:['safe-category'+(1+index%2)],tagIds:[]}));
-await api('/api/import','POST',{mode:'merge',data:{schemaVersion:1,domains:[1,2].map(index=>({id:'safe-domain'+index,name:'领域'+index,description:'',sortOrder:index})),categories:[1,2].map(index=>({id:'safe-category'+index,name:'分类'+index,domainId:'safe-domain'+index,parentId:null,description:'',sortOrder:index})),tags:[],questions,documents:[],papers:[]}});
+const questions=Array.from({length:105},(_,index)=>({id:'SAFE-Q'+String(index).padStart(3,'0'),title:'审核与页签 '+String(index).padStart(3,'0'),type:'true_false',stemMarkdown:'事务整体提交或回滚。',correctAnswers:['true'],status:index<75?'pending':'published',categoryIds:['safe-category'+(1+index%2)],tagIds:index%4<2?['safe-tag']:[]}));
+await api('/api/import','POST',{mode:'merge',data:{schemaVersion:1,domains:[1,2].map(index=>({id:'safe-domain'+index,name:'领域'+index,description:'',sortOrder:index})),categories:[1,2].map(index=>({id:'safe-category'+index,name:'分类'+index,domainId:'safe-domain'+index,parentId:null,description:'',sortOrder:index})),tags:[{id:'safe-tag',name:'精选',color:'#335577',description:''}],questions,documents:[],papers:[]}});
 const paper=await api('/api/papers','POST',{title:'页签上下文验证',mode:'manual',questionIds:questions.slice(75).map(question=>question.id),scoring:{enabled:false}});
 console.log('REVIEW_SAFETY_READY '+JSON.stringify({origin:await app.listen({host:'127.0.0.1',port:0}),paperId:paper.id}));`;
 const server=spawn(process.execPath,['--import','tsx','--input-type=module','-e',fixture],{cwd:root,windowsHide:true,stdio:['ignore','pipe','pipe']});
@@ -33,6 +33,24 @@ try{
   const all=()=>page.getByRole('button',{name:'全选本页',exact:true}),approve=()=>page.getByRole('button',{name:'确认批量通过',exact:true});
   const scope=()=>page.getByLabel('审核选择范围',{exact:true});
   const pendingCalls=()=>requests.filter(request=>request.path==='/api/questions'&&request.params.status==='pending');
+
+  await go('#/questions/review?domainId=safe-domain2&categoryId=safe-category2&tagIds=safe-tag');
+  await reviewReady(19);await page.reload();await reviewReady(19);
+  assert.equal(await page.getByLabel('审核题目分类',{exact:true}).inputValue(),'safe-category2');
+  assert.match(await scope().innerText(),/分类：分类2.*全部标签：精选/);
+  const edit=page.getByRole('link',{name:'详情与编辑',exact:true}).first();
+  const back=new URLSearchParams((await edit.getAttribute('href')).split('?')[1]).get('returnTo');
+  assert.equal(back,'#/questions/review?domainId=safe-domain2&categoryId=safe-category2&tagIds=safe-tag');
+  await all().click();await page.getByText('已选择 19 题',{exact:true}).waitFor();
+  await page.locator('.review-tags summary').click();
+  await page.locator('.review-tags').getByRole('checkbox',{name:/精选/}).uncheck();
+  await reviewReady(37);await page.getByText('已选择 0 题',{exact:true}).waitFor();
+  await page.getByRole('navigation',{name:'列表分页',exact:true}).getByRole('button',{name:/下一页/}).click();
+  await wait(async()=>await page.locator('.review-item').count()===17,'page 2 before category change');
+  await all().click();await page.getByLabel('审核题目分类',{exact:true}).selectOption('');
+  await reviewReady(37);await page.getByText('已选择 0 题',{exact:true}).waitFor();
+  assert.doesNotMatch(page.url(),/categoryId=|tagIds=|page=2/);
+  checks.push('审核分类与标签可组合过滤，刷新和编辑链接保留条件，切换标签或分类清空选择并重置页码');
 
   await go('#/questions/review');await reviewReady(75);await all().click();await page.getByText('已选择 20 题',{exact:true}).waitFor();
   let releaseDomain,domainSeen=false;const domainGate=new Promise(done=>releaseDomain=done);

@@ -37,7 +37,7 @@ import { questionFeedbackQuerySchema, questionFeedbackSummariesSchema } from '..
 import { paperDraftStateSchema, paperDraftSchema } from '../modules/practice/paper-drafts.js';
 import { paperListPageQuerySchema } from '../modules/practice/paper-list.js';
 import { documentDraftSchema, documentDraftQuerySchema, createDocumentDraftSchema, updateDocumentDraftSchema, deleteDocumentDraftSchema, publishDocumentDraftSchema } from '../modules/library/document-drafts.js';
-import { documentListQuerySchema } from '../modules/library/list.js';
+import { documentArchiveQuerySchema, documentDetailQuerySchema, documentListQuerySchema, documentRestoreSchema, documentStatusQuerySchema } from '../modules/library/list.js';
 import { aiWorkspaceDraftSchema,aiWorkspaceDraftQuerySchema,aiWorkspaceDraftCreateSchema,aiWorkspaceDraftUpdateSchema,aiWorkspaceDraftDeleteSchema } from '../modules/ai/workspace-draft-schema.js';
 import { paginationFields } from '../core/pagination.js';
 import { questionQuerySchema } from '../modules/questions/query-schema.js';
@@ -103,6 +103,7 @@ paperOutput.properties.inheritedGradingRequirements=toJson(validation.questionGr
 const paperPreviewOutput:JsonSchema={...paperOutput,properties:{...paperOutput.properties,previewPage:{type:'integer',minimum:1},previewPageSize:{enum:[5,10,20]},previewTotal:{type:'integer',minimum:0},previewQuestions:{type:'array',maxItems:20,items:toJson(validation.questionSchema)},questionVersions:toJson(validation.questionVersionsSchema),inheritedGradingRequirements:toJson(validation.questionGradingRequirementsSchema)}};
 const paperListItemOutput: JsonSchema = {type:'object',additionalProperties:false,required:['id','title','description','mode','questionCount','practiceKind','organization','domainId','archived','version','createdAt','updatedAt','scoring'],properties:{...Object.fromEntries(['id','title','description','mode','questionCount','practiceKind','organization','domainId','archived','version','createdAt','updatedAt'].map(key=>[key,paperOutput.properties[key]])),description:{type:'string',maxLength:1000},practiceKind:{enum:['standard','vocabulary','concept']},organization:{enum:['domain','other']},domainId:{type:['string','null']},scoring:{type:'object',additionalProperties:false,required:['enabled','scheme','totalPoints','objectivePoints','subjectivePoints'],properties:Object.fromEntries(['enabled','scheme','totalPoints','objectivePoints','subjectivePoints'].map(key=>[key,toJson(validation.storedScoringSchema).properties[key]]))}}};
 const attemptOutput: JsonSchema = {type:'object',properties:{gradingRequirements:toJson(validation.gradingRequirementsSchema),id:{type:'string'},paperId:{type:'string'},paperTitle:{type:'string'},paperVersion:{type:'integer'},source:{enum:['paper','quick']},status:{enum:['in_progress','submitted']},practiceMode:{enum:['practice','exam']},durationMinutes:{type:'integer'},deadlineAt:{type:['string','null'],format:'date-time'},startedAt:{type:'string',format:'date-time'},submittedAt:{type:['string','null'],format:'date-time'},updatedAt:{type:'string',format:'date-time'},elapsedSeconds:{type:'integer',minimum:0},autoSubmitted:{type:'boolean'},answers:{type:'object',additionalProperties:toJson(validation.answerSchema)},questions:{type:'array',items:object},scoring:toJson(validation.storedScoringSchema),objectiveScore:{type:'number'},objectiveMax:{type:'number'},subjectiveScore:{type:'number'},subjectiveMax:{type:'number'},totalScore:{type:['number','null']},pendingSubjectiveCount:{type:'integer'},gradingStatus:{enum:['pending','partial','complete','not_applicable']}}};
+attemptOutput.properties.contentVersion = toJson(validation.attemptVersionSchema);
 attemptOutput.properties.practiceTiming = toJson(practiceTimingStateSchema);
 attemptOutput.properties.practiceKind = { enum: ['standard','vocabulary','concept'] };
 const learningSummaryOutput:JsonSchema={type:'object',properties:{source:{enum:['paper','quick']},paperId:{type:'string'},title:{type:'string'},deleted:{type:'boolean'},archived:{type:'boolean'},counts:{type:'object',properties:Object.fromEntries(['drafts','submitted','wrong','due','favorite'].map(key=>[key,{type:'integer',minimum:0}]))},suggestions:{type:'array',items:{type:'string'}}}};
@@ -124,8 +125,9 @@ const pathBodies: Record<string,z.ZodType> = {
   '/api/content-quality/review-contexts':quality.qualityReviewContextsSchema,
   '/api/daily-push/check': z.object({}).strict(), '/api/daily-push/:id/read': z.object({}).strict(),
   '/api/questions': questionMaintenance.questionSaveSchema, '/api/domains': validation.domainSchema, '/api/categories': validation.categorySchema,
+  '/api/documents/:id/restore': documentRestoreSchema,
   '/api/tags': validation.tagSchema, '/api/documents': validation.documentSchema,
-  '/api/papers': validation.paperInputSchema, '/api/papers/preview': validation.paperInputSchema,
+  '/api/papers': validation.paperWriteSchema, '/api/papers/preview': validation.paperInputSchema,
   '/api/questions/metadata': validation.questionMetadataInputSchema,
   '/api/learning/card-summaries': learningCardSummariesInputSchema,
   '/api/learning/reset': learningResetInputSchema,
@@ -182,6 +184,7 @@ function bodyFor(method:string,url:string): JsonSchema|undefined {
   if(url==='/api/document-drafts'&&method==='POST')return toJson(createDocumentDraftSchema);
   if(url==='/api/document-drafts/:id')return method==='PUT'?toJson(updateDocumentDraftSchema):method==='DELETE'?toJson(deleteDocumentDraftSchema):undefined;
   if(url==='/api/document-drafts/:id/publish'&&method==='POST')return toJson(publishDocumentDraftSchema);
+  if(url==='/api/paper-drafts/:id'&&method==='DELETE')return toJson(validation.paperDraftVersionSchema);
   if(url==='/api/ai/workspace-drafts'&&method==='POST')return toJson(aiWorkspaceDraftCreateSchema);
   if(url==='/api/ai/workspace-drafts/:id')return method==='PUT'?toJson(aiWorkspaceDraftUpdateSchema):method==='DELETE'?toJson(aiWorkspaceDraftDeleteSchema):undefined;
   if(url==='/api/quick-practice')return toJson(z.object({questionId:id.optional(),excludeQuestionId:id.optional(),filters:validation.filtersSchema.optional()}).strict());
@@ -194,8 +197,8 @@ function bodyFor(method:string,url:string): JsonSchema|undefined {
   if (/\/ai\/runs\/:id\/paper$/.test(url)) return toJson(ai.aiPaperPlanApplySchema);
   if (/\/ai\/runs\/:id\/apply$/.test(url)) return toJson(ai.applySchema);
   if (url==='/api/attempts/:id/ai-review') return toJson(z.object({questionIds:ai.aiLeafIds.optional(),gradingRequirements:ai.gradingRequirementsSchema.optional()}).strict());
-  if (url==='/api/attempts/:id/submit') return toJson(z.object({answers:validation.answersSchema.optional()}).strict());
-  if (url === '/api/attempts/:id' || /\/attempts\/:id\/save$/.test(url)) return toJson(z.object({answers:validation.answersSchema}).strict());
+  if (url==='/api/attempts/:id/submit') return toJson(validation.submitAnswersSchema);
+  if (url === '/api/attempts/:id' || /\/attempts\/:id\/save$/.test(url)) return toJson(validation.saveAnswersSchema);
   if (/\/attempts\/:id\/(?:review|grade)$/.test(url)) return toJson(validation.scoreSchema);
   if (/\/study\/:id$/.test(url)) return toJson(validation.studySchema);
   if (/\/study\/:id\/review$/.test(url)) return toJson(validation.reviewSchema);
@@ -219,6 +222,7 @@ function documentationSchema(entry:RouteEntry):FastifySchema {
   const learningQueries:Record<string,z.ZodType>={'/api/learning/summary':learningSummaryQuerySchema,'/api/learning/attempts':learningAttemptsQuerySchema,'/api/learning/questions':learningQuestionsQuerySchema,'/api/learning/contexts':learningContextsQuerySchema,'/api/learning/global/summary':globalLearningSummaryQuerySchema,'/api/learning/global/questions':globalLearningQuestionsQuerySchema};
   if(learningQueries[url])schema.querystring=toJson(learningQueries[url]!);
   if(url==='/api/question-drafts'&&method==='GET')schema.querystring=toJson(questionMaintenance.questionDraftQuerySchema);
+  if(url==='/api/questions/:id'&&method==='DELETE')schema.querystring=toJson(questionMaintenance.deleteQuestionSchema);
   if(url==='/api/questions/:id/revisions'&&method==='GET')schema.querystring=toJson(questionMaintenance.questionRevisionQuerySchema);
   if(url==='/api/questions/:id/history')schema.querystring=toJson(questionHistoryQuerySchema);
   if(url==='/api/questions/:id/similar')schema.querystring=toJson(similarQuestionsQuerySchema);
@@ -237,6 +241,9 @@ function documentationSchema(entry:RouteEntry):FastifySchema {
   if(url==='/api/vocabulary/prompt-matches')schema.summary='查找同语言使用相同逆向释义提示的词卡';
   if(url==='/api/documents/:id/questions')schema.querystring=toJson(relatedQuestionsQuerySchema);
   if(url==='/api/documents/:id/versions/:versionId')schema.params=toJson(documentSourceParamsSchema);
+  if(url==='/api/documents/kinds')schema.querystring=toJson(documentStatusQuerySchema);
+  if((url==='/api/documents/:id'||url==='/api/documents/:id/detail')&&method==='GET')schema.querystring=toJson(documentDetailQuerySchema);
+  if(url==='/api/documents/:id'&&method==='DELETE')schema.querystring=toJson(documentArchiveQuerySchema);
   if(url==='/api/documents'||url==='/api/documents/page')schema.querystring=toJson(documentListQuerySchema);
   if(url==='/api/questions')schema.querystring=toJson(questionQuerySchema);
   if(['/api/domains','/api/categories','/api/tags'].includes(url))schema.querystring=toJson(taxonomyQuerySchema);
@@ -296,7 +303,7 @@ function documentationSchema(entry:RouteEntry):FastifySchema {
   if(url==='/api/questions'&&method==='GET')success=(paged(outputs.questions!) as any).anyOf[1];
   if(url==='/api/papers/preview'||url==='/api/papers/:id/preview')success=paperPreviewOutput;
   if(url==='/api/papers/page')success=learningPage(paperListItemOutput);
-  if(url==='/api/documents/page')success=learningPage(toJson(validation.documentSchema.omit({bodyMarkdown:true}).extend({excerpt:z.string()})));
+  if(url==='/api/documents/page')success=learningPage(toJson(validation.documentSchema.omit({bodyMarkdown:true}).extend({excerpt:z.string(),_archived:z.boolean().optional()})));
   if(url==='/api/papers/:id/metadata')success={type:'object',additionalProperties:false,required:['id','title','version','archived'],properties:Object.fromEntries(['id','title','version','archived'].map(key=>[key,paperOutput.properties[key]]))};
   if(url==='/api/question-drafts')success=method==='GET'?learningPage(toJson(z.object({id,questionId:id.nullable(),title:z.string(),baseUpdatedAt:z.string().nullable(),createdAt:z.string(),updatedAt:z.string(),conflict:z.boolean()}).strict())):toJson(questionMaintenance.questionDraftSchema.safeExtend({conflict:z.boolean()}));
   if(url==='/api/question-drafts/:id'&&method!=='DELETE')success=toJson(questionMaintenance.questionDraftSchema.safeExtend({conflict:z.boolean()}));
@@ -329,7 +336,7 @@ function documentationSchema(entry:RouteEntry):FastifySchema {
   if(url==='/api/health')success={type:'object',properties:{ok:{const:true},application:{const:'noetic-atlas'}}};
   if(url==='/api/vocabulary')success={type:'object',required:['word','matches'],properties:{word:{type:'string'},matches:{type:'array',items:{type:'object',required:['id','title','status'],properties:{id:{type:'string'},title:{type:'string'},status:{enum:['published','pending','draft','archived']}}}}}};
   if(url==='/api/vocabulary/prompt-matches')success={type:'object',additionalProperties:false,required:['total','items'],properties:{total:{type:'integer',minimum:0},items:{type:'array',maxItems:5,items:{type:'object',additionalProperties:false,required:['id','title','headword'],properties:{id:{type:'string'},title:{type:'string'},headword:{type:'string'}}}}}};
-  if(url==='/api/documents/:id'&&method==='GET')success=toJson(validation.documentSchema.extend({contentVersion:validation.documentVersionIdSchema}));
+  if((url==='/api/documents/:id'||url==='/api/documents/:id/detail')&&method==='GET')success=toJson(validation.documentSchema.extend({contentVersion:validation.documentVersionIdSchema,_archived:z.boolean().optional()}));
   if(url==='/api/documents/:id/versions/:versionId')success=toJson(documentVersionSchema.extend({currentVersionId:validation.documentVersionIdSchema.nullable(),currentTitle:z.string().nullable(),archived:z.boolean()}));
   if(url==='/api/documents/:id/questions')success=learningPage(toJson(z.object({id:validation.id,title:z.string(),type:validation.types,status:z.string(),documentLinks:z.array(validation.documentCitationSchema)})));
   if(url==='/api/ai/document-jobs/:id/link-sources')success={type:'object',required:['job','linked'],properties:{job:aiDocumentJobOutput,linked:{type:'integer',minimum:0},skipped:{type:'integer',minimum:0}}};
@@ -405,7 +412,7 @@ function documentationSchema(entry:RouteEntry):FastifySchema {
   return schema;
 }
 const configurationExample = { format:'noetic-atlas-configuration', schemaVersion:1, exportedAt:'2026-10-23T00:00:00.000Z', system:Object.fromEntries(Object.entries(DEFAULT_SETTINGS).filter(([key])=>key!=='id'&&key!=='updatedAt')) };
-function baseDocument(){return {components:{schemas:{QuestionInput:toJson(validation.questionSchema),PaperInput:toJson(validation.paperInputSchema),DocumentInput:toJson(validation.documentSchema),SystemSettings:toJson(settingsSchema),ConfigurationExport:toJson(configurationSchema),ConfigurationPreview:toJson(configurationPreviewSchema),ConfigurationImportResult:toJson(configurationImportResultSchema),PaperDraft:toJson(paperDraftSchema),PaperDraftState:toJson(paperDraftStateSchema),Paper:paperOutput,PaperPreview:paperPreviewOutput,Attempt:attemptOutput,AiRun:aiRunOutput,AiQuestionEditInput:toJson(aiQuestionEditInputSchema),AiQuestionEditResult:toJson(aiQuestionEditResultSchema),AiProgressEvent:aiProgressEvent,AiRecommendationInput:toJson(ai.aiPaperPlanInputSchema),AiRecommendationOutput:toJson(ai.aiPaperPlanOutputSchema),ApiError:errorSchema}},openapi:'3.1.0',info:{title:'认知星图 · Noetic Atlas API',version:packageInfo.version,description:'运行时自动生成的本地学习站API。AI密钥仅用于请求服务商，不进入文档、AI记录与分享包。交互文档在本机运行，可直接试用接口。'},servers:[{url:'/'}]};}
+function baseDocument(){return {components:{schemas:{QuestionInput:toJson(validation.questionSchema),PaperInput:toJson(validation.paperWriteSchema),DocumentInput:toJson(validation.documentSchema),SystemSettings:toJson(settingsSchema),ConfigurationExport:toJson(configurationSchema),ConfigurationPreview:toJson(configurationPreviewSchema),ConfigurationImportResult:toJson(configurationImportResultSchema),PaperDraft:toJson(paperDraftSchema),PaperDraftState:toJson(paperDraftStateSchema),Paper:paperOutput,PaperPreview:paperPreviewOutput,Attempt:attemptOutput,AiRun:aiRunOutput,AiQuestionEditInput:toJson(aiQuestionEditInputSchema),AiQuestionEditResult:toJson(aiQuestionEditResultSchema),AiProgressEvent:aiProgressEvent,AiRecommendationInput:toJson(ai.aiPaperPlanInputSchema),AiRecommendationOutput:toJson(ai.aiPaperPlanOutputSchema),ApiError:errorSchema}},openapi:'3.1.0',info:{title:'认知星图 · Noetic Atlas API',version:packageInfo.version,description:'运行时自动生成的本地学习站API。AI密钥仅用于请求服务商，不进入文档、AI记录与分享包。交互文档在本机运行，可直接试用接口。'},servers:[{url:'/'}]};}
 function nativeDocument(routes:RouteEntry[]){
   const paths:Record<string,any>={};
   for(const entry of routes){if(!entry.url.startsWith('/api/')||entry.url.startsWith('/api/docs')||entry.url==='/api/openapi.json'||entry.method==='HEAD')continue;const schema=documentationSchema(entry) as any;const path=entry.url.replace(/:([A-Za-z0-9_]+)/g,'{$1}');const operation:any={tags:schema.tags,summary:schema.summary,operationId:schema.operationId,description:schema.description,parameters:[],responses:Object.fromEntries(Object.entries(schema.response).map(([code,value])=>[code,{description:Number(code)<400?'成功':'请求失败',content:(value as any).content||{'application/json':{schema:value}}}]))};for(const [where,shape] of [['path',schema.params],['query',schema.querystring],['header',schema.headers]] as const){for(const [name,value] of Object.entries(shape?.properties||{}))operation.parameters.push({in:where,name,required:where==='path'||shape.required?.includes(name)||false,schema:value});}if(schema.body)operation.requestBody={required:true,content:{'application/json':{schema:schema.body}}};(paths[path]||={})[entry.method.toLowerCase()]=operation;}

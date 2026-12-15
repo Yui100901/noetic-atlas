@@ -1,3 +1,4 @@
+import { documentDetailPath } from '../../../shared/models/library';
 import { getTask, isTasksEnabled } from '../tasks/client';
 import { aiImportLimits, materialLimitMessage } from '../../../shared/ai/import-limits';
 import { DocumentPicker, type SelectedDocument } from '../library/document-picker';
@@ -294,7 +295,7 @@ export function AiDocumentWorkspace() {
     libraryOpened.current = true;
     switchWork(() => {
       setBusy(true);
-      void request<SelectedDocument>(`/api/documents/${idPath(id)}`)
+      void request<SelectedDocument>(`/api${documentDetailPath(id)}`)
         .then(fromLibrary)
         .catch((reason) => {
           setError(aiFailureMessage(reason));

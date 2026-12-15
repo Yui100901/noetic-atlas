@@ -1,3 +1,4 @@
+import { consumePaperDraft } from './paper-drafts.js';
 import { detachStoredPaperFilters } from './paper-filter-references.js';
 import { readOnlyOperation } from '../../http/operation.js';
 import type { FastifyInstance } from 'fastify';
@@ -5,8 +6,8 @@ import { z } from 'zod';
 import type { PaperDraft } from '../../../shared/practice/paper-drafts.js';
 import type { Question } from '../../../shared/models/types.js';
 import { Store, now, nextStamp } from '../../core/store.js';
-import { fail, parse, id, leafId, paperInputSchema, filtersSchema, answersSchema, scoreSchema } from '../../core/validation.js';
-import { attemptView, buildPaper, createAttempt, createQuickAttempt, saveAttempt, revealQuickAttempt, paperMarkdown, paperView, paperPreview, reviewAttempt, submitAttempt, syncAttempt, syncExams, getActiveExam, type StoredAttempt, type StoredPaper } from './service.js';
+import { fail, parse, id, leafId, paperWriteSchema, paperInputSchema, filtersSchema, saveAnswersSchema, submitAnswersSchema, scoreSchema } from '../../core/validation.js';
+import { checkAttemptVersion, attemptView, buildPaper, createAttempt, createQuickAttempt, saveAttempt, revealQuickAttempt, paperMarkdown, paperView, paperPreview, reviewAttempt, submitAttempt, syncAttempt, syncExams, getActiveExam, type StoredAttempt, type StoredPaper } from './service.js';
 import { getSettings } from '../settings/service.js';
 import { paginationFields } from '../../core/pagination.js';
 import { paperList, attemptList } from '../../core/read-models.js';
@@ -37,12 +38,28 @@ export function registerPracticeRoutes(app: FastifyInstance, store: Store) {
     if (!question) fail(404,'QUESTION_SET_MEMBER_NOT_FOUND','该题目不属于此题集');
     return question;
   });
-  app.post('/api/papers', async (request, reply) => { const paper = buildPaper(store, parse(paperInputSchema, request.body)); store.insert('papers', paper.id, paper); return reply.code(201).send(paperView(paper, true)); });
+  app.post('/api/papers', async (request, reply) => {
+    const { draft, ...input } = parse(paperWriteSchema, request.body);
+    const created = store.transaction(() => {
+      if (draft) consumePaperDraft(store, draft, 'new');
+      const paper = buildPaper(store, input);
+      store.insert('papers', paper.id, paper);
+      return paperView(paper, true);
+    });
+    return reply.code(201).send(created);
+  });
   app.post('/api/papers/preview', readOnlyOperation, async request => {const input=parse(paperInputSchema,request.body);return paperPreview(buildPaper(store,input),{page:input.previewPage,pageSize:input.previewPageSize});});
   app.put('/api/papers/:id', async request => {
-    const pid = getId(request); const old = store.require<StoredPaper>('papers', pid); const input = parse(paperInputSchema, request.body);
+    const pid = getId(request);
+    const { draft, ...input } = parse(paperWriteSchema, request.body);
     if (input.id && input.id !== pid) fail(400, 'ID_IMMUTABLE', 'ID 不能在编辑时更换');
-    const paper = buildPaper(store, input, old); store.put('papers', pid, paper); return paperView(paper, true);
+    return store.transaction(() => {
+      const old = store.require<StoredPaper>('papers', pid);
+      if (draft) consumePaperDraft(store, draft, pid);
+      const paper = buildPaper(store, input, old);
+      store.put('papers', pid, paper);
+      return paperView(paper, true);
+    });
   });
   app.post('/api/papers/:id/restore', async request => {
     parse(z.object({ confirmed: z.literal(true) }).strict(), request.body);
@@ -100,14 +117,21 @@ export function registerPracticeRoutes(app: FastifyInstance, store: Store) {
   app.get('/api/attempts/:id', async request => attemptView(store.require<StoredAttempt>('attempts', getId(request))));
   app.put('/api/attempts/:id', async request => {
     const aid = getId(request); const attempt = store.require<StoredAttempt>('attempts', aid);
-    const { answers } = parse(z.object({ answers: answersSchema }).strict(), request.body); return attemptView(saveAttempt(store, attempt, answers));
+    const body = parse(saveAnswersSchema, request.body);
+    checkAttemptVersion(attempt, body.expectedContentVersion);
+    return attemptView(saveAttempt(store, attempt, body.answers));
   });
   app.post('/api/attempts/:id/reveal', async request => attemptView(revealQuickAttempt(store, store.require<StoredAttempt>('attempts', getId(request)))));
   app.post('/api/attempts/:id/submit', async request => {
     const attempt = store.require<StoredAttempt>('attempts', getId(request));
-    const body = parse(z.object({ answers: answersSchema.optional() }).strict(), request.body || {}); return attemptView(submitAttempt(store, attempt, body.answers));
+    const body = parse(submitAnswersSchema, request.body || {});
+    checkAttemptVersion(attempt, body.expectedContentVersion);
+    return attemptView(submitAttempt(store, attempt, body.answers));
   });
   app.put('/api/attempts/:id/review', async request => {
-    const { scores, mastery, verdicts, ratings } = parse(scoreSchema, request.body); return attemptView(reviewAttempt(store, store.require<StoredAttempt>('attempts', getId(request)), scores, mastery, verdicts, ratings));
+    const { scores, mastery, verdicts, ratings, expectedContentVersion } = parse(scoreSchema, request.body);
+    const attempt = store.require<StoredAttempt>('attempts', getId(request));
+    checkAttemptVersion(attempt, expectedContentVersion);
+    return attemptView(reviewAttempt(store, attempt, scores, mastery, verdicts, ratings));
   });
 }

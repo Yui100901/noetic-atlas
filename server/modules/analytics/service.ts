@@ -51,7 +51,7 @@ function readActivity(store:Store,from:number,until:number):Activity {
       if(record.judgment===undefined){
         if(historyVerdict&&historyVerdict!=='ungraded')record.judgment=historyVerdict;
         else if(record.verdict)record.judgment=record.verdict;
-        else if(record.selfScore!=null&&record.points!=null)record.judgment=record.selfScore>=record.points?'correct':record.selfScore>0?'partial':'incorrect';
+        else if(record.selfScore!=null&&record.points!=null&&record.points>0)record.judgment=record.selfScore>=record.points?'correct':record.selfScore>0?'partial':'incorrect';
       }
       return record;
     });

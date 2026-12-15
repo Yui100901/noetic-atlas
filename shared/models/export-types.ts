@@ -1,4 +1,4 @@
-import type { PaperScoring, QuestionType, Option, SourceRef, BlankSpec, VocabularyDirection } from './types.js';
+import type { AnswerVerdict, PaperScoring, QuestionType, Option, SourceRef, BlankSpec, VocabularyDirection } from './types.js';
 
 export type ExportMode = 'blank' | 'answers' | 'completed';
 export const exportModeLabels: Record<ExportMode, string> = { blank: '空白卷', answers: '附答案卷', completed: '完成卷' };
@@ -11,6 +11,7 @@ export interface ExportQuestion {
   blanks?: Array<Omit<BlankSpec, 'answers'> & { answers?: string[] }>; sourceQuestionId?: string; groupId?: string; groupTitle?: string; groupStemMarkdown?: string; partId?: string; partIndex?: number;
   answerMarkdown?: string; explanationMarkdown?: string; correctAnswers?: string[]; sourceRefs?: SourceRef[];
   userAnswer?: string | string[]; correct?: boolean | null; earnedPoints?: number | null;
+  verdict?: AnswerVerdict | null;
   grading?: 'correct' | 'incorrect' | 'pending' | 'graded' | 'unscored';
 }
 export interface ExportDocument {

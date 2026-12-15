@@ -25,6 +25,11 @@ import {
 } from '../../server/modules/focus-review/service.js';
 import { registerFocusRoutes } from '../../server/modules/focus-review/routes.js';
 import { createFocusSchema, focusActionSchema } from '../../server/modules/focus-review/schema.js';
+import {
+  changeReviewCard,
+  recordManualReview,
+  reviewQueue,
+} from '../../server/modules/review-scheduler/service.js';
 import { questionStatistics } from '../../server/modules/questions/history.js';
 import { exportData, importData } from '../../server/modules/transfer/migration.js';
 import { learningResetPreview, resetLearningProgress } from '../../server/modules/study/reset.js';
@@ -507,4 +512,50 @@ test('due sessions honor domain/category and paper membership and reject corrupt
   assert.throws(() => importData(target, data));
   assert.equal(target.all('questions').length, 0);
   assert.equal(target.all('focus_sessions').length, 0);
+});
+
+test('losing a direction leaves its history intact and other due cards launchable', (t) => {
+  const { store } = fixture(t);
+  const dueAt = '2020-01-01T00:00:00.000Z';
+  const queue = () => reviewQueue(store, { page: 1, pageSize: 20 });
+  changeReviewCard(store, { questionId: 'SA', dueAt });
+  for (const questionId of ['CONCEPT', 'WORD']) {
+    const original = store.require<Question>('questions', questionId);
+    for (const direction of ['word_to_meaning', 'meaning_to_word'] as const) {
+      recordManualReview(store, {
+        questionId,
+        direction,
+        rating: 'good',
+        requestId: questionId + direction,
+      });
+      changeReviewCard(store, { questionId, direction, dueAt });
+    }
+    assert.equal(queue().total, 3);
+    if (original.vocabulary) {
+      store.put('questions', questionId, {
+        ...original,
+        vocabulary: { ...original.vocabulary, reverseEnabled: false },
+      });
+      assert.deepEqual(
+        queue()
+          .items.map((i) => i.direction)
+          .sort(),
+        ['standard', 'word_to_meaning'],
+      );
+    }
+    store.put('questions', questionId, { ...original, vocabulary: undefined, concept: undefined });
+    assert.deepEqual(
+      queue().items.map((i) => i.questionId),
+      ['SA'],
+    );
+    const focus = createFocus(store, createFocusSchema.parse({ scope: 'due', count: 20 }));
+    assert.deepEqual(
+      focus.items.map((i) => i.questionId),
+      ['SA'],
+    );
+    store.put('questions', questionId, original);
+    assert.equal(queue().total, 3);
+    store.put('questions', questionId, { ...original, status: 'archived' });
+  }
+  assert.equal(store.all('review_events').length, 4);
 });

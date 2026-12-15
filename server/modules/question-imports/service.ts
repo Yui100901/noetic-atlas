@@ -17,6 +17,7 @@ import { type Store, makeId, now, nextStamp } from '../../core/store.js';
 import { fail, parse, questionSchema } from '../../core/validation.js';
 import { validateAssetReferences } from '../assets/service.js';
 import { validateDocumentCitations } from '../library/sources.js';
+import { questionIdsWithHistory } from '../questions/identity.js';
 import { captureQuestionRevision } from '../questions/revisions.js';
 import { getSettings } from '../settings/service.js';
 import { importDedupOptionsSchema } from './schema.js';
@@ -80,8 +81,15 @@ export function previewQuestionImport(
 ): ImportDedupPreview {
   const db = store.database,
     q = db.query;
+  const suppliedIds = questions.flatMap((question) => (question.id ? [question.id] : []));
+  const retainedIds = (existing: { has(id: string): boolean }) =>
+    [
+      ...questionIdsWithHistory(
+        store,
+        suppliedIds.filter((id) => !existing.has(id)),
+      ),
+    ].sort();
   if (options.enabled === false) {
-    const suppliedIds = questions.flatMap((question) => (question.id ? [question.id] : []));
     if (new Set(suppliedIds).size !== suppliedIds.length)
       fail(400, 'IMPORT_DUPLICATE_SOURCE_ID', '关闭查重时，来源题号仍不能重复，请先整理重复题号。');
     const headers = db.all(
@@ -90,8 +98,10 @@ export function previewQuestionImport(
         .select(['id', db.expressions.field<string>('data', 'updatedAt').as('stamp')])
         .orderBy('id'),
     );
+    const historyReservedIds = retainedIds(new Set(headers.map((row) => row.id)));
     return {
       enabled: false,
+      historyReservedIds,
       fingerprint: importDigest(
         JSON.stringify({
           enabled: false,
@@ -100,6 +110,7 @@ export function previewQuestionImport(
             return content;
           }),
           headers,
+          historyReservedIds,
         }),
       ),
       total: questions.length,
@@ -374,6 +385,7 @@ export function previewQuestionImport(
         rememberIncoming(incomingTerms, term, incomingDomains[index]!, index);
     }
   }
+  const historyReservedIds = retainedIds(byId);
   const counts = { new: 0, exact: 0, similar: 0 };
   for (const item of items) counts[item.kind]++;
   return {
@@ -383,9 +395,11 @@ export function previewQuestionImport(
         rows.map((row) => [row.id, row.content_hash, row.source_stamp, row.status]),
         questions.map((question) => question.categoryIds),
         [...categoryDomains],
+        historyReservedIds,
       ]),
     ),
     enabled: true,
+    historyReservedIds,
     total: questions.length,
     counts,
     items,
@@ -419,7 +433,7 @@ export function resolveQuestionImportTargets(
   const targets = new Map<string, string>(),
     replaceTargets = new Set<string>(),
     replacements = new Map<string, number>(),
-    occupied = new Set<string>();
+    occupied = new Set(plan.historyReservedIds);
   for (const item of plan.items) {
     const question = questions[item.index]!,
       decision = decisions.get(item.key);

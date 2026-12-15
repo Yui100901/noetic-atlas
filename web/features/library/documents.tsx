@@ -14,13 +14,13 @@ import { PdfAttachment } from '../../shared/media/asset-render';
 import { decodeAsset, fetchAsset, uploadFile } from '../../shared/media/asset-files';
 import { isNativeApp, saveGeneratedFile } from '@platform';
 import { portableExportMarkdown } from '../../shared/export/export-download';
-import { categoryPath, documentDomainIds, documentKinds } from '../../../shared/models/library';
+import { categoryPath, documentDetailPath, documentDomainIds, documentKinds } from '../../../shared/models/library';
 import './documents.css';
 import { MarkdownEditor } from '../../shared/ui/markdown-editor';
 import type { ListPage } from '../../shared/lib/pagination';
 import type { DocumentDraftState } from '../../../shared/models/document-drafts';
 import { useDocumentDraft } from './use-document-draft';
-import {documentHref,documentListLocation,documentReturnFromHash,readDocumentListLocation} from './document-navigation';
+import {documentHref,newDocumentHref,documentListLocation,documentReturnFromHash,readDocumentListLocation} from './document-navigation';
 import { DocumentFilters } from './document-filters';
 
 export function DocumentsPage() {
@@ -28,32 +28,58 @@ export function DocumentsPage() {
   const [initial]=useState(()=>readDocumentListLocation(window.location.hash));
   const [search, setSearch] = useState(initial.search); const [collection, setCollection] = useState(initial.collection); const [kind, setKind] = useState(initial.kind); const [domainId,setDomainId]=useState(initial.domainId); const[categoryId,setCategoryId]=useState(initial.categoryId); const[tagId,setTagId]=useState(initial.tagId);const[format,setFormat]=useState(initial.format);
   const [page,setPage]=useState(initial.page),[pageSize,setPageSize]=useState(initial.pageSize);
-  const listLocation=documentListLocation({search,collection,kind,domainId,categoryId,tagId,format,page,pageSize});
+  const [archived,setArchived]=useState(initial.status==='archived');
+  const status=archived?'archived':undefined;
+  const listLocation=documentListLocation({search,collection,kind,domainId,categoryId,tagId,format,page,pageSize,status});
   useEffect(()=>{replaceCurrentHashLocation(listLocation);},[listLocation]);
   const debouncedSearch = useDebounced(search), waiting = debouncedSearch !== search;
-  const listUrl = `/api/documents/page?${qs({ search: debouncedSearch, collection, kind, domainId, categoryId, tagIds:tagId, format, page, pageSize })}`;
+  const listUrl = `/api/documents/page?${qs({ search: debouncedSearch, collection, kind, domainId, categoryId, tagIds:tagId, format, page, pageSize, status })}`;
   const resource = useResource<ListPage<DocumentListItem>>(waiting ? null : listUrl);
   const current = !waiting && resource.dataUrl === listUrl, data = current ? resource.data : null;
   const error = waiting ? '' : resource.error;
   const safePage = data ? Math.min(data.page, Math.max(1, Math.ceil(data.total / pageSize))) : page;
   const loading = waiting || resource.loading || !current && !error || !!data && safePage !== page;
   useEffect(() => { if (data && !resource.loading && safePage !== page) setPage(safePage); }, [data, resource.loading, safePage, page]);
-  const allKinds = useResource<string[]>('/api/documents/kinds'); const kinds=allKinds.data||[];
-  return <><PageHeader eyebrow="READ, CONNECT, REMEMBER" title="让书籍、笔记和思路各归其位。" description="按领域与细分类组织资料，书籍、笔记等内容类型独立于MD、PDF文件格式。分类和标签与题库共用，可持续扩展。" actions={<><a className="button" href="#/taxonomy">管理领域与分类</a><a className="button primary" href={documentHref('new',listLocation)}><Plus size={16} />新建 / 上传资料</a></>} />
+  const allKinds = useResource<string[]>(archived ? '/api/documents/kinds?status=archived' : '/api/documents/kinds'); const kinds=allKinds.data||[];
+  return <><PageHeader eyebrow="READ, CONNECT, REMEMBER" title="让书籍、笔记和思路各归其位。" description="按领域与细分类组织资料，书籍、笔记等内容类型独立于MD、PDF文件格式。分类和标签与题库共用，可持续扩展。" actions={<><a className="button" href="#/taxonomy">管理领域与分类</a><a className="button primary" href={newDocumentHref(listLocation)}><Plus size={16} />新建 / 上传资料</a></>} />
     <PdfIndexPanel/>
     <DocumentFilters value={{search,collection,kind,domainId,categoryId,tagId,format}} kinds={kinds} bootstrap={bootstrap} onChange={patch=>{
       if(patch.search!==undefined)setSearch(patch.search);if(patch.collection!==undefined)setCollection(patch.collection);if(patch.kind!==undefined)setKind(patch.kind);if(patch.domainId!==undefined)setDomainId(patch.domainId);if(patch.categoryId!==undefined)setCategoryId(patch.categoryId);if(patch.tagId!==undefined)setTagId(patch.tagId);if(patch.format!==undefined)setFormat(patch.format);setPage(1);
     }}/>
-    <div className="result-heading"><span>{loading ? '正在筛选…' : `共 ${data?.total ?? 0} 份资料`}</span><span className="muted">Markdown · PDF · 本地图片</span></div>
-    {loading ? <Loading /> : error ? <ErrorNotice message={error} retry={resource.refresh} /> : data && <>{data.items.length ? <div className="document-grid">{data.items.map(document => <a key={document.id} href={documentHref(document.id,listLocation)} className="card document-card"><div className="document-icon">{document.kind==='书籍'?<BookOpen size={20}/>:<FileText size={20} />}</div><div className="document-card-body"><div className="question-meta"><span>{document.kind}</span><span className="badge">{document.format === 'pdf' ? 'PDF' : 'Markdown'}</span>{document.collection === 'personal' && <span className="badge personal">个人资料</span>}</div><h3>{document.title}</h3>{document.author&&<p className="library-author">{document.author}{document.publisher?` · ${document.publisher}`:''}{document.publishedYear?` · ${document.publishedYear}`:''}</p>}<div className="library-subjects">{documentDomainIds(document,bootstrap.categories).map(did=><span className="badge" key={did}>{bootstrap.domains.find(domain=>domain.id===did)?.name}</span>)}{document.categoryIds.slice(0,2).map(cid=><span key={cid}>{bootstrap.categories.find(category=>category.id===cid)?.name}</span>)}</div><p>{document.description || (document.format === 'pdf' ? document.fileName || '本地PDF资料' : document.excerpt)}</p><Tags ids={document.tagIds} max={3} /></div></a>)}</div> : <Empty title="没有匹配的资料" description="调整搜索条件，或写下、上传一份新资料。" />}<Pagination page={page} pageSize={pageSize} total={data.total} onPage={setPage} onPageSize={size=>{setPageSize(size);setPage(1);}} label="资料库"/></>}
+    <div className="result-heading"><span>{loading ? '正在筛选…' : `共 ${data?.total ?? 0} 份资料`}</span><button className="text-button" type="button" onClick={()=>{setArchived(!archived);setPage(1);setKind('');}}>{archived?'返回正常资料':'已归档资料'}</button></div>
+    {archived && <p className="muted">已归档资料仍保留原文和分类、标签关联。打开资料并恢复后可编辑或解除关联。</p>}
+    {loading ? <Loading /> : error ? <ErrorNotice message={error} retry={resource.refresh} /> : data && <>{data.items.length ? <div className="document-grid">{data.items.map(document => <a key={document.id} href={documentHref(document.id,listLocation)} className="card document-card"><div className="document-icon">{document.kind==='书籍'?<BookOpen size={20}/>:<FileText size={20} />}</div><div className="document-card-body"><div className="question-meta"><span>{document.kind}</span><span className="badge">{document.format === 'pdf' ? 'PDF' : 'Markdown'}</span>{document.collection === 'personal' && <span className="badge personal">个人资料</span>}</div><h3>{document.title}</h3>{document.author&&<p className="library-author">{document.author}{document.publisher?` · ${document.publisher}`:''}{document.publishedYear?` · ${document.publishedYear}`:''}</p>}<div className="library-subjects">{documentDomainIds(document,bootstrap.categories).map(did=><span className="badge" key={did}>{bootstrap.domains.find(domain=>domain.id===did)?.name}</span>)}{document.categoryIds.slice(0,2).map(cid=><span key={cid}>{bootstrap.categories.find(category=>category.id===cid)?.name}</span>)}</div><p>{document.description || (document.format === 'pdf' ? document.fileName || '本地PDF资料' : document.excerpt)}</p><Tags ids={document.tagIds} max={3} /></div></a>)}</div> : <Empty title="没有匹配的资料" description={archived ? "没有符合条件的已归档资料，可调整筛选或返回正常资料。" : "调整搜索条件，或写下、上传一份新资料。"} />}<Pagination page={page} pageSize={pageSize} total={data.total} onPage={setPage} onPageSize={size=>{setPageSize(size);setPage(1);}} label="资料库"/></>}
   </>;
 }
 export function DocumentDetailPage({ id }: { id: string }) {
-  const resource = useResource<DocumentRecord>(`/api/documents/${idPath(id)}`); const { toast, reload,bootstrap } = useApp(); const [busy, setBusy] = useState(false);const returnTo=documentReturnFromHash(window.location.hash);
-  const remove = async () => { if (!confirm('确定归档这份资料？文件仍随备份保留。')) return; try { await send(`/api/documents/${idPath(id)}`, 'DELETE'); toast('资料已归档'); reload(); window.location.hash=returnTo; } catch (err) { toast((err as Error).message, true); } };
+  const resource = useResource<DocumentRecord & { _archived?: boolean; contentVersion: string }>(`/api${documentDetailPath(id)}?includeArchived=true`); const { toast, reload,bootstrap } = useApp(); const [busy, setBusy] = useState(false);const returnTo=documentReturnFromHash(window.location.hash);
+  const changeArchive = async () => {
+    const current = resource.data;
+    if (!current || busy) return;
+    const restoring = !!current._archived;
+    if (!confirm(restoring ? `恢复「${current.title}」到资料库？原文、分类与标签关联会保留。` : `归档「${current.title}」？可在资料库的“已归档资料”中恢复。`)) return;
+    setBusy(true);
+    try {
+      if (restoring) {
+        await send(`/api/documents/${idPath(id)}/restore`, 'POST', { expectedUpdatedAt: current.updatedAt ?? null });
+        toast('资料已恢复，可编辑分类和标签');
+        resource.refresh();
+      } else {
+        await send(`/api/documents/${idPath(id)}?${qs({expectedUpdatedAt:current.updatedAt})}`, 'DELETE');
+        toast('资料已归档，可在资料库的“已归档资料”中恢复');
+        window.location.hash=returnTo;
+      }
+      reload();
+    } catch (err) { toast((err as Error).message, true); }
+    finally { setBusy(false); }
+  };
   const download = async () => { if (!resource.data) return; setBusy(true); try { const doc = resource.data; if (doc.format === 'pdf' && doc.assetId) { const file = await fetchAsset(doc.assetId); await saveGeneratedFile(file.filename, decodeAsset(file), 'application/pdf'); } else await saveGeneratedFile(doc.fileName || `${doc.title}.md`, new Blob([await portableExportMarkdown(doc.bodyMarkdown)], { type: 'text/markdown' }), 'text/markdown'); } catch (err) { toast((err as Error).message, true); } finally { setBusy(false); } };
   if (resource.loading) return <Loading />; if (resource.error || !resource.data) return <ErrorNotice message={resource.error || '资料不存在'} retry={resource.refresh} />; const document = resource.data;
-  return <><a className="back-link" href={returnTo}><ArrowLeft size={15} />返回资料库</a><PageHeader eyebrow={`${document.kind} · ${document.collection === 'personal' ? '个人资料' : '通用知识'}`} title={document.title} description={[document.author,document.publisher,document.publishedYear,`最近更新 ${localDate(document.updatedAt)}`].filter(Boolean).join(' · ')} actions={<><button className="button" disabled={busy} onClick={() => void download()}><Download size={15} />{isNativeApp() ? '保存 / 分享文件' : '下载文件'}</button><a className="button" href={`#/sharing?tab=documents&document=${idPath(id)}`}>从本资料出题</a><a className="button" href={`#/questions/new?sourceDocument=${idPath(id)}&returnTo=${encodeURIComponent(window.location.hash)}`}>新增关联题目</a><a className="button" href={documentHref(id,returnTo,true)}><Edit3 size={15} />编辑资料</a><button className="button danger-text" onClick={() => void remove()}><Trash2 size={16} />归档资料</button></>} /><div className="library-classification"><div className="library-subjects">{documentDomainIds(document,bootstrap.categories).map(did=><span key={did} className="badge">{bootstrap.domains.find(domain=>domain.id===did)?.name}</span>)}{document.categoryIds.map(cid=><span key={cid}>{categoryPath(bootstrap.categories.find(category=>category.id===cid)!,bootstrap.categories)}</span>)}</div>{document.description&&<p>{document.description}</p>}</div><article className="card reading-card"><Tags ids={document.tagIds} max={50} />{document.format === 'pdf' && document.assetId ? <><PdfIndexPanel assetId={document.assetId}/><PdfTextSearch assetId={document.assetId} hitHref={(page,q)=>`#/documents/${idPath(id)}/source?${new URLSearchParams({version:(document as DocumentRecord & {contentVersion:string}).contentVersion,page:String(page),q,returnTo:window.location.hash})}`}/><PdfAttachment assetId={document.assetId} title={document.title} showDownload={false} /></> : <Markdown mathEnabled={document.mathEnabled}>{document.bodyMarkdown}</Markdown>}</article><DocumentRelatedQuestions documentId={id}/></>;
+  return <><a className="back-link" href={returnTo}><ArrowLeft size={15} />返回资料库</a><PageHeader eyebrow={`${document.kind} · ${document.collection === 'personal' ? '个人资料' : '通用知识'}`} title={document.title} description={[document.author,document.publisher,document.publishedYear,`最近更新 ${localDate(document.updatedAt)}`].filter(Boolean).join(' · ')} actions={<><button className="button" disabled={busy} onClick={() => void download()}><Download size={15} />{isNativeApp() ? '保存 / 分享文件' : '下载文件'}</button>
+    {document._archived ? <button className="button primary" disabled={busy} onClick={() => void changeArchive()}>恢复资料</button> : <>
+    <a className="button" href={`#/sharing?tab=documents&document=${idPath(id)}`}>从本资料出题</a><a className="button" href={`#/questions/new?sourceDocument=${idPath(id)}&returnTo=${encodeURIComponent(window.location.hash)}`}>新增关联题目</a><a className="button" href={documentHref(id,returnTo,true)}><Edit3 size={15} />编辑资料</a><button className="button danger-text" disabled={busy} onClick={() => void changeArchive()}><Trash2 size={16} />归档资料</button></>}</>} />
+    {document._archived && <p className="muted">这份资料已归档，仍保留原文和分类、标签关联。恢复后可编辑并解除关联。</p>}
+    <div className="library-classification"><div className="library-subjects">{documentDomainIds(document,bootstrap.categories).map(did=><span key={did} className="badge">{bootstrap.domains.find(domain=>domain.id===did)?.name}</span>)}{document.categoryIds.map(cid=><span key={cid}>{categoryPath(bootstrap.categories.find(category=>category.id===cid)!,bootstrap.categories)}</span>)}</div>{document.description&&<p>{document.description}</p>}</div><article className="card reading-card"><Tags ids={document.tagIds} max={50} />{document.format === 'pdf' && document.assetId ? <><PdfIndexPanel assetId={document.assetId}/><PdfTextSearch assetId={document.assetId} hitHref={(page,q)=>`#/documents/${idPath(id)}/source?${new URLSearchParams({version:document.contentVersion,page:String(page),q,returnTo:window.location.hash})}`}/><PdfAttachment assetId={document.assetId} title={document.title} showDownload={false} /></> : <Markdown mathEnabled={document.mathEnabled}>{document.bodyMarkdown}</Markdown>}</article><DocumentRelatedQuestions documentId={id}/></>;
 }
 const blankDocument: DocumentDraftState = { mathEnabled:false, title: '', kind: '学习笔记', bodyMarkdown: '', collection: 'general', categoryIds: [], tagIds: [], domainIds:[],author:'',publisher:'',publishedYear:'',description:'',sourcePath: null, format: 'markdown', assetId: null, fileName: null };
 const editableDocument = (document: DocumentRecord | DocumentDraftState): DocumentDraftState => ({
@@ -63,7 +89,7 @@ const editableDocument = (document: DocumentRecord | DocumentDraftState): Docume
   sourcePath: document.sourcePath || null, format: document.format || 'markdown', assetId: document.assetId || null, fileName: document.fileName || null,
 });
 export function DocumentEditor({ id }: { id?: string }) {
-  const resource = useResource<DocumentRecord>(id ? `/api/documents/${idPath(id)}` : null); const { bootstrap, toast, reload } = useApp();
+  const resource = useResource<DocumentRecord>(id ? `/api${documentDetailPath(id)}` : null); const { bootstrap, toast, reload } = useApp();
   const [form, setForm] = useState<DocumentDraftState>(structuredClone(blankDocument)); const [busy, setBusy] = useState(false); const [uploading, setUploading] = useState(false); const [error, setError] = useState('');
   const [loadedSource, setLoadedSource] = useState(!id);const returnTo=documentReturnFromHash(window.location.hash);
   useEffect(() => { if (id && !resource.loading) { if (resource.data) setForm(editableDocument(resource.data)); setLoadedSource(true); } }, [id, resource.loading, resource.data]);

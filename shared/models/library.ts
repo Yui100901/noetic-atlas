@@ -12,3 +12,9 @@ export function categoryPath(category: Category, categories: Category[]): string
   while (parent && !seen.has(parent)) { seen.add(parent); const item = categories.find(value => value.id === parent); if (!item) break; names.unshift(item.name); parent = item.parentId; }
   return names.join(' / ');
 }
+
+/** Fixed API/list and authoring paths predate custom document IDs. Backups may
+ * already contain those IDs, so their original identity must remain usable. */
+export const reservedDocumentId = (id: string) => ['page', 'kinds', 'new'].includes(id);
+export const documentDetailPath = (id: string) =>
+  '/documents/' + encodeURIComponent(id) + (reservedDocumentId(id) ? '/detail' : '');

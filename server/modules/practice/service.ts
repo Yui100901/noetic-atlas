@@ -1,7 +1,7 @@
 import {forwardCardGradingTitle,reverseCardGradingRequirements,reverseCardGradingTitle} from '../../../shared/questions/directional-grading.js';
 import { applyQuestionRubrics, inheritedRubrics } from './grading-requirements.js';
 import {questionStemMarkdown} from '../../../shared/questions/blank-markers.js';
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import type { AnswerVerdict, Attempt, AttemptAnswer, ExamQuestion, Paper, PaperFilters, PaperPreview, PaperPracticeKind, Question, ScoringInput, VocabularyDirection } from '../../../shared/models/types.js';
 import { Store, makeId, now, nextStamp } from '../../core/store.js';
 import { fail, parse, gradingRequirementsSchema } from '../../core/validation.js';
@@ -15,6 +15,7 @@ import { forwardConceptQuestion, isConceptQuestion, resolveConceptQuestion, reve
 import { isVocabularyQuestion, resolveVocabularyQuestion, reverseVocabularyQuestion, validateVocabularyPaperSnapshot } from './vocabulary-practice.js';
 import { preserveLearningResults } from './learning-results.js';
 import type { ReviewRating } from '../../../shared/models/adaptive-review.js';
+import { recordPlanEvidence, type PlanEvidence } from '../learning-plans/progress.js';
 import { syncAttemptReviewEvents } from '../review-scheduler/service.js';
 import { freezePracticeTiming, initialPracticeTiming, validatePracticeTiming } from './practice-timing.js';
 
@@ -48,17 +49,27 @@ export function paperPreview(p: StoredPaper, options:{page?:number;pageSize?:num
   for(const id of Object.keys(inheritedGradingRequirements))if(Object.hasOwn(p.inheritedGradingRequirements||{},id))inheritedGradingRequirements[id]=p.inheritedGradingRequirements![id]!;
   return {...paperView(p,'summary'),previewQuestions:structuredClone(previewQuestions),previewPage,previewPageSize,previewTotal:p.snapshot.length,inheritedGradingRequirements,questionVersions:Object.fromEntries(p.snapshot.map(q=>[q.id,q.updatedAt||q.createdAt||'']))} as PaperPreview;
 }
+// Timing checkpoints and revealing a reference must not invalidate edits.
+// A hash also covers results written through AI and pre-versioning databases.
+function contentVersion(attempt: StoredAttempt) {
+  return createHash('sha256').update(JSON.stringify([attempt.id, attempt.status, attempt.answers])).digest('hex');
+}
+export function checkAttemptVersion(attempt: StoredAttempt, expected?: string) {
+  if (expected !== undefined && expected !== contentVersion(attempt))
+    fail(409, 'ATTEMPT_VERSION_CONFLICT', '其他页面已更新作答或阅卷结果。本页输入已保留，请核对最新内容后再保存。');
+}
+
 export function attemptView(a: StoredAttempt): Attempt {
   // A rubric may reveal key answer points. Keep it with the stored snapshot,
   // but expose it only after submission, just like reference answers.
   const {gradingRequirements, ...visibleAttempt} = a;
   const scoring = normalizeScoring(a.questions, a.scoring);
   const subjective = a.questions.filter(q => isSubjectiveType(q.type));
-  const gradedSubjectiveCount = scoring.enabled ? subjective.filter(q => a.answers[q.id]?.selfScore != null).length : 0;
+  const gradedSubjectiveCount = scoring.enabled ? subjective.filter(q => scoring.questionPoints[q.id] === 0 ? a.answers[q.id]?.verdict != null : a.answers[q.id]?.selfScore != null).length : 0;
   const pendingSubjectiveCount = scoring.enabled ? subjective.length - gradedSubjectiveCount : 0;
   const gradingStatus = !scoring.enabled ? 'not_applicable' : !pendingSubjectiveCount && a.status === 'submitted' ? 'complete' : gradedSubjectiveCount ? 'partial' : 'pending';
   const totalScore = scoring.enabled && a.status === 'submitted' && !pendingSubjectiveCount ? fromCents(cents(a.objectiveScore) + cents(a.subjectiveScore)) : null;
-  return { ...visibleAttempt, ...(a.status === 'submitted' && gradingRequirements !== undefined ? {gradingRequirements} : {}), elapsedSeconds: attemptElapsedSeconds(a), answerStates: Object.fromEntries(a.questions.map(q => [q.id, answerState(q, a.answers[q.id], a.status === 'submitted', scoring.enabled ? scoring.questionPoints[q.id] : undefined)])), source: a.source || 'paper', updatedAt: a.updatedAt || a.startedAt, scoring, gradedSubjectiveCount, pendingSubjectiveCount, gradingStatus, totalScore, questions: a.questions.map(q => a.status === 'submitted' || (a.source === 'quick' && a.referenceViewedAt) ? { ...examQuestion(q, scoring.questionPoints[q.id]), blanks: q.blanks, answerMarkdown: q.answerMarkdown, explanationMarkdown: q.explanationMarkdown, correctAnswers: q.correctAnswers, sourceRefs: q.sourceRefs, gradingRequirements: q.gradingRequirements, vocabulary: q.vocabulary, concept: q.concept } : examQuestion(q, scoring.questionPoints[q.id])) };
+  return { ...visibleAttempt, contentVersion: contentVersion(a), ...(a.status === 'submitted' && gradingRequirements !== undefined ? {gradingRequirements} : {}), elapsedSeconds: attemptElapsedSeconds(a), answerStates: Object.fromEntries(a.questions.map(q => [q.id, answerState(q, a.answers[q.id], a.status === 'submitted', scoring.enabled ? scoring.questionPoints[q.id] : undefined)])), source: a.source || 'paper', updatedAt: a.updatedAt || a.startedAt, scoring, gradedSubjectiveCount, pendingSubjectiveCount, gradingStatus, totalScore, questions: a.questions.map(q => a.status === 'submitted' || (a.source === 'quick' && a.referenceViewedAt) ? { ...examQuestion(q, scoring.questionPoints[q.id]), blanks: q.blanks, answerMarkdown: q.answerMarkdown, explanationMarkdown: q.explanationMarkdown, correctAnswers: q.correctAnswers, sourceRefs: q.sourceRefs, gradingRequirements: q.gradingRequirements, vocabulary: q.vocabulary, concept: q.concept } : examQuestion(q, scoring.questionPoints[q.id])) };
 }
 export function buildPaper(store: Store, input: { id?: string; title: string; description: string; gradingRequirements?: string; questionGradingRequirements?: Record<string,string>; previewQuestionIds?:string[]; expectedQuestionVersions?:Record<string,string>; previewPage?:number; previewPageSize?:number; mode: 'manual' | 'random'; practiceKind?: PaperPracticeKind; organization?: 'domain' | 'other'; domainId?: string | null; questionIds?: string[]; filters?: PaperFilters | null; count?: number; scoring?: ScoringInput }, previous?: StoredPaper): StoredPaper {
   if (input.id === QUICK_PAPER_ID) fail(400, 'RESERVED_PAPER_ID', '随机单题标识不能用作试卷ID');
@@ -280,7 +291,7 @@ export function validateAttemptSnapshot(attempt: StoredAttempt) {
     plainAnswers[qid] = { value: answer.value,...(answer.mathEnabled!==undefined?{mathEnabled:answer.mathEnabled}:{}) };
     const q = attempt.questions.find(q => q.id === qid);
     if (!q || (!isSubjectiveType(q.type) && (answer.selfScore != null || answer.verdict != null)) || (attempt.status === 'in_progress' && (answer.selfScore != null || answer.mastery != null || answer.verdict != null)) || (answer.selfScore != null && (!scoring.enabled || answer.selfScore < 0 || cents(answer.selfScore) > cents(scoring.questionPoints[qid]!)))) fail(400, 'INVALID_ATTEMPT', '评分或掌握自评与题型、满分或作答状态不一致');
-    if(answer.verdict!=null&&scoring.enabled&&answer.selfScore!=null&&answer.verdict!==(answer.selfScore>=scoring.questionPoints[qid]!? 'correct':answer.selfScore>0?'partial':'incorrect'))fail(400,'INVALID_ATTEMPT','主观判定与保存分值不一致');
+    if(answer.verdict!=null&&scoring.enabled&&scoring.questionPoints[qid]!>0&&answer.selfScore!=null&&answer.verdict!==(answer.selfScore>=scoring.questionPoints[qid]!? 'correct':answer.selfScore>0?'partial':'incorrect'))fail(400,'INVALID_ATTEMPT','主观判定与保存分值不一致');
   }
   mergeAnswers(validationCopy, plainAnswers);
   const expectedObjectiveScore = attempt.status === 'submitted' ? fromCents(attempt.questions.reduce((n, q) => n + (!isSubjectiveType(q.type) && isCorrect(q, attempt.answers[q.id]) ? cents(scoring.questionPoints[q.id]!) : 0), 0)) : 0;
@@ -337,16 +348,17 @@ export function reviewAttempt(store: Store, attempt: StoredAttempt, scores: Reco
       const q = attempt.questions.find(q => q.id === id);
       if (!q || !isSubjectiveType(q.type)) fail(400, 'INVALID_SELF_SCORE', '只能自评本次练习中的主观题');
       if (!scoring.enabled) fail(400, 'SCORING_DISABLED', '本卷不计分，请提交0至3的掌握自评');
+      if (score != null && scoring.questionPoints[id] === 0) fail(400, 'ZERO_POINT_VERDICT_REQUIRED', '本小题不计分，请直接判定正确、部分正确或错误。');
       if (score != null && (score < 0 || cents(score) > cents(scoring.questionPoints[id]!))) fail(400, 'SCORE_EXCEEDS_MAX', '主观题分数不可超过该题满分', { questionId: id, max: scoring.questionPoints[id] });
       const old = attempt.answers[id];
       attempt.answers[id] = { ...old, value: old?.value || '', selfScore: score, verdict:score==null?null:score>=scoring.questionPoints[id]!? 'correct':score>0?'partial':'incorrect' };
-      if (score != null && mastery[id] === undefined) mastery[id] = scoring.questionPoints[id]! > 0 ? Math.round(score / scoring.questionPoints[id]! * 3) : 3;
+      if (score != null && mastery[id] === undefined) mastery[id] = Math.round(score / scoring.questionPoints[id]! * 3);
     }
     for(const [id,verdict] of Object.entries(verdicts)){
       const q=attempt.questions.find(q=>q.id===id);if(!q||!isSubjectiveType(q.type))fail(400,'INVALID_VERDICT','只能判定本次作答中的主观题');
       const old=attempt.answers[id],score=old?.selfScore;
-      if(scoring.enabled&&score!=null&&verdict!==(score>=scoring.questionPoints[id]!? 'correct':score>0?'partial':'incorrect'))fail(400,'VERDICT_SCORE_MISMATCH','判题结果与数字分值不一致，请同时更新或撤销评分');
-      attempt.answers[id]={...old,value:old?.value||'',verdict};
+      if(scoring.enabled&&scoring.questionPoints[id]!>0&&score!=null&&verdict!==(score>=scoring.questionPoints[id]!? 'correct':score>0?'partial':'incorrect'))fail(400,'VERDICT_SCORE_MISMATCH','判题结果与数字分值不一致，请同时更新或撤销评分');
+      attempt.answers[id]={...old,value:old?.value||'',...(scoring.enabled && scoring.questionPoints[id]===0 ? {selfScore:null} : {}),verdict};
       if(verdict!=null&&mastery[id]===undefined)mastery[id]=verdict==='correct'?3:verdict==='partial'?2:0;
     }
     const changedMastery = new Set<string>();
@@ -356,6 +368,7 @@ export function reviewAttempt(store: Store, attempt: StoredAttempt, scores: Reco
       const value = old?.value ?? (question.type === 'fill_blank' ? question.blanks!.map(() => '') : '');
       attempt.answers[id] = { ...old, value, mastery: level };
     }
+    const planEvidence: PlanEvidence[] = [];
     for (const id of changedMastery) {
       // A later score correction edits the retained historical sheet only;
       // explicit progress reset must not be undone by its old auto-self-rating.
@@ -370,9 +383,17 @@ export function reviewAttempt(store: Store, attempt: StoredAttempt, scores: Reco
         state.nextReviewAt = new Date(Date.now() + settings.reviewIntervalsDays[level]! * 86400000).toISOString();
       }
       store.putStudy(state);
-      const reviewId = makeId('review');
-      store.put('reviews', reviewId, { id: reviewId, questionId: sourceId, ...(q.partId === undefined ? {} : { partId: q.partId }), mastery: level, reviewedAt: now(), source: 'attempt', attemptId: attempt.id });
+      const reviewId = makeId('review'), reviewedAt = settings.reviewScheduling.strategy === 'fixed' ? state.lastReviewedAt! : now();
+      // Focus records its own explicit rating. With FSRS a mastery change
+      // is independent of the retractable review event.
+      const direction = settings.reviewScheduling.strategy === 'fixed' && !attempt.focusSessionId && isAnswerPresent(attempt.answers[id])
+        ? attempt.vocabularyDirection || (!q.partId && (q.vocabulary || q.concept) ? 'word_to_meaning' : 'standard')
+        : undefined;
+      store.put('reviews', reviewId, { id: reviewId, questionId: sourceId, ...(q.partId === undefined ? {} : { partId: q.partId }), mastery: level, reviewedAt, source: 'attempt', attemptId: attempt.id,
+        ...(direction ? { direction, learningDayId: attempt.learningDayId } : {}) });
+      if (direction) planEvidence.push({ dayId: attempt.learningDayId, questionId: sourceId, partId: q.partId, direction, kind: 'review', at: reviewedAt, sourceId: reviewId });
     }
+    recordPlanEvidence(store, planEvidence);
     attempt.subjectiveScore = fromCents(Object.values(attempt.answers).reduce((n, a) => n + cents(a.selfScore ?? 0), 0));
     attempt.updatedAt = nextStamp(attempt.updatedAt || attempt.startedAt); store.put('attempts', attempt.id, attempt);
     const reviewedLeaves = [...new Set([...Object.keys(scores), ...Object.keys(verdicts), ...Object.keys(ratings)])];

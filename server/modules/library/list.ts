@@ -4,7 +4,12 @@ import { paginationFields } from '../../core/pagination.js';
 import type { Store } from '../../core/store.js';
 import { id } from '../../core/validation.js';
 
-export const documentListQuerySchema = z.object({
+export const documentStatusQuerySchema = z.object({ status: z.enum(['active', 'archived']).optional() }).strict();
+export const documentDetailQuerySchema = z.object({ includeArchived: z.enum(['true', 'false']).optional() }).strict();
+export const documentRestoreSchema = z.object({ expectedUpdatedAt: z.string().datetime({offset:true}).nullable() }).strict();
+export const documentArchiveQuerySchema = z.object({ expectedUpdatedAt: z.string().datetime({offset:true}).optional() }).strict();
+
+export const documentListQuerySchema = documentStatusQuerySchema.extend({
   ...paginationFields, search: z.string().max(1000).optional(),
   collection: z.enum(['general', 'personal', 'all']).optional(), kind: z.string().max(300).optional(),
   domainId: id.optional(), categoryId: id.optional(), tagIds: z.string().max(10000).optional(),
@@ -20,7 +25,7 @@ export function documentSelection(store: Store, input: z.infer<typeof documentLi
   const descendants = input.categoryId ? store.categoryDescendants(input.categoryId) : null;
   const tags = input.tagIds?.split(',').filter(Boolean) || [];
   for (const tag of tags) store.require('tags', tag);
-  let selected = query.selectFrom('document_read_model as d').where(expressions.booleanOrFalse(expressions.field('d.data', '_archived')), '=', 0);
+  let selected = query.selectFrom('document_read_model as d').where(expressions.booleanOrFalse(expressions.field('d.data', '_archived')), '=', input.status === 'archived' ? 1 : 0);
   if (input.collection && input.collection !== 'all') selected = selected.where(expressions.field('d.data', 'collection'), '=', input.collection);
   if (input.kind) selected = selected.where(expressions.field('d.data', 'kind'), '=', input.kind);
   if (input.format) selected = input.format === 'markdown' ? selected.where(eb => eb.or([

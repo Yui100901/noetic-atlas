@@ -3,3 +3,7 @@
 
 /* Cross-page selections remain inspectable without expanding hundreds of rows. */
 .review-selection-list {max-height:240px;overflow:auto;overflow-wrap:anywhere;padding-left:22px;}
+
+.review-tags{flex-basis:100%;min-width:0}
+.review-tags summary{cursor:pointer;color:var(--theme-link,var(--green));font-size:14px;padding:6px 0}
+.review-tags .scoped-tag-picker{margin-top:8px}

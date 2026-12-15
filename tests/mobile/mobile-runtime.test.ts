@@ -26,6 +26,10 @@ test('offline Android SQLite runtime: scoring, persistence rollback, imports and
     const response = await runtime.fetch(url, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const value = await response.json(); assert.equal(response.status, status, JSON.stringify(value)); return value;
   }
+  const deleteQuestion = async (id: string, status = 200) => {
+    const current = await call(`/api/questions/${id}`);
+    return call(`/api/questions/${id}?expectedUpdatedAt=${current.updatedAt}`, 'DELETE', undefined, status);
+  };
   const boot = await call('/api/bootstrap'); assert.equal(boot.stats.totalQuestions, publishedCount);
   assert.equal(boot.stats.favoriteCount, 0);
   assert.equal(boot.settings.reviewScheduling.strategy, 'fsrs');
@@ -72,7 +76,7 @@ test('offline Android SQLite runtime: scoring, persistence rollback, imports and
   const approved = await call('/api/questions/review', 'POST', { ids: [pending.id, pendingTwo.id], action: 'approve', confirmed: true, expectedUpdatedAt: versions });
   assert.equal(approved.count, 2); assert.ok(approved.items.every((q: any) => q.status === 'published'));
   assert.equal((await call('/api/bootstrap')).stats.totalQuestions, publishedCount + 2);
-  await call(`/api/questions/${pending.id}`, 'DELETE'); await call(`/api/questions/${pendingTwo.id}`, 'DELETE');
+  await deleteQuestion(pending.id); await deleteQuestion(pendingTwo.id);
   const bulkData = { format: 'learning-new-questions', schemaVersion: 1, questions: [
     { ...questionInput, id: 'MOBILE-BULK-ONE', title: '离线批量新增一' },
     { ...questionInput, id: 'MOBILE-BULK-TWO', title: '离线批量新增二' },
@@ -98,9 +102,9 @@ test('offline Android SQLite runtime: scoring, persistence rollback, imports and
   assert.deepEqual(new Set(setPreview.questionIds), new Set([objective.id, 'MOBILE-BULK-ONE', 'MOBILE-BULK-TWO']));
   const bulkPractice = await call('/api/quick-practice', 'POST', { questionId: 'MOBILE-BULK-ONE' }, 201);
   await call(`/api/attempts/${bulkPractice.id}/submit`, 'POST', { answers: { 'MOBILE-BULK-ONE': { value: '先保存历史快照' } } });
-  assert.equal((await call('/api/questions/MOBILE-BULK-ONE', 'DELETE', undefined, 409)).error.code, 'QUESTION_IN_PAPER');
+  assert.equal((await deleteQuestion('MOBILE-BULK-ONE', 409)).error.code, 'QUESTION_IN_PAPER');
   await call(`/api/papers/${questionSet.id}`, 'PUT', { title: questionSet.title, mode: 'manual', questionIds: [objective.id], scoring: { enabled: false } });
-  await call('/api/questions/MOBILE-BULK-ONE', 'DELETE'); await call('/api/questions/MOBILE-BULK-TWO', 'DELETE');
+  await deleteQuestion('MOBILE-BULK-ONE'); await deleteQuestion('MOBILE-BULK-TWO');
   assert.deepEqual((await call(`/api/papers/${questionSet.id}`)).questionIds, [objective.id]);
   assert.equal((await call(`/api/attempts/${bulkPractice.id}`)).questions[0].title, '离线批量新增一', 'removing original questions preserves submitted attempt content');
   await call(`/api/tags/${tag.id}`, 'DELETE'); await call(`/api/categories/${category.id}`, 'DELETE'); await call(`/api/domains/${domain.id}`, 'DELETE');
@@ -366,7 +370,7 @@ test('offline Android SQLite runtime: scoring, persistence rollback, imports and
     assert.deepEqual(durable, bytesBeforeGlobal, 'global reads preserve the preceding committed writes');
   } finally { failSave = false; }
   await call(`/api/papers/${crossPaper.id}?permanent=true`, 'DELETE');
-  await call(`/api/questions/${group.id}`, 'DELETE');
+  await deleteQuestion(group.id);
   const savesBeforeSnapshotRead = saveCount; failSave = true;
   try {
     const frozen = await call('/api/learning/questions?source=quick&kind=wrong&page=1&pageSize=10');

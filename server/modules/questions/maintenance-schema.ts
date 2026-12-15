@@ -190,7 +190,8 @@ export const updateQuestionDraftSchema = z
     baseUpdatedAt: stamp.nullable().optional(),
   })
   .strict();
-export const deleteQuestionDraftSchema = z.object({ expectedUpdatedAt: stamp }).strict();
+export const deleteQuestionSchema = z.object({ expectedUpdatedAt: stamp }).strict();
+export const deleteQuestionDraftSchema = deleteQuestionSchema;
 export const restoreQuestionRevisionSchema = z
   .object({
     expectedUpdatedAt: stamp,

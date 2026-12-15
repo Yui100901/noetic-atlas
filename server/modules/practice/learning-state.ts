@@ -14,7 +14,7 @@ export const learningQuestionKey=(sourceId:string,leafId:string)=>JSON.stringify
 /** Missing subjective grades are deliberately absent judgments. */
 export function learningJudgment(item:LearningJudgingItem):{wrong:boolean;answerState?:'incorrect'|'unanswered';verdict?:AnswerVerdict}|undefined {
   if(isSubjectiveType(item.type)){
-    const verdict=item.scoringEnabled&&item.selfScore!=null?(item.selfScore>=(item.maximumPoints??LEGACY_POINTS[item.type])?'correct':item.selfScore>0?'partial':'incorrect'):item.verdict;
+    const verdict=item.scoringEnabled&&item.maximumPoints!==0&&item.selfScore!=null?(item.selfScore>=(item.maximumPoints??LEGACY_POINTS[item.type])?'correct':item.selfScore>0?'partial':'incorrect'):item.verdict;
     if(!verdict)return;
     const wrong=verdict!=='correct';
     return {wrong,verdict,...(wrong?{answerState:'incorrect' as const}:{})};

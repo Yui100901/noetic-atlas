@@ -19,6 +19,7 @@ export const importDedupOptionsSchema = z
   .strict();
 export const importDedupPreviewSchema = z
   .object({
+    historyReservedIds: z.array(id).optional(),
     enabled: z.boolean().optional(),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     total: z.number().int().nonnegative(),

@@ -26,6 +26,7 @@ export interface ImportDedupItem {
   candidates: ImportDedupCandidate[];
 }
 export interface ImportDedupPreview {
+  historyReservedIds?: string[];
   enabled?: boolean;
   fingerprint: string;
   total: number;

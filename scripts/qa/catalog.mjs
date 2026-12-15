@@ -39,6 +39,7 @@ const browserIds = [
   'ai-workflows',
   'ai-workspace-drafts-ui',
   'analytics-ui',
+  'attempt-concurrency-ui',
   'attempt-save-safety-ui',
   'authoring-request-safety-ui',
   'authoring-ui',

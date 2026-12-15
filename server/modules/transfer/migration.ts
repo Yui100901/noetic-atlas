@@ -26,7 +26,7 @@ import { validateVocabularyPaperSnapshot } from '../practice/vocabulary-practice
 import { questionHistorySchema,validateQuestionHistory,migrateQuestionHistory } from '../questions/history-store.js';
 import { dailyPushRecordSchema, validateDailyPushConfiguration } from '../daily-push/schema.js';
 import { documentDraftSchema, validateDocumentDraftState } from '../library/document-draft-schema.js';
-import { ratingSchema, reviewCardSchema, reviewEventSchema } from '../review-scheduler/schema.js';
+import { directionSchema, ratingSchema, reviewCardSchema, reviewEventSchema } from '../review-scheduler/schema.js';
 import { mirrorReviewStudy, validateReviewImport } from '../review-scheduler/service.js';
 import { questionFeedbackSchema } from '../quality-feedback/schema.js';
 import { practiceTimingStateSchema } from '../practice/practice-timing.js';
@@ -55,7 +55,7 @@ const attemptSchema = z.object({
 });
 const studySchema = z.object({ notesMathEnabled: z.boolean().optional(), questionId: id, favorite: z.boolean(), mastery: z.number().int().min(0).max(3).nullable(), notes: z.string().max(500000), nextReviewAt: datetime.nullable(), lastReviewedAt: datetime.nullable(), wrongCount: z.number().int().nonnegative() });
 const partStudySchema = studySchema.extend({ partId: id, favorite: z.literal(false).default(false) });
-const reviewSchema = z.object({ id: id.optional(), questionId: id, partId: id.optional(), mastery: z.number().int().min(0).max(3), reviewedAt: datetime, source: z.string().max(100).default('manual'), attemptId: id.optional(), rating: ratingSchema.optional(), schedulerEventId: z.string().min(1).max(1600).optional() });
+const reviewSchema = z.object({ id: id.optional(), questionId: id, partId: id.optional(), mastery: z.number().int().min(0).max(3), reviewedAt: datetime, source: z.string().max(100).default('manual'), attemptId: id.optional(), rating: ratingSchema.optional(), schedulerEventId: z.string().min(1).max(1600).optional(), direction: directionSchema.optional(), learningDayId: id.optional() });
 const envelopeSchema = z.object({
   schemaVersion: z.literal(1), generatedAt: z.string().optional(), exportedAt: z.string().optional(),
   domains: z.array(domainSchema.extend({ id })), categories: z.array(categorySchema.extend({ id })), tags: z.array(tagSchema.extend({ id })), questions: z.array(questionSchema), documents: z.array(documentSchema.extend({ _archived: z.boolean().optional() })), papers: z.array(paperSchema),

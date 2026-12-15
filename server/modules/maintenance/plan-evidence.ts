@@ -2,6 +2,7 @@ import type { Store } from '../../core/store.js';
 import type { LearningDay } from '../../../shared/models/learning-plan.js';
 import type { ReviewDirection } from '../../../shared/models/adaptive-review.js';
 import { recordPlanEvidence, type PlanEvidence } from '../learning-plans/progress.js';
+import { survivingPlanReviews } from '../learning-plans/review-evidence.js';
 import type { LearningResult } from '../practice/learning-results.js';
 
 /** A task stores its first completion. Recheck surviving evidence after a
@@ -17,22 +18,13 @@ export function restorePeerPlanEvidence(store: Store, ids: ReadonlySet<string>) 
     if (task) questionIds.add(task.questionId);
   }
   if (!questionIds.size) return;
-  const evidence: PlanEvidence[] = [];
-  const dayIds = new Map(
-    db
-      .all(
-        db.query
-          .selectFrom('attempts')
-          .select('id')
-          .select(x.field<string>('data', 'learningDayId').as('dayId')),
-      )
-      .map((row) => [row.id, row.dayId]),
-  );
+  const evidence: PlanEvidence[] = survivingPlanReviews(store, questionIds);
   const surviving = db.query
     .selectFrom('learning_results')
     .select('id')
     .select([
       x.field<string>('data', 'submittedAt').as('at'),
+      x.field<string>('data', 'learningDayId').as('dayId'),
       x.field<string>('data', 'items').as('items'),
       x.field<ReviewDirection | null>('data', 'vocabularyDirection').as('direction'),
     ])
@@ -57,7 +49,7 @@ export function restorePeerPlanEvidence(store: Store, ids: ReadonlySet<string>) 
     );
   for (const row of db.all(surviving)) {
     const items = JSON.parse(row.items) as LearningResult['items'];
-    const dayId = dayIds.get(row.id);
+    const dayId = row.dayId;
     for (const item of items)
       if (item.answered && questionIds.has(item.sourceQuestionId || item.id))
         evidence.push({
@@ -69,25 +61,6 @@ export function restorePeerPlanEvidence(store: Store, ids: ReadonlySet<string>) 
           at: row.at,
           sourceId: row.id,
         });
-  }
-  for (const row of db.all(
-    db.query
-      .selectFrom('reviews')
-      .select('data')
-      .where(x.valueInJson(x.field('data', 'questionId'), [...questionIds])),
-  )) {
-    const review = JSON.parse(row.data);
-    const event = review.schedulerEventId
-      ? store.get<{ direction: ReviewDirection }>('review_events', review.schedulerEventId)
-      : undefined;
-    evidence.push({
-      questionId: review.questionId,
-      partId: review.partId,
-      direction: event?.direction || 'standard',
-      kind: 'review',
-      at: review.reviewedAt,
-      sourceId: review.schedulerEventId || review.id,
-    });
   }
   evidence.sort(
     (a, b) => Date.parse(a.at) - Date.parse(b.at) || a.sourceId.localeCompare(b.sourceId),

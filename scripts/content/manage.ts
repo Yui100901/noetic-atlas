@@ -19,12 +19,15 @@ import { assetRecordSchema } from '../../server/modules/assets/schema.js';
 import type { Question } from '../../shared/models/types.js';
 import { paperExportDocument } from '../../server/modules/transfer/exports.js';
 import { enrichKnowledgePack } from '../../shared/questions/knowledge-tags.js';
+import { auditReversePrompts } from './vocabulary/check-reverse.js';
+import { prepareEnglishReverse } from '../../shared/questions/english-reverse.js';
 import { vocabularyPromptIsSafe } from '../../shared/questions/vocabulary.js';
 import {
   buildDataPackage,
   readDataPackage,
   type DataPackageFile,
   type DataPackagePayload,
+  type OpenedDataPackage,
 } from '../../shared/packages/data-package.js';
 import { detachQuestionLinks } from '../../server/modules/sharing/export-content.js';
 import { sharePackageSchema } from '../../server/modules/sharing/schema.js';
@@ -189,7 +192,7 @@ export function validatePack(raw: any) {
     domains: domainRecords,
     categories: [...categories.values()],
     tags: [...tags.values()],
-    questions,
+    questions: prepareEnglishReverse(questions),
     documents: [],
     papers: [] as StoredPaper[],
     assets: (raw.assets || []).map((a: any) => assetRecordSchema.parse(a)),
@@ -213,7 +216,7 @@ export function validatePack(raw: any) {
     )
       throw new Error('Invalid content paper: ' + paper.id);
     // New catalog sets must freeze the exact source questions. Only shared
-    // deterministic normalization (blank markers and knowledge tags) may alter
+    // deterministic normalization (markers, tags and generated reverse hints) may alter
     // that version; never silently replace an author's different answer.
     if (
       canonical(paper.snapshot.map(normalizeQuestionBlankStems)) !==
@@ -341,12 +344,69 @@ export async function buildContentCatalogPackage(
   packs: Array<{ name: string; data: any }>,
   extraFiles: DataPackageFile[] = [],
 ): Promise<Uint8Array> {
+  return (await assembleContentCatalog(packs, extraFiles)).bytes;
+}
+
+/** Compare the actual ZIP with source identities. An independently generated
+ * Markdown attachment alone cannot restore an importable wordlist. */
+export function verifyCatalogCoverage(
+  opened: OpenedDataPackage,
+  packs: Array<{ name: string; data: any }>,
+) {
+  for (const { name, data } of packs) {
+    const missing = new Set<string>(data.questions.map((q: Question) => q.id));
+    const paperIds = new Set<string>();
+    const wordlists = new Map(wordlistPapers(data).map((paper) => [paper.id, paper.questionIds]));
+    for (const part of opened.payloads) {
+      if (!part.path.startsWith(`data/${name}/`)) continue;
+      const { questions, papers } = part.data as { questions: Question[]; papers: StoredPaper[] };
+      if (!questions.length || questions.length > 500)
+        throw new Error('题目分片数量错误：' + part.path);
+      const localIds = new Set<string>();
+      for (const { id } of questions) {
+        if (!missing.delete(id)) throw new Error('分片题号重复或未知：' + id);
+        localIds.add(id);
+      }
+      for (const paper of papers) {
+        if (paperIds.has(paper.id)) throw new Error('分片题集重复：' + paper.id);
+        paperIds.add(paper.id);
+        if (
+          paper.questionCount !== paper.questionIds.length ||
+          paper.snapshot.length !== paper.questionIds.length ||
+          paper.questionIds.some((id, i) => !localIds.has(id) || paper.snapshot[i]?.id !== id)
+        )
+          throw new Error('分片题集引用不完整：' + paper.id);
+        const expected = wordlists.get(paper.id);
+        if (expected) {
+          if (
+            JSON.stringify(expected) !== JSON.stringify(paper.questionIds) ||
+            !opened.files.has(`wordlists/${name}/${paper.id}.md`)
+          )
+            throw new Error('自动词表与源题不一致：' + paper.id);
+          wordlists.delete(paper.id);
+        }
+      }
+    }
+    if (missing.size || wordlists.size)
+      throw new Error(`${name} 打包缺少 ${missing.size} 题、${wordlists.size} 份自动词表`);
+  }
+}
+
+async function assembleContentCatalog(
+  packs: Array<{ name: string; data: any }>,
+  extraFiles: DataPackageFile[],
+) {
   const payloads: DataPackagePayload[] = [],
     files = [...extraFiles];
   for (const pack of packs) {
     const papers = wordlistPapers(pack.data);
-    for (let start = 0; start < pack.data.questions.length; start += 500) {
-      const questions = pack.data.questions
+    // Pack complete 100-word lists first. Only the final list may be
+    // shorter, so slicing at 500 cannot straddle a wordlist boundary.
+    const words = papers.flatMap((paper) => paper.snapshot);
+    const wordIds = new Set(words.map((q: Question) => q.id));
+    const ordered = [...words, ...pack.data.questions.filter((q: Question) => !wordIds.has(q.id))];
+    for (let start = 0; start < ordered.length; start += 500) {
+      const questions = ordered
         .slice(start, start + 500)
         .map((q: Question) => detachQuestionLinks(q, new Set<string>(), 'search'));
       const ids = new Set(questions.map((q: Question) => q.id));
@@ -371,7 +431,15 @@ export async function buildContentCatalogPackage(
       });
     }
   }
-  return buildDataPackage({ kind: 'share', title: '认知星图可选学习内容', payloads, files });
+  const bytes = await buildDataPackage({
+    kind: 'share',
+    title: '认知星图可选学习内容',
+    payloads,
+    files,
+  });
+  const opened = await readDataPackage(bytes);
+  verifyCatalogCoverage(opened, packs);
+  return { bytes, opened };
 }
 async function loadPacks(selected: string[]) {
   const directory = join(root, 'data/content-packs');
@@ -384,11 +452,17 @@ async function loadPacks(selected: string[]) {
   if (!files.length || selected.some((name) => !files.includes(name + '.json')))
     throw new Error('Unknown or missing content pack');
   return Promise.all(
-    files.map(async (name) => ({
-      name: name.slice(0, -5),
-      file: join(directory, name),
-      data: validatePack(JSON.parse(await readFile(join(directory, name), 'utf8'))),
-    })),
+    files.map(async (name) => {
+      const file = join(directory, name);
+      const raw = JSON.parse(await readFile(file, 'utf8'));
+      const data = validatePack(raw);
+      return {
+        name: name.slice(0, -5),
+        file,
+        data,
+        reverseReview: auditReversePrompts(raw.questions, data.questions),
+      };
+    }),
   );
 }
 export async function main(args = process.argv.slice(2)) {
@@ -522,13 +596,10 @@ sources/*.json记录原始来源、版本、哈希与覆盖；licenses/与source
         ),
       ),
     });
-    const zip = Buffer.from(
-      await buildContentCatalogPackage(
-        packs,
-        bundleFiles.map((file) => ({ path: file.name, bytes: file.data })),
-      ),
+    const { bytes: zip, opened } = await assembleContentCatalog(
+      packs,
+      bundleFiles.map((file) => ({ path: file.name, bytes: file.data })),
     );
-    const opened = await readDataPackage(zip);
     // This directory is inspection staging; only the ZIP is a user import file.
     for (const [path, bytes] of opened.files) {
       const target = resolve(output, path);
@@ -579,7 +650,17 @@ sources/*.json记录原始来源、版本、哈希与覆盖；licenses/与source
       store.db.close();
     }
   }
-  console.log(JSON.stringify({ mode, packs: summaries }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        mode,
+        packs: summaries,
+        reverseReview: packs.map(({ name, reverseReview }) => ({ name, ...reverseReview })),
+      },
+      null,
+      2,
+    ),
+  );
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
   main().catch((error) => {

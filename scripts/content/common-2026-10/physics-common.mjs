@@ -1,4 +1,4 @@
-import { single as s, multi as m, judge as t, blank as f, short as q } from './common-builder.mjs';
+import { finalizeCommonGroups, single as s, multi as m, judge as t, blank as f, short as q } from './common-builder.mjs';
 const core = row => ({ ...row, frequency:3 });
 const symbol = row => ({ ...row, blanks: row.blanks.map(blank => ({ ...blank, caseSensitive: true })) });
 export const physicsCommon={id:'physics-common-202610',domainId:'physics',title:'物理常用考点：定量关系、实验辨析与适用条件',groups:[
@@ -113,3 +113,4 @@ q('用1 s⁻¹表示单位时，为什么仍需说明是在谈频率、衰变活
 q('某同学把实验平均值写出很多小数位，为什么这并不自动提高测量可信度？','可信度取决于校准、测量不确定度、方法和数据处理，数字位数需与分辨能力及不确定度相匹配。','额外小数位可能只是计算器输出。重复、误差来源与系统修正需要证据，不能用排版精细代替测量质量。',2),
 ]},
 ]};
+physicsCommon.groups = finalizeCommonGroups(physicsCommon.id, physicsCommon.groups);

@@ -53,8 +53,8 @@ export function PdfSourceReader({
     if (file.url)
       void (async () => {
         try {
-          const pdfjs = await import('pdfjs-dist'),
-            worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+          const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs'),
+            worker = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
           pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
           const base = new URL(import.meta.env.BASE_URL, document.baseURI);
           const load = pdfjs.getDocument({

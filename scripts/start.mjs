@@ -103,7 +103,8 @@ try {
   ].find((p) => p && existsSync(p));
   const dependenciesMissing = [
     'node_modules/fastify/package.json',
-    'node_modules/pdfjs-dist/build/pdf.mjs',
+    'node_modules/pdfjs-dist/legacy/build/pdf.mjs',
+    'node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs',
   ].some((p) => !existsSync(resolve(projectRoot, p)));
   if (dependenciesMissing) {
     if (!npm) throw new Error('缺少运行依赖且未找到npm，请先执行npm ci。');

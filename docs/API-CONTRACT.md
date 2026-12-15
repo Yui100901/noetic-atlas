@@ -111,7 +111,7 @@ Question与QuestionPart支持可选`gradingRequirements`：仅short_answer／ess
 
 返回`query、type、sort、includeUnpublished、page、pageSize、total、totalAll、counts、items、scope`。counts按所有类型计算，不随所选type变化；total为当前类型命中量，totalAll为合计。items只含当前页的key/type/id/title/excerpt/href/description、matchIn、domainIds及可选状态、原题／小题、更新时间。matchIn为title/id/content/reference；reference可匹配答案解析，响应只提供安全题干摘要及匹配标识，不返回参考答案全文。组合小题归原题结果，笔记按整题和小题独立；领域、分类、标签href指向题库筛选。
 
-默认排除归档和未发布题目，显式includeUnpublished=true可加入pending/draft题及对应笔记，不加入archived。PDF仅元数据，Markdown可检索正文，scope说明覆盖范围；AI配置、密钥、历史作答、编辑草稿和附件字节不建索引。搜索使用独立可重建`search_read_model`和`search_projection_pending`，源变更触发脏标记，按现有投影规则更新派生数据；不修改源记录。完整JSON迁移从源内容重建，SQLite／Android恢复丢弃外来索引和触发器后重建，独立版本为`search_projection_version=1`。接口遵守考试访问锁定和统一安全头。
+默认排除归档和未发布题目，显式includeUnpublished=true可加入pending/draft题及对应笔记，不加入archived。PDF仅元数据，Markdown可检索正文，scope说明覆盖范围；AI配置、密钥、历史作答、编辑草稿和附件字节不建索引。搜索使用独立可重建`search_read_model`和`search_projection_pending`，源变更触发脏标记，按现有投影规则更新派生数据；不修改源记录。完整JSON迁移从源内容重建，SQLite／Android恢复丢弃外来索引和触发器后重建，独立版本为`search_projection_version=2`，旧索引升级时自动从原文重建。接口遵守考试访问锁定和统一安全头。
 
 ## 学习统计与周报
 

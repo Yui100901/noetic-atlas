@@ -57,9 +57,16 @@ try {
   let navigation = 0;
   const readerHref = (id, query = '') => '#/papers/' + paperId + '/questions/' + encodeURIComponent(id) + query;
   const go = async path => { await page.goto(origin + '/?paper-reader-ui=' + ++navigation + (path.startsWith('#') ? path : '#/' + path)); await page.waitForLoadState('networkidle'); };
-  // The reader shell can appear before its deferred Markdown chunk. Wait for
-  // rendered content, not its status placeholder, before snapshot assertions.
-  const waitReader = async id => { await page.locator('.paper-question-page .question-viewer-reading .markdown:not([role="status"])').first().waitFor(); assert.equal(decodeURIComponent(new URL(page.url()).hash.split('?')[0]), decodeURIComponent(readerHref(id))); assert.equal(await page.getByRole('dialog').count(), 0); };
+  // The URL may already point to the next question while the previous
+  // Markdown and note field are still mounted. Wait for this snapshot.
+  const waitReader = async id => {
+    const stem = id === 'READER-GROUP::sum' ? '数组之和为' :
+      id === 'READER-GROUP::const' ? 'const 数组元素' : '快照题干 ' + id;
+    await page.locator('.paper-question-page .question-viewer-reading .markdown:not([role="status"])')
+      .filter({ hasText: stem }).first().waitFor();
+    assert.equal(decodeURIComponent(new URL(page.url()).hash.split('?')[0]), decodeURIComponent(readerHref(id)));
+    assert.equal(await page.getByRole('dialog').count(), 0);
+  };
   const nav = () => page.getByRole('navigation', { name: '题集阅读导航', exact: true }).first();
   const previous = () => nav().locator('a,button').filter({ hasText: /^上一题/ });
   const next = () => nav().locator('a,button').filter({ hasText: /下一题/ });

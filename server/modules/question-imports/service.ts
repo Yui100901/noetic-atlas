@@ -11,6 +11,7 @@ import {
   importQuestionContent,
   importQuestionFeatures,
   importTokenScore,
+  vocabularySimilarity,
 } from '../../../shared/questions/import-dedup.js';
 import type { ImportIndexRow } from '../../database/import-projections.js';
 import { type Store, makeId, now, nextStamp } from '../../core/store.js';
@@ -261,8 +262,8 @@ export function previewQuestionImport(
         const ids = new Set<string>();
         if (question.id && byId.has(question.id)) ids.add(question.id);
         for (const bucket of [
-          prompt.get(feature.promptHash),
-          titles.get(feature.titleKey),
+          question.vocabulary ? undefined : prompt.get(feature.promptHash),
+          question.vocabulary ? undefined : titles.get(feature.titleKey),
           feature.vocabKey ? words.get(feature.vocabKey) : undefined,
         ])
           for (const row of (bucket || [])
@@ -290,6 +291,23 @@ export function previewQuestionImport(
               !sharesDomain(incomingDomains[index]!, localDomains.get(id) || new Set()))
           )
             continue;
+          // Also guard legacy index rows: v1 included general-purpose tokens
+          // for words and may still produce hits from a non-vocabulary query.
+          if (question.vocabulary || row.vocab_key.startsWith('word:')) {
+            if (!question.vocabulary || feature.vocabKey !== row.vocab_key) continue;
+            const other = store.get<Question>('questions', id)?.vocabulary;
+            if (other) {
+              compared++;
+              candidates.push({
+                id,
+                title: row.title,
+                type: row.type as Question['type'],
+                status: row.status as Question['status'],
+                ...vocabularySimilarity(question.vocabulary, other),
+              });
+            }
+            continue;
+          }
           compared++;
           const samePrompt = row.prompt_hash === feature.promptHash,
             sameTitle = row.title_key === feature.titleKey,
@@ -324,8 +342,8 @@ export function previewQuestionImport(
         }
         const batchIndices = new Set<number>();
         for (const map of [
-          [incomingPrompt, feature.promptHash],
-          [incomingTitle, feature.titleKey],
+          [incomingPrompt, question.vocabulary ? '' : feature.promptHash],
+          [incomingTitle, question.vocabulary ? '' : feature.titleKey],
           [incomingWord, feature.vocabKey],
         ] as const)
           if (map[1])
@@ -345,15 +363,22 @@ export function previewQuestionImport(
           )
             continue;
           const other = features[prior]!;
+          const previous = questions[prior]!.vocabulary;
+          if ((question.vocabulary || previous) && feature.vocabKey !== other.vocabKey) continue;
           compared++;
+          const wordMatch =
+            question.vocabulary && previous
+              ? vocabularySimilarity(question.vocabulary, previous)
+              : undefined;
           const score =
-            feature.promptHash === other.promptHash
+            wordMatch?.score ??
+            (feature.promptHash === other.promptHash
               ? 100
               : feature.vocabKey && feature.vocabKey === other.vocabKey
                 ? 96
                 : feature.titleKey === other.titleKey
                   ? 90
-                  : importTokenScore(feature.tokens, other.tokens);
+                  : importTokenScore(feature.tokens, other.tokens));
           if (score >= 65)
             candidates.push({
               id: `batch:i-${prior}`,
@@ -362,7 +387,7 @@ export function previewQuestionImport(
               type: questions[prior]!.type,
               status: 'pending',
               score,
-              reason: '与本批前面的题目相近，请核对内容',
+              reason: wordMatch?.reason || '与本批前面的题目相近，请核对内容',
             });
         }
         item.candidates = candidates

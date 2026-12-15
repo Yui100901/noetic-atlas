@@ -1,5 +1,5 @@
 /** Original grammar and reading applications; no vocabulary headwords added. */
-import { writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
+import { finalizeCommonGroups, writeCommonPack, single as s, multi as m, judge as t, blank as f, short as a } from './common-builder.mjs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 const core = row => ({ ...row, frequency: 3 });
@@ -37,7 +37,7 @@ export const english = {
       ['British Council：动词后接-ing或不定式', 'https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2/verbs-followed-ing-or-infinitive'],
       ['British Council：-ing与不定式改变含义', 'https://learnenglish.britishcouncil.org/free-resources/grammar/b1-b2/verbs-followed-ing-or-infinitive-change-meaning'],
     ], questions: [
-      core(s('报告尚未寄出，说明天会寄出：The report ___ tomorrow.', ['will be sent', 'will sent', 'will be send', 'will sending'], 'A', '将来时被动需要will be加过去分词sent。其他项分别缺be、误用原形或混用进行形式；动作承受者report是句子主语。', 1)),
+      core(s('报告尚未寄出，说明天会寄出：The report ___ tomorrow.', ['will be sent', 'will sent', 'will be send', 'will sending'], 'A', '将来时被动需要will be加过去分词sent。其他项存在缺be、误用原形或混用进行形式的问题；动作承受者report是句子主语。', 1)),
       s('强调到下午三点之前会完成：By three this afternoon, we ___ the checks.', ['finish yesterday', 'will have finished', 'have finishing', 'had finish'], 'B', 'will have finished是将来完成结构，用于从未来时间点回看此前完成的动作。by给出完成期限；其余形式不能表达题设时间关系或本身不规范。', 2),
       core(s('反事实地谈过去未发生的事：If we had left earlier, we ___ the train.', ['will catch', 'catch', 'would have caught', 'would catching'], 'C', '过去反事实条件句常用if加过去完成时，主句用would have加过去分词。不是对实际已经赶上列车作陈述，也不是普通将来预测。', 2)),
       s('表示对已经发生的疏忽提出后悔建议：You ___ the address before leaving.', ['should check yesterday now', 'must checking', 'should have check', 'should have checked'], 'D', 'should have checked通常表示过去本该核对而没有核对。have后需要过去分词；should check更常给当前或未来建议，不能自动表达题设的过去反思。', 2),
@@ -86,4 +86,5 @@ export const english = {
     ] },
   ],
 };
+english.groups = finalizeCommonGroups(english.id, english.groups);
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) console.log(await writeCommonPack(english));

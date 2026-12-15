@@ -140,6 +140,13 @@ try {
   await label('试填逆向答案').fill('ねこ');
   await preview().getByRole('button', { name: '试判答案', exact: true }).click();
   await preview().getByText('匹配：本答案将判为正确', { exact: true }).waitFor();
+  const reverseTab = preview().getByRole('tab', { name: '看义想词', exact: true });
+  await reverseTab.press('Home');
+  await preview().getByRole('button', { name: '展开预览答案与解析', exact: true }).click();
+  await preview().getByRole('tab', { name: '看词想义', exact: true }).press('End');
+  assert.equal(await reverseTab.getAttribute('aria-selected'), 'true');
+  assert.doesNotMatch(await preview().innerText(), /猫|ねこ|neko|本答案将判为|收起预览答案/);
+  assert.equal(await label('试填逆向答案').inputValue(), '');
   await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
   assert.ok(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),

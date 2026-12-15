@@ -202,3 +202,25 @@ test('search input validates page sizes, query length and token bounds while acc
   for (const input of [{ q: 'a'.repeat(101) }, { q: 'a b c d e f g h i' }, { pageSize: 15 }, { type: 'unknown' }, { sort: 'sql' }, { includeUnpublished: true }, { extra: true }]) assert.throws(() => searchQuerySchema.parse(input));
   assert.equal(searchQuerySchema.parse({ q: '  %_\'  ' }).q, "%_'");
 });
+
+test('comparisons, generic type arguments and metadata survive new and rebuilt search indexes', t => {
+  const { store, question, search } = fixture(t);
+  const bodyMarkdown = '当 a < b 时使用归并排序，当 c > d 时改用堆排序。 `Promise<OrderItem>` 和 List<Object>，metadata:项目编号。';
+  store.put('documents', 'doc-one', { id: 'doc-one', title: '比较式', format: 'markdown', bodyMarkdown });
+  store.put('questions', question.id, { ...question, stemMarkdown: '当 x < 4 且整数非负时，y > 6 是否必定成立？' });
+  const check = () => {
+    for (const q of ['归并排序', 'OrderItem', '项目编号', 'List<Object>']) assert.equal(search(q).counts.document, 1, q);
+    assert.equal(search('整数非负').counts.question, 1);
+    assert.match(search('堆排序').items[0].excerpt, /a < b 时使用归并排序.*c > d/);
+  };
+  check();
+  const db = store.db;
+  db.run(db.query.updateTable('metadata').set({ value: '1' }).where('key', '=', 'search_projection_version'));
+  db.run(db.query.updateTable('search_read_model').set({ search_text: '', content_key: '', content: '' }));
+  assert.equal(db.projections.initialize(), true);
+  db.projections.refreshAll();
+  check();
+  assert.equal(db.projections.initialize(), false);
+  assert.equal(searchPlain('a<b 且 c>d <b>加粗</b> metadata:编号 data:image/png;base64,AABB'), 'a<b 且 c>d 加粗 metadata:编号');
+  assert.equal(searchPlain('正文<object data="file">嵌入</object>结束'), '正文 结束');
+});

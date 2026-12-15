@@ -17,3 +17,9 @@
 运行 `node --import tsx --test tests/practice/vocabulary-set-practice.test.ts tests/practice/history-direction.test.ts` 验证整集方向、防泄题、客观判定、原题统计、迁移、分享与导出。运行 `python scripts/content/vocabulary/test_romanization.py` 验证假名转写规则。内容补充仍应根据来源和学习反馈修订；源数据许可不替代内容准确性核验。
 
 词卡专用编辑、匹配规则和数据库批量规范化统一见[开发与维护](../../../docs/开发与维护.md#语言词卡维护)、[使用说明书](../../../docs/使用说明书.md#下载导入与审核)。
+
+## 同提示词卡验收
+
+运行 `node --import tsx scripts/content/vocabulary/check-reverse.ts /path/to/english.zip` 可跨分片检查分享包，也可传入源包 JSON。报告列出含答案不相交卡片的原始组（`original`）、按当前规则处理后仍有歧义的组（`unresolved`）及暂停逆向、待作者复核的词卡（`disabledForReview`）。`npm run content:validate` 也在 `reverseReview` 中按源包输出这三项。检查不会修改输入文件。
+
+对保留原始提示和默认判定规则的英语 WordNet 词卡，打包和新开逆向练习时均采用复核过的拼写表。其他词用中文区别提示、常用搭配或能区分同组词的字数和单个字母提示。不能生成安全提示时暂停该卡的逆向练习。已有题集的快照、历史作答和个人修订保留原样。设置环境变量 `NOETIC_ENGLISH_ZIP` 指向仓库外的 1.0 英语 ZIP，可运行 `node --import tsx --test tests/content/english-reverse.test.ts` 验证全量题包。

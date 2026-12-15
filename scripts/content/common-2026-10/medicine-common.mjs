@@ -1,4 +1,4 @@
-import { single as s, multi as m, judge as t, blank as f, short as q } from './common-builder.mjs';
+import { finalizeCommonGroups, single as s, multi as m, judge as t, blank as f, short as q } from './common-builder.mjs';
 const core=row=>({...row,frequency:3});
 export const medicineCommon={id:'medicine-common-202610',domainId:'medicine-pharmacy',title:'医学药学常用基础：人体功能、免疫与证据阅读',groups:[
 {id:'body-systems',name:'循环、呼吸、消化与内环境',sources:[
@@ -84,3 +84,4 @@ q('某药浓度达到峰值时临床效应未达到峰值，这是否必然说�
 q('为什么“同一有效成分”与“任何制剂、任何给药方式都完全一样”不是同一命题？','剂型、释放特征、辅料、吸收和适用方式可影响暴露与使用条件；产品等效与互换需相应证据和正式信息。','识别活性成分有助于理解药物，但不能绕过剂型、说明书和专业判断。该题不建议自行更换或改变药品使用方式。',2),
 ]},
 ]};
+medicineCommon.groups = finalizeCommonGroups(medicineCommon.id, medicineCommon.groups);

@@ -21,3 +21,9 @@ npm run content:domains -- --output artifacts/domain-packs/common-20261024
 ```
 
 默认领域导出只包含已发布通用题，接收方分享导入仍默认待审核。`data/`、`artifacts/`与`test-results/`继续被Git忽略，软件空安装配置不变。审批报告与备份路径属于本地维护信息，只写入`test-results/`。
+
+## 选项位置验收
+
+题录导出时按目录名固定随机种子，分别在单选、两项正确和三项正确的题目中平衡答案位置与组合。每个位置及每种组合的出现次数之差最多为 1。连续四题相同或长度 2 至 4 的序列重复三轮会触发校验错误。运行 `node --import tsx --test tests/content/common-choices.test.ts` 可直接检查全部题录；设置 `NOETIC_ENGLISH_ZIP`、`NOETIC_COMPUTER_ZIP` 可同时检查仓库外的两个 1.0 题包。
+
+已有库中的这批四选项题在新建作答时重新安排位置，答案、解析中的选项引用和计分标准随本次作答一起保存。手写答案、其他批次题目、已保存的题集和历史答卷沿用原有内容。

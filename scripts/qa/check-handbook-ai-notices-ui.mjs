@@ -35,6 +35,13 @@ try{
  await page.setViewportSize({width:390,height:844});await capture('manual-mobile');await go('');await card.locator('[data-week-metric="answers"]').waitFor();await capture('dashboard-mobile');
  await page.setViewportSize({width:1440,height:1000});await page.getByRole('link',{name:'查看用户使用手册',exact:true}).click();await page.getByRole('navigation',{name:'手册目录'}).waitFor();
  await page.reload();await page.getByRole('navigation',{name:'手册目录'}).waitFor();assert.deepEqual(external,[]);checks.push('相关规则文档在应用内切换并返回，顶部帮助入口有效；390px布局、刷新和内置阅读无外网请求');
+ await go('help?doc='+encodeURIComponent('docs/题库内容与来源.md'));
+ await search().fill('日期段中的题量');
+ await page.getByRole('heading',{name:'引言',exact:true}).waitFor();
+ assert.match(await page.locator('.handbook-content').innerText(),/不表示软件初装包含这些题目/);
+ await page.getByRole('navigation',{name:'手册目录'}).getByRole('button',{name:'引言',exact:true}).click();
+ assert.equal(await search().inputValue(),'');
+ checks.push('题库说明的导言可搜索、阅读并从目录定位');
  await page.setViewportSize({width:1440,height:1000});
  const aiLinks=()=>page.locator('a[href="#/settings?tab=ai"]');
  const routes=['questions/EDIT-S/edit','questions/EDIT-S','papers/new/ai','sharing?tab=import','sharing?tab=documents','analytics?tab=ai&mode=all'];

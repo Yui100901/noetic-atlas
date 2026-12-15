@@ -372,23 +372,13 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
 export function VocabularyPreview({ question }: { question: QuestionInput }) {
   const vocabulary = question.vocabulary ? normalizeVocabularyData(question.vocabulary) : undefined;
   const [reverse, setReverse] = useState(false);
-  const [answerOpen, setAnswerOpen] = useState(false);
-  const [trial, setTrial] = useState('');
-  const [tested, setTested] = useState(false);
   const tabId = useId();
-  const metadata = JSON.stringify(vocabulary);
-  useEffect(() => {
-    setAnswerOpen(false);
-    setTested(false);
-    setTrial('');
-  }, [reverse, metadata]);
   useEffect(() => {
     if (vocabulary?.reverseEnabled === false) setReverse(false);
   }, [vocabulary?.reverseEnabled]);
   if (!vocabulary) return null;
   const reverseUnavailable = vocabulary.reverseEnabled === false;
   const isReverse = reverse && !reverseUnavailable;
-  const errors = vocabularyIssues(vocabulary).filter((issue) => issue.severity === 'error');
   const switchTab = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
@@ -431,97 +421,125 @@ export function VocabularyPreview({ question }: { question: QuestionInput }) {
         </button>
       </div>
       {reverseUnavailable && <p className="muted">此卡已关闭逆向练习。</p>}
-      <div
-        className="vocabulary-preview-body form-stack"
-        id={`${tabId}-panel`}
-        role="tabpanel"
-        aria-labelledby={`${tabId}-${isReverse ? 'reverse' : 'forward'}`}
-      >
-        {isReverse ? (
-          <>
-            <p className="section-label">根据独立释义回忆原词卡中的词语</p>
-            <p className="vocabulary-preview-prompt">
-              {vocabulary.meaningPrompt || '尚未填写独立释义提示。'}
-            </p>
-            <Field label="试填逆向答案" hint="试判按本卡收录的词形和匹配规则执行。">
-              <input
-                value={trial}
-                maxLength={1000}
-                onChange={(event) => {
-                  setTrial(event.target.value);
-                  setTested(false);
-                }}
-              />
-            </Field>
-            <div className="vocabulary-editor-actions">
-              <button
-                type="button"
-                className="button"
-                disabled={!!errors.length || !trial.length}
-                onClick={() => setTested(true)}
-              >
-                试判答案
-              </button>
-              {tested && (
-                <span
-                  role="status"
-                  className={`vocabulary-match-result ${previewVocabularyMatch(vocabulary, trial) ? 'correct' : 'incorrect'}`}
-                >
-                  {previewVocabularyMatch(vocabulary, trial)
-                    ? '匹配：本答案将判为正确'
-                    : '未匹配：本答案将判为错误'}
-                </span>
-              )}
-            </div>
-            {!!errors.length && (
-              <p className="notice error">请先修正上方词卡校验问题，再试判逆向答案。</p>
-            )}
-          </>
-        ) : (
-          <QuestionContent questionType="short_answer">
-            {question.stemMarkdown || vocabulary.headword || '尚未填写词条。'}
-          </QuestionContent>
-        )}
-        <button
-          type="button"
-          className="button"
-          aria-expanded={answerOpen}
-          onClick={() => setAnswerOpen(!answerOpen)}
-        >
-          {answerOpen ? '收起预览答案' : '展开预览答案与解析'}
-        </button>
-        {answerOpen && (
-          <div className="vocabulary-preview-answer form-stack">
-            {isReverse && (
-              <p>
-                <strong>目标词语：</strong>
-                {vocabulary.headword}
-              </p>
-            )}
-            <VocabularyPronunciation vocabulary={vocabulary} />
-            <div>
-              <p className="section-label">参考答案</p>
-              <QuestionContent>{question.answerMarkdown || '尚未填写参考答案。'}</QuestionContent>
-            </div>
-            {!!question.explanationMarkdown.trim() && (
-              <div>
-                <p className="section-label">详细解析</p>
-                <QuestionContent>{question.explanationMarkdown}</QuestionContent>
-              </div>
-            )}
-            <QuestionGradingRequirements
-              title={
-                isReverse ? reverseCardGradingTitle(question) : forwardCardGradingTitle(question)
-              }
-              value={
-                isReverse
-                  ? reverseCardGradingRequirements({ ...question, vocabulary })
-                  : question.gradingRequirements
-              }
-            />
-          </div>
-        )}
-      </div>
+      <VocabularyPreviewPanel
+        key={JSON.stringify([isReverse, vocabulary])}
+        question={question}
+        vocabulary={vocabulary}
+        isReverse={isReverse}
+        tabId={tabId}
+      />
     </section>
+  );
+}
+
+// Remount only the panel on a direction or card change. The tab keeps focus,
+// and the new prompt can never be committed with the previous answer visible.
+function VocabularyPreviewPanel({
+  question,
+  vocabulary,
+  isReverse,
+  tabId,
+}: {
+  question: QuestionInput;
+  vocabulary: VocabularyData;
+  isReverse: boolean;
+  tabId: string;
+}) {
+  const [answerOpen, setAnswerOpen] = useState(false);
+  const [trial, setTrial] = useState('');
+  const [tested, setTested] = useState(false);
+  const errors = vocabularyIssues(vocabulary).filter((issue) => issue.severity === 'error');
+  return (
+    <div
+      className="vocabulary-preview-body form-stack"
+      id={`${tabId}-panel`}
+      role="tabpanel"
+      aria-labelledby={`${tabId}-${isReverse ? 'reverse' : 'forward'}`}
+    >
+      {isReverse ? (
+        <>
+          <p className="section-label">根据独立释义回忆原词卡中的词语</p>
+          <p className="vocabulary-preview-prompt">
+            {vocabulary.meaningPrompt || '尚未填写独立释义提示。'}
+          </p>
+          <Field label="试填逆向答案" hint="试判按本卡收录的词形和匹配规则执行。">
+            <input
+              value={trial}
+              maxLength={1000}
+              onChange={(event) => {
+                setTrial(event.target.value);
+                setTested(false);
+              }}
+            />
+          </Field>
+          <div className="vocabulary-editor-actions">
+            <button
+              type="button"
+              className="button"
+              disabled={!!errors.length || !trial.length}
+              onClick={() => setTested(true)}
+            >
+              试判答案
+            </button>
+            {tested && (
+              <span
+                role="status"
+                className={`vocabulary-match-result ${previewVocabularyMatch(vocabulary, trial) ? 'correct' : 'incorrect'}`}
+              >
+                {previewVocabularyMatch(vocabulary, trial)
+                  ? '匹配：本答案将判为正确'
+                  : '未匹配：本答案将判为错误'}
+              </span>
+            )}
+          </div>
+          {!!errors.length && (
+            <p className="notice error">请先修正上方词卡校验问题，再试判逆向答案。</p>
+          )}
+        </>
+      ) : (
+        <QuestionContent questionType="short_answer">
+          {question.stemMarkdown || vocabulary.headword || '尚未填写词条。'}
+        </QuestionContent>
+      )}
+      <button
+        type="button"
+        className="button"
+        aria-expanded={answerOpen}
+        onClick={() => setAnswerOpen(!answerOpen)}
+      >
+        {answerOpen ? '收起预览答案' : '展开预览答案与解析'}
+      </button>
+      {answerOpen && (
+        <div className="vocabulary-preview-answer form-stack">
+          {isReverse && (
+            <p>
+              <strong>目标词语：</strong>
+              {vocabulary.headword}
+            </p>
+          )}
+          <VocabularyPronunciation vocabulary={vocabulary} />
+          <div>
+            <p className="section-label">参考答案</p>
+            <QuestionContent>{question.answerMarkdown || '尚未填写参考答案。'}</QuestionContent>
+          </div>
+          {!!question.explanationMarkdown.trim() && (
+            <div>
+              <p className="section-label">详细解析</p>
+              <QuestionContent>{question.explanationMarkdown}</QuestionContent>
+            </div>
+          )}
+          <QuestionGradingRequirements
+            title={
+              isReverse ? reverseCardGradingTitle(question) : forwardCardGradingTitle(question)
+            }
+            value={
+              isReverse
+                ? reverseCardGradingRequirements({ ...question, vocabulary })
+                : question.gradingRequirements
+            }
+          />
+        </div>
+      )}
+    </div>
   );
 }

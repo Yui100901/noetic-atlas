@@ -2,6 +2,7 @@ import { Suspense, Children, isValidElement, memo, useRef, useEffect, type React
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
+import { remarkTypeArguments } from './remark-type-arguments';
 import { lazyPage } from '../lib/lazy-page';
 import { rehypeFormula } from '../math/rehype-formula';
 import { AssetImage, safeEmbeddedImage } from '../media/asset-render';
@@ -81,7 +82,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({
   return (
     <div className="markdown" ref={container}>
       <ReactMarkdown
-        remarkPlugins={mathEnabled ? [remarkGfm, remarkMath] : [remarkGfm]}
+        remarkPlugins={[remarkGfm, remarkTypeArguments, ...(mathEnabled ? [remarkMath] : [])]}
         rehypePlugins={[...(mathEnabled ? [rehypeFormula] : []), ...(sourceRange ? [locate] : [])]}
         skipHtml
         urlTransform={transform}

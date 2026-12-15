@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/models/focus-review.js';
 import type { Question, StudyState } from '../../../shared/models/types.js';
 import { isAnswerPresent } from '../../../shared/practice/attempt-timing.js';
+import { layoutCommonChoices } from '../../../shared/questions/common-choices.js';
 import { getObjectiveCorrect, isSubjectiveType } from '../../../shared/questions/question-utils.js';
 import { studyPartKey } from '../../../shared/questions/study-state.js';
 import { Store, makeId, nextStamp, now } from '../../core/store.js';
@@ -26,6 +27,7 @@ import {
   type StoredAttempt,
   type StoredPaper,
 } from '../practice/service.js';
+import { prepareStoredEnglishReverse } from '../practice/english-reverse.js';
 import { reverseVocabularyQuestion } from '../practice/vocabulary-practice.js';
 import { flattenQuestions } from '../questions/structure.js';
 import { canPracticeDirection } from '../review-scheduler/directions.js';
@@ -155,9 +157,19 @@ export function createFocusItems(
   identities: FocusIdentity[],
   stamp = now(),
 ): FocusItem[] {
-  return identities.map((identity) => {
-    const original = store.require<Question>('questions', identity.questionId);
-    const { study: _study, partStudies: _parts, feedbackSummary: _feedback, ...clean } = original;
+  const originals = identities.map((identity) =>
+    store.require<Question>('questions', identity.questionId),
+  );
+  const prepared = prepareStoredEnglishReverse(store, originals);
+  const choices = layoutCommonChoices(originals, (size) => randomInt(0, size));
+  return identities.map((identity, index) => {
+    const original = originals[index]!;
+    const {
+      study: _study,
+      partStudies: _parts,
+      feedbackSummary: _feedback,
+      ...clean
+    } = identity.direction === 'meaning_to_word' ? prepared[index]! : choices[index]!;
     const directed =
       identity.direction === 'meaning_to_word'
         ? original.concept

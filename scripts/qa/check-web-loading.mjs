@@ -187,10 +187,12 @@ try {
   await page.evaluate(() => window.qaResource.resolve(4, { value: 'after-refresh' }));
   await page.waitForFunction(() => document.getElementById('resource-data').textContent.includes('after-refresh'));
   checks.push('显式refresh立即发新请求并展示新结果');
-  await page.evaluate(() => window.qaHeading = document.querySelector('.markdown h2'));
+  const heading = page.locator('.markdown h2');
+  await heading.filter({ hasText: /^Stable heading$/ }).waitFor({ timeout: 10000 });
+  await heading.evaluate(node => { window.qaHeading = node; });
   await page.getByRole('button', { name: 'Tick 0', exact: true }).click();
   await page.getByRole('button', { name: 'Tick 1', exact: true }).waitFor();
-  assert.ok(await page.evaluate(() => window.qaHeading === document.querySelector('.markdown h2')));
+  assert.ok(await heading.evaluate(node => window.qaHeading === node && node.isConnected));
   await page.getByRole('button', { name: 'Change Markdown', exact: true }).click();
   await page.getByRole('heading', { name: 'Updated heading', exact: true }).waitFor();
   checks.push('计时/输入等父级更新保持正文DOM，Markdown内容变化仍正常重解析');

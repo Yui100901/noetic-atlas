@@ -118,6 +118,7 @@ try {
   await page.unroute('**/api/focus-sessions');
   await dialog().locator(`a.focus-resume-item[href="#/focus-review/${old.id}"]`).click();
   await page.waitForURL(`**/#/focus-review/${old.id}`);
+  await dialog().waitFor({ state: 'detached', timeout: 5000 });
   checks.push('启动失败保留方向、数量和具体错误，恢复旧草稿可操作');
 
   await openReview('WORD');

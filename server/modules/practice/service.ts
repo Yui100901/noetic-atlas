@@ -2,6 +2,7 @@ import {forwardCardGradingTitle,reverseCardGradingRequirements,reverseCardGradin
 import { applyQuestionRubrics, inheritedRubrics } from './grading-requirements.js';
 import {questionStemMarkdown} from '../../../shared/questions/blank-markers.js';
 import { createHash, randomInt } from 'node:crypto';
+import { layoutCommonChoices } from '../../../shared/questions/common-choices.js';
 import type { AnswerVerdict, Attempt, AttemptAnswer, ExamQuestion, Paper, PaperFilters, PaperPreview, PaperPracticeKind, Question, ScoringInput, VocabularyDirection } from '../../../shared/models/types.js';
 import { Store, makeId, now, nextStamp } from '../../core/store.js';
 import { fail, parse, gradingRequirementsSchema } from '../../core/validation.js';
@@ -12,6 +13,7 @@ import { applyAttemptRetention, getSettings } from '../settings/service.js';
 import { validateAssetReferences } from '../assets/service.js';
 import { answerState, attemptElapsedSeconds, examExpired, isAnswerPresent } from '../../../shared/practice/attempt-timing.js';
 import { forwardConceptQuestion, isConceptQuestion, resolveConceptQuestion, reverseConceptQuestion, validateConceptPaperSnapshot } from './concept-practice.js';
+import { prepareStoredEnglishReverse } from './english-reverse.js';
 import { isVocabularyQuestion, resolveVocabularyQuestion, reverseVocabularyQuestion, validateVocabularyPaperSnapshot } from './vocabulary-practice.js';
 import { preserveLearningResults } from './learning-results.js';
 import type { ReviewRating } from '../../../shared/models/adaptive-review.js';
@@ -157,7 +159,9 @@ export function createAttempt(store: Store, paper: StoredPaper, options: { mode?
   }
   if (vocabularyDirection) {
     const snapshot = sessionPaper.snapshot.map(question => paper.practiceKind === 'concept' ? resolveConceptQuestion(store, question) : resolveVocabularyQuestion(store, question));
-    const directed = vocabularyDirection === 'meaning_to_word' ? snapshot.map(question => paper.practiceKind === 'concept' ? reverseConceptQuestion(question) : reverseVocabularyQuestion(question)) : paper.practiceKind === 'concept' ? snapshot.map(forwardConceptQuestion) : snapshot;
+    const directed = vocabularyDirection === 'meaning_to_word'
+      ? paper.practiceKind === 'concept' ? snapshot.map(reverseConceptQuestion) : prepareStoredEnglishReverse(store, snapshot).map(reverseVocabularyQuestion)
+      : paper.practiceKind === 'concept' ? snapshot.map(forwardConceptQuestion) : snapshot;
     const originalScoring = normalizeScoring(sessionPaper.snapshot, sessionPaper.scoring);
     const scoring = normalizeScoring(directed, { enabled: originalScoring.enabled, totalPoints: originalScoring.enabled ? originalScoring.totalPoints : undefined, questionPoints: originalScoring.questionPoints, objectivePercent: originalScoring.objectivePercent, pointsByType: originalScoring.pointsByType });
     sessionPaper = { ...sessionPaper, snapshot: directed, scoring };
@@ -165,7 +169,7 @@ export function createAttempt(store: Store, paper: StoredPaper, options: { mode?
   const { questions, scoring } = expandPaper(sessionPaper, 500), stamp = draftStamp(store, 'paper', paper.id), startedAt = now();
   // Freeze the rubric alongside the questions: editing/deleting the set later
   // must not change the standard of an already started practice or exam.
-  const a: StoredAttempt = { gradingRequirements: paper.gradingRequirements || '', practiceKind: paper.practiceKind || 'standard', ...(vocabularyDirection ? { vocabularyDirection } : {}), ...(practiceMode === 'practice' ? { practiceTiming: initialPracticeTiming() } : {}), practiceMode, durationMinutes, deadlineAt: durationMinutes == null ? null : new Date(Date.parse(startedAt) + durationMinutes * 60000).toISOString(), elapsedSeconds: 0, autoSubmitted: false, id: makeId('attempt'), source: 'paper', paperId: paper.id, paperTitle: paper.title, paperVersion: paper.version, status: 'in_progress', questions: structuredClone(questions), scoring: structuredClone(scoring), answers: {}, objectiveScore: 0, objectiveMax: scoring.objectivePoints, subjectiveScore: 0, subjectiveMax: scoring.subjectivePoints, startedAt, updatedAt: stamp, submittedAt: null };
+  const a: StoredAttempt = { gradingRequirements: paper.gradingRequirements || '', practiceKind: paper.practiceKind || 'standard', ...(vocabularyDirection ? { vocabularyDirection } : {}), ...(practiceMode === 'practice' ? { practiceTiming: initialPracticeTiming() } : {}), practiceMode, durationMinutes, deadlineAt: durationMinutes == null ? null : new Date(Date.parse(startedAt) + durationMinutes * 60000).toISOString(), elapsedSeconds: 0, autoSubmitted: false, id: makeId('attempt'), source: 'paper', paperId: paper.id, paperTitle: paper.title, paperVersion: paper.version, status: 'in_progress', questions: structuredClone(layoutCommonChoices(questions, size => randomInt(0, size))), scoring: structuredClone(scoring), answers: {}, objectiveScore: 0, objectiveMax: scoring.objectivePoints, subjectiveScore: 0, subjectiveMax: scoring.subjectivePoints, startedAt, updatedAt: stamp, submittedAt: null };
   store.transaction(() => { store.insert('attempts', a.id, a); trimDrafts(store, a); }); return a;
 }
 /** Explicit POST synchronization is important for offline storage: successful writes
@@ -214,7 +218,7 @@ export function createQuickAttempt(store: Store, input: { questionId?: string; e
   if (!pool.length) fail(422, 'INSUFFICIENT_QUESTIONS', '当前筛选范围内没有已发布题目');
   const q = pool[randomInt(0, pool.length)]!;
   if (q.status !== 'published') fail(400, 'QUESTION_UNAVAILABLE', '仅已发布题目可以开始单题自测');
-  const stamp = draftStamp(store, 'quick', QUICK_PAPER_ID), questions = flattenQuestions([q]).map(({ study: _study, ...clean }) => clean), scoring = normalizeScoring(questions, { enabled: false });
+  const stamp = draftStamp(store, 'quick', QUICK_PAPER_ID), questions = layoutCommonChoices(flattenQuestions([q]).map(({ study: _study, ...clean }) => clean), size => randomInt(0, size)), scoring = normalizeScoring(questions, { enabled: false });
   const a: StoredAttempt = { id: makeId('attempt'), source: 'quick', paperId: QUICK_PAPER_ID, paperTitle: q.title, paperVersion: 1, status: 'in_progress', practiceMode: 'practice', elapsedSeconds: 0, practiceTiming: initialPracticeTiming(), questions, scoring, answers: {}, objectiveScore: 0, objectiveMax: 0, subjectiveScore: 0, subjectiveMax: 0, startedAt: stamp, updatedAt: stamp, submittedAt: null };
   store.transaction(() => { store.insert('attempts', a.id, a); trimDrafts(store, a); }); return a;
 }

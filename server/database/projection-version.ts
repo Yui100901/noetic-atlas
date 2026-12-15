@@ -10,3 +10,5 @@ export const SUPPORTED_READ_PROJECTION_VERSIONS = [
   '7',
   READ_PROJECTION_VERSION,
 ] as const;
+
+export const SEARCH_PROJECTION_VERSION = '2';

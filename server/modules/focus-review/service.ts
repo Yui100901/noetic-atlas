@@ -276,7 +276,8 @@ export function createFocus(
     selected.push(
       ...queue.items
         .filter((item) => !members || members.has(item.questionId))
-        .slice(0, input.count),
+        .slice(0, input.count)
+        .map(({ questionId, partId, direction }) => ({ questionId, partId, direction })),
     );
   } else {
     const ids = [...paper!.questionIds];

@@ -201,6 +201,8 @@ export function importData(store: Store, raw: unknown) {
     // current part. Readers validate current membership before using it.
     for (const state of data.studyParts) store.require('questions', state.questionId);
     insert('study_parts', data.studyParts, value => studyPartKey(value.questionId, value.partId));
+    const sessions = new Map(data.focusSessions.map(validateFocusSession).map(session => [session.id, session]));
+    const days = new Map(data.learningDays.map(day => [day.id, validateLearningDayMerge(store, day)]));
     for (const a of data.attempts) {
       if (a.source === 'quick') {
         if (a.paperId !== QUICK_PAPER_ID || a.paperVersion !== 1) fail(400, 'INVALID_ATTEMPT_SOURCE', '随机单题来源与固定标识不一致');
@@ -216,14 +218,17 @@ export function importData(store: Store, raw: unknown) {
       if ((a.status === 'in_progress') !== (a.submittedAt === null)) fail(400, 'INVALID_ATTEMPT', '作答状态与交卷时间不一致');
       // Historical attempts own complete snapshots. A source question may have
       // been deleted after a later paper version stopped referencing it.
-      validateAttemptSnapshot(a as StoredAttempt);
+      validateAttemptSnapshot(a as StoredAttempt, {
+        day: a.learningDayId ? days.get(a.learningDayId) || store.get('learning_days', a.learningDayId) : undefined,
+        session: a.focusSessionId ? sessions.get(a.focusSessionId) || store.get('focus_sessions', a.focusSessionId) : undefined,
+      });
       a.scoring = normalizeScoring(a.questions as Question[], a.scoring as any);
       if (a.source === 'quick' && a.scoring.enabled) fail(400, 'INVALID_ATTEMPT_SOURCE', '随机单题会话不使用题集计分');
       a.updatedAt = a.updatedAt || a.submittedAt || a.startedAt;
     }
     insert('attempts', data.attempts);
-    insert('focus_sessions', data.focusSessions.map(validateFocusSession));
-    insert('learning_days',data.learningDays.map(day=>validateLearningDayMerge(store,day as any)));
+    insert('focus_sessions', [...sessions.values()]);
+    insert('learning_days', [...days.values()]);
     insert('learning_task_results',data.learningTaskResults.map(result=>validatePlanResult(store.require('learning_days',result.dayId),result)));
     const importedAttempts = new Map(data.attempts.map(value => [value.id, value as StoredAttempt]));
     insert('learning_results', data.learningResults.map(value => validateLearningResult(store, value, importedAttempts.get(value.id))));

@@ -6,14 +6,10 @@ import type {
 import { documentVersionKey } from '../library/sources.js';
 import type { Store } from '../../core/store.js';
 import { fail } from '../../core/validation.js';
+import { type Reference, parentKey, questionRefs } from '../../database/record-references.js';
 import { recordTables, type RecordTable } from '../../database/schema.js';
 import { collectAssetReferences } from '../../../shared/assets/asset-references.js';
 
-interface Reference {
-  key: string;
-  path: string;
-  value: string;
-}
 interface GraphRow {
   id: string;
   questionIds: string[];
@@ -30,38 +26,6 @@ const permanent = new Set<RecordTable>([
   'settings',
   'ai_settings',
 ]);
-const parentKey = (ref: Reference) =>
-  ref.path
-    .split('.')
-    .at(-1)
-    ?.replace(/\[\d+\]$/, '') || '';
-// IDs may contain "::" and even equal another question's flattened leaf ID.
-// Only explicit ownership on that snapshot or AI run identifies a leaf.
-function questionRefs(refs: Reference[], sourceByItem?: Record<string, string>) {
-  const owners = new Set(
-    refs
-      .filter((ref) => ref.key === 'sourceQuestionId' || ref.key === 'groupId')
-      .map((ref) => ref.path),
-  );
-  return refs
-    .filter(
-      (ref) =>
-        ['questionId', 'sourceQuestionId', 'groupId'].includes(ref.key) ||
-        [
-          'questionIds',
-          'ids',
-          'importedQuestionIds',
-          'correctedQuestionIds',
-          'previewQuestionIds',
-        ].includes(parentKey(ref)) ||
-        (ref.key === 'id' &&
-          !owners.has(ref.path) &&
-          /(?:\.(?:questions|snapshot|items|candidates)\[\d+\]|\.question)$/.test(ref.path)),
-    )
-    .map((ref) =>
-      sourceByItem && Object.hasOwn(sourceByItem, ref.value) ? sourceByItem[ref.value]! : ref.value,
-    );
-}
 const values = (row: GraphRow, keys: string[]) =>
   row.refs
     .filter((ref) => keys.includes(ref.key) || keys.includes(parentKey(ref)))

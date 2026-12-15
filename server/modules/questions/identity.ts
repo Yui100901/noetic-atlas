@@ -1,4 +1,5 @@
 import type { Store } from '../../core/store.js';
+import { questionRefs } from '../../database/record-references.js';
 
 /** Permanently deleting a question leaves independent evidence behind. Reserve
  * only the referenced source IDs, including evidence from pre-upgrade deletes.
@@ -60,6 +61,30 @@ export function questionIdsWithHistory(store: Store, candidates: string[]) {
           .where(x.valueInJson(id.expression, [...remaining])),
       ),
     );
+  }
+  // AI previews, applied imports and textbook jobs can all survive the
+  // question. Match the exact references used by domain migration, projecting
+  // only metadata once per table even for a large batch of new questions.
+  for (const table of ['ai_runs', 'ai_import_jobs', 'ai_workspace_drafts'] as const) {
+    if (!remaining.size) return reserved;
+    const rows = db.all(
+      db.query
+        .selectFrom(table)
+        .select(x.migrationReferences('data').as('refs'))
+        .$if(table === 'ai_runs', (query) =>
+          query.select(
+            x.nestedField<string>('data', ['_context', 'sourceByItem']).as('sourceByItem'),
+          ),
+        ),
+    );
+    for (const row of rows) {
+      const ids = questionRefs(
+        JSON.parse(row.refs),
+        row.sourceByItem ? JSON.parse(row.sourceByItem) : undefined,
+      );
+      for (const id of ids) if (remaining.delete(id)) reserved.add(id);
+      if (!remaining.size) return reserved;
+    }
   }
   return reserved;
 }

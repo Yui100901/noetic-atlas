@@ -559,3 +559,92 @@ test('losing a direction leaves its history intact and other due cards launchabl
   }
   assert.equal(store.all('review_events').length, 4);
 });
+
+test('FSRS due sessions persist only focus fields and restore older queue rows without weakening validation', (t) => {
+  const { store, act } = fixture(t);
+  const dueAt = '2020-01-01T00:00:00.000Z';
+  changeReviewCard(store, { questionId: 'GROUP', partId: 'b', dueAt });
+  store.putStudy({ ...store.study('TF'), nextReviewAt: dueAt });
+  const rows = reviewQueue(store, { page: 1, pageSize: 20 }).items;
+  assert.equal(rows.length, 2);
+  assert.ok(rows.some((row) => row.card) && rows.some((row) => !row.card));
+  const session = createFocus(store, createFocusSchema.parse({ scope: 'due' }));
+  const draft = validateFocusSession(store.require('focus_sessions', session.id));
+  for (const item of draft.items) {
+    assert.ok(!('card' in item) && !('memory' in item) && !('dueAt' in item));
+  }
+  const answered = act(draft, 'reveal', { mode: 'mental' });
+  const rated = act(answered, 'rate', { rating: 'good' });
+  const nextDue = rated.items[0]!.dueAt;
+  assert.ok(nextDue && nextDue !== dueAt);
+  const data = JSON.parse(JSON.stringify(exportData(store)));
+  const legacy = data.focusSessions[0];
+  legacy.items = legacy.items.map((item: FocusSession['items'][number]) => ({
+    ...rows.find((row) => row.key === item.key),
+    ...item,
+  }));
+  const target = new Store(':memory:');
+  t.after(() => target.db.close());
+  const invalid = structuredClone(data);
+  invalid.focusSessions[0].items[0].unrelated = true;
+  assert.throws(() => importData(target, invalid), { code: 'VALIDATION_ERROR' });
+  assert.equal(target.all('questions').length, 0);
+  importData(target, data);
+  assert.ok('card' in legacy.items[0], 'the input backup was not mutated');
+  const restored = validateFocusSession(target.require('focus_sessions', session.id));
+  assert.equal(restored.items[0]!.dueAt, nextDue);
+  assert.equal(restored.items[1]!.dueAt, undefined);
+  assert.deepEqual(
+    restored.items.map((item) => item.question.id),
+    draft.items.map((item) => item.question.id),
+  );
+  assert.equal(target.all('review_events').length, 1);
+  store.database.putRecord('focus_sessions', session.id, legacy);
+  const exported = JSON.parse(JSON.stringify(exportData(store)));
+  assert.deepEqual(validateFocusSession(exported.focusSessions[0]).items, restored.items);
+});
+
+for (const questionId of ['CONCEPT', 'WORD']) {
+  for (const direction of ['word_to_meaning', 'meaning_to_word'] as const) {
+    test(
+      'global focus restores ' + questionId + ' ' + direction + ' answers after session cleanup',
+      (t) => {
+        const { store, act } = fixture(t);
+        changeReviewCard(store, { questionId, direction, dueAt: '2020-01-01T00:00:00.000Z' });
+        const session = createFocus(store, createFocusSchema.parse({ scope: 'due', direction }));
+        const answer =
+          direction === 'meaning_to_word'
+            ? [questionId === 'CONCEPT' ? '沉没成本' : 'abandon']
+            : '我的解释';
+        const revealed = act(session, 'reveal', { mode: 'written', answer });
+        const attemptId = revealed.items[0]!.attemptId!;
+        for (const retain of [true, false]) {
+          if (!retain) {
+            act(revealed, 'rate', { rating: 'good' });
+            store.remove('focus_sessions', session.id);
+          }
+          const target = new Store(':memory:');
+          t.after(() => target.db.close());
+          const data = JSON.parse(JSON.stringify(exportData(store)));
+          const invalid = structuredClone(data);
+          delete invalid.attempts[0].focusSessionId;
+          assert.throws(() => importData(target, invalid), {
+            code:
+              questionId === 'CONCEPT' ? 'INVALID_CONCEPT_ATTEMPT' : 'INVALID_VOCABULARY_ATTEMPT',
+          });
+          if (direction === 'meaning_to_word') {
+            const changed = structuredClone(data);
+            changed.attempts[0].questions[0].stemMarkdown += ' 修改后的提示';
+            assert.throws(() => importData(target, changed), /提示/);
+          }
+          importData(target, data);
+          const restored = target.require<StoredAttempt>('attempts', attemptId);
+          assert.equal(restored.source, 'quick');
+          assert.equal(restored.vocabularyDirection, direction);
+          assert.deepEqual(restored.answers[questionId]!.value, answer);
+          assert.equal(target.all('review_events').length, retain ? 0 : 1);
+        }
+      },
+    );
+  }
+}

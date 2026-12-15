@@ -19,6 +19,7 @@ import { preserveLearningResults } from './learning-results.js';
 import type { ReviewRating } from '../../../shared/models/adaptive-review.js';
 import { recordPlanEvidence, type PlanEvidence } from '../learning-plans/progress.js';
 import { syncAttemptReviewEvents } from '../review-scheduler/service.js';
+import { isPlanAttempt, isWrittenFocusAttempt, type TaskSources } from './task-attempt.js';
 import { freezePracticeTiming, initialPracticeTiming, validatePracticeTiming } from './practice-timing.js';
 
 export interface StoredPaper extends Paper { snapshot: Question[] }
@@ -257,10 +258,11 @@ export function mergeAnswers(attempt: StoredAttempt, answers: Record<string, Att
 export function isCorrect(q: Question, answer?: AttemptAnswer) {
   return getObjectiveCorrect(q, answer);
 }
-export function validateAttemptSnapshot(attempt: StoredAttempt) {
+export function validateAttemptSnapshot(attempt: StoredAttempt, sources: TaskSources = {}) {
   validateAttemptTiming(attempt);
+  const writtenFocus = isWrittenFocusAttempt(attempt, sources.session);
   if (attempt.vocabularyDirection && attempt.practiceKind === 'concept') {
-    if (attempt.source === 'quick') fail(400, 'INVALID_CONCEPT_ATTEMPT', '概念双向练习归属概念题集');
+    if (attempt.source === 'quick' && !writtenFocus) fail(400, 'INVALID_CONCEPT_ATTEMPT', '概念双向练习须来自概念题集或专注复习');
     if (attempt.vocabularyDirection === 'word_to_meaning') validateConceptPaperSnapshot(attempt.questions);
     else for (const q of attempt.questions) {
       if (!q.concept || q.type !== 'fill_blank' || q.title !== '看描述想概念' || q.groupId || q.partId) fail(400, 'INVALID_CONCEPT_ATTEMPT', '概念逆向快照无效');
@@ -268,7 +270,7 @@ export function validateAttemptSnapshot(attempt: StoredAttempt) {
       if (q.stemMarkdown !== expected.stemMarkdown || JSON.stringify(q.blanks) !== JSON.stringify(expected.blanks) || q.options.length || q.correctAnswers.length || q.parts) fail(400, 'INVALID_CONCEPT_ATTEMPT', '概念提示或别称与原卡不一致');
     }
   } else if (attempt.vocabularyDirection) {
-    if (attempt.source === 'quick' && (attempt.vocabularyDirection !== 'meaning_to_word' || attempt.questions.length !== 1 || attempt.paperTitle !== '看释义想单词')) fail(400, 'INVALID_VOCABULARY_ATTEMPT', '旧词汇单题历史的来源与快照不一致');
+    if (attempt.source === 'quick' && !writtenFocus && (attempt.vocabularyDirection !== 'meaning_to_word' || attempt.questions.length !== 1 || attempt.paperTitle !== '看释义想单词')) fail(400, 'INVALID_VOCABULARY_ATTEMPT', '旧词汇单题历史的来源与快照不一致');
     if (attempt.vocabularyDirection === 'word_to_meaning') validateVocabularyPaperSnapshot(attempt.questions);
     else for (const q of attempt.questions) {
       if (!q.vocabulary || q.type !== 'fill_blank' || q.title !== '看释义想单词' || q.groupId || q.partId) fail(400, 'INVALID_VOCABULARY_ATTEMPT', '词汇逆向练习的来源与快照不一致');
@@ -283,8 +285,12 @@ export function validateAttemptSnapshot(attempt: StoredAttempt) {
     if (hasGroup && (!q.groupId || !q.partId || q.sourceQuestionId !== q.groupId || q.id !== `${q.groupId}::${q.partId}` || q.groupStemMarkdown === undefined || q.groupTitle === undefined || q.partIndex === undefined)) fail(400, 'INVALID_ATTEMPT_PARTS', '子题的来源题号、顺序和公共材料元数据不完整或不一致');
     if (q.groupId) { const parts = groups.get(q.groupId) || []; parts.push(q); groups.set(q.groupId, parts); }
   }
+  const taskSubset = groups.size > 0 && (writtenFocus || isPlanAttempt(attempt, sources.day));
   for (const parts of groups.values()) {
-    if (parts.length < 2 || parts.length > 30 || parts.some((part, index) => part.partIndex !== index || part.groupTitle !== parts[0]!.groupTitle || part.groupStemMarkdown !== parts[0]!.groupStemMarkdown)) fail(400, 'INVALID_ATTEMPT_PARTS', '组合题子题必须完整、有序，且共用相同的公共材料');
+    const invalidOrder = taskSubset
+      ? new Set(parts.map(part => part.partIndex)).size !== parts.length
+      : parts.length < 2 || parts.some((part, index) => part.partIndex !== index);
+    if (invalidOrder || parts.length > 30 || parts.some(part => part.groupTitle !== parts[0]!.groupTitle || part.groupStemMarkdown !== parts[0]!.groupStemMarkdown)) fail(400, 'INVALID_ATTEMPT_PARTS', '组合题子题必须完整、有序，且共用相同的公共材料');
   }
   const scoring = normalizeScoring(attempt.questions, attempt.scoring);
   const expectedObjectiveMax = scoring.objectivePoints;

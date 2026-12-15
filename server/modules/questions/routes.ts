@@ -30,7 +30,7 @@ export function registerQuestionRoutes(app: FastifyInstance, store: Store) {
     store.transaction(() => {
       if (draftId) requireQuestionDraftVersion(store, draftId, draftUpdatedAt!, null);
       if (input.id && !store.get('questions', q.id) && questionIdsWithHistory(store, [q.id]).has(q.id))
-        fail(409, 'QUESTION_ID_HAS_HISTORY', `题号 ${q.id} 仍关联旧题的学习或反馈记录，请更换题号或省略 ID 自动生成。恢复原题请使用备份导入。`);
+        fail(409, 'QUESTION_ID_HAS_HISTORY', `题号 ${q.id} 仍关联旧题的学习、反馈或 AI 处理记录，请更换题号或省略 ID 自动生成。恢复原题请使用备份导入。`);
       validateDocumentCitations(store, q, true);
       store.insert('questions', q.id, q);
       captureQuestionRevision(store, undefined, q, 'baseline', revisionReason);

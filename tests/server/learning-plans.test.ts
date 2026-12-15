@@ -216,7 +216,7 @@ test('written answers and review ratings remain distinct while total completion 
   store.remove('focus_sessions', session.id);
   assert.equal(learningDayView(store, day).progress.completed, 1);
 });
-test('a due group part keeps shared material and an ungraded answer waits for recall feedback', (t) => {
+function duePartFixture(t: test.TestContext) {
   const { store, configure, make, act } = fixture(t);
   store.put('categories', 'CG', {
     id: 'CG',
@@ -263,6 +263,11 @@ test('a due group part keeps shared material and an ungraded answer waits for re
   const day = make();
   assert.equal(day.tasks.length, 1);
   assert.equal(day.tasks[0]!.partId, 'b');
+  return { store, day, act };
+}
+
+test('a due group part keeps shared material and an ungraded answer waits for recall feedback', (t) => {
+  const { store, day, act } = duePartFixture(t);
   let session = store.require<FocusSession>(
     'focus_sessions',
     startLearningDay(store, day, { resume: true }).id,
@@ -274,6 +279,66 @@ test('a due group part keeps shared material and an ungraded answer waits for re
   act(session, 'rate', { rating: 'good' });
   assert.equal(learningDayView(store, day).progress.completed, 1);
 });
+test('a planned group part survives draft and graded migrations without relaxing ordinary papers', (t) => {
+  const { store, day } = duePartFixture(t);
+  const { id } = startLearningDay(store, day, { mode: 'practice', resume: false });
+  const draft = JSON.parse(JSON.stringify(exportData(store)));
+  const target = new Store(':memory:');
+  const graded = new Store(':memory:');
+  t.after(() => {
+    target.db.close();
+    graded.db.close();
+  });
+  for (const changes of [
+    { learningDayId: undefined, learningGoalId: undefined },
+    { learningGoalId: 'other' },
+    { learningDayId: 'plan-2000-01-01' },
+    { source: 'quick', paperId: 'quick-practice' },
+  ]) {
+    const invalid = structuredClone(draft);
+    Object.assign(invalid.attempts[0], changes);
+    assert.throws(() => importData(target, invalid), { code: 'INVALID_ATTEMPT_PARTS' });
+    assert.equal(target.all('questions').length, 0);
+  }
+  importData(target, draft);
+  const pending = target.require<StoredAttempt>('attempts', id);
+  assert.deepEqual(
+    pending.questions.map((q) => [q.id, q.partIndex]),
+    [['GROUP::b', 1]],
+  );
+  const attempt = submitAttempt(target, pending, { 'GROUP::b': { value: '我的解释' } });
+  reviewAttempt(target, attempt, { 'GROUP::b': 3 });
+  importData(graded, JSON.parse(JSON.stringify(exportData(target))));
+  assert.equal(graded.require<StoredAttempt>('attempts', id).subjectiveScore, 3);
+  assert.equal(learningDayView(graded, day).progress.completed, 1);
+});
+
+test('a written group part restores both with and without its retained focus session', (t) => {
+  const { store, day, act } = duePartFixture(t);
+  const { id } = startLearningDay(store, day, { mode: 'focus', resume: false });
+  const revealed = act(store.require('focus_sessions', id), 'reveal', {
+    mode: 'written',
+    answer: '解释',
+  });
+  act(revealed, 'rate', { rating: 'good', verdict: 'correct' });
+  const attemptId = revealed.items[0]!.attemptId!;
+  for (const retain of [true, false]) {
+    if (!retain) store.remove('focus_sessions', id);
+    const target = new Store(':memory:');
+    t.after(() => target.db.close());
+    const data = JSON.parse(JSON.stringify(exportData(store)));
+    const invalid = structuredClone(data);
+    if (retain) invalid.focusSessions[0].items[0].attemptId = 'unrelated';
+    else invalid.attempts[0].focusSessionId = undefined;
+    assert.throws(() => importData(target, invalid), { code: 'INVALID_ATTEMPT_PARTS' });
+    importData(target, data);
+    const attempt = target.require<StoredAttempt>('attempts', attemptId);
+    assert.equal(attempt.questions[0]!.groupStemMarkdown, '共享程序材料');
+    assert.equal(attempt.answers['GROUP::b']!.verdict, 'correct');
+    assert.equal(learningDayView(target, day).progress.completed, 1);
+  }
+});
+
 test('both-direction word goals are separate tasks and ordinary practice uses compatible batches', (t) => {
   const { store, configure, make } = fixture(t);
   store.put('categories', 'CW', {

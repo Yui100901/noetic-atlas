@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '../../shared/ui/components';
 import { AiPaperPlanner } from '../ai/ai-paper-plan';
@@ -12,12 +13,12 @@ export function AiPaperCreatePage() {
       <div className="paper-editor-page">
         <a className="back-link" href="#/papers">
           <ArrowLeft size={15} />
-          返回题集
+          {tr('返回题集列表')}
         </a>
         <PageHeader
           eyebrow="BUILD YOUR PRACTICE"
-          title="按学习要求，推荐一份题集。"
-          description="描述目标，由 AI 从已有题库推荐；核对题目、顺序和分值后再创建。"
+          title={tr('按学习要求，推荐一份题集。')}
+          description={tr('描述目标，由 AI 从已有题库推荐；核对题目、顺序和分值后再创建。')}
         />
         <PaperCreationModes mode="ai" />
         <AiPaperPlanner />

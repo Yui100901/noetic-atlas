@@ -1,3 +1,4 @@
+import { locale, tr } from '../../shared/i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 import { Database, FolderInput, HardDriveDownload, Upload } from 'lucide-react';
 import {
@@ -41,13 +42,13 @@ export function SQLiteRestore() {
     setBusy(true);
     try {
       if (file.size > SQLITE_PACKAGE_LIMITS.maxBytes)
-        throw new Error('完整数据库数据包超过1 GiB上限。');
+        throw new Error(tr('完整数据库数据包超过1 GiB上限。'));
       let database = file;
       const header = new Uint8Array(await file.slice(0, 16).arrayBuffer());
       if (new TextDecoder().decode(header) !== 'SQLite format 3\u0000') {
         if (/\.(?:sqlite3?|db)$/i.test(file.name))
           throw new Error(
-            '不是 SQLite 3 数据库文件：文件头无效或文件已损坏，请重新导出迁移数据库。',
+            tr('不是 SQLite 3 数据库文件：文件头无效或文件已损坏，请重新导出迁移数据库。'),
           );
         const packet = await readDataPackage(
           new Uint8Array(await file.arrayBuffer()),
@@ -55,13 +56,13 @@ export function SQLiteRestore() {
         );
         if (selected !== generation.current) return;
         if (packet.manifest.kind !== 'sqlite-backup')
-          throw new Error('请选择 SQLite 迁移包或数据库；普通分享包请到分享与导入合并。');
+          throw new Error(tr('请选择 SQLite 迁移包或数据库；普通分享包请到分享与导入合并。'));
         const entries = packet.manifest.files.filter(
           (entry) => entry.mediaType === 'application/vnd.sqlite3',
         );
-        if (entries.length !== 1) throw new Error('迁移包必须包含唯一 SQLite 文件。');
+        if (entries.length !== 1) throw new Error(tr('迁移包必须包含唯一 SQLite 文件。'));
         const bytes = packet.files.get(entries[0].path);
-        if (!bytes) throw new Error('清单中的数据库文件缺失。');
+        if (!bytes) throw new Error(tr('清单中的数据库文件缺失。'));
         database = new File(
           [new Uint8Array(bytes).buffer],
           entries[0].path.split('/').pop() || 'backup.sqlite',
@@ -110,13 +111,13 @@ export function SQLiteRestore() {
     }
   }
   return (
-    <section className="card import-card" aria-label="SQLite 完整恢复">
+    <section className="card import-card sqlite-restore" aria-label={tr('SQLite 完整恢复')}>
       <div className="import-heading">
         <Database size={23} />
         <div>
-          <h2>从迁移数据库完整恢复</h2>
+          <h2>{tr('从迁移数据库完整恢复')}</h2>
           <p>
-            用备份整体替换本机内容和学习数据。先检查文件与数据引用并展示预览，确认后保留独立的恢复前副本；保存失败会撤销替换。
+            {tr('用备份整体替换本机内容和学习数据。先检查文件与数据引用并展示预览，确认后保留独立的恢复前副本；保存失败会撤销替换。')}
           </p>
         </div>
       </div>
@@ -126,7 +127,7 @@ export function SQLiteRestore() {
         type="file"
         accept=".zip,.sqlite,.sqlite3,.db,application/zip,application/vnd.sqlite3,application/x-sqlite3,application/octet-stream"
         className="sr-only"
-        aria-label="选择 SQLite 迁移包或数据库"
+        aria-label={tr('选择 SQLite 迁移包或数据库')}
         disabled={busy}
         onChange={(event) => void select(event.target.files?.[0])}
       />
@@ -140,27 +141,25 @@ export function SQLiteRestore() {
         }}
       >
         <Upload size={27} />
-        <strong>{busy ? '正在处理数据库，请保持应用打开…' : '选择 SQLite 迁移包或数据库'}</strong>
+        <strong>{busy ? tr('正在处理数据库，请保持应用打开…') : tr('选择 SQLite 迁移包或数据库')}</strong>
         <span>
-          支持 ZIP 迁移包或原始 .sqlite 数据库，先校验再整体恢复。上限1
-          GiB，实际容量取决于手机内存和存储。
+          {tr('支持 ZIP 迁移包或原始 .sqlite 数据库，先校验再整体恢复。上限1 GiB，实际容量取决于手机内存和存储。')}
         </span>
       </button>
       {error && <ErrorNotice message={error} />}
       {preview && (
         <div className="import-preview sqlite-restore-preview">
-          <h3>已通过校验：{preview.filename}</h3>
+          <h3>{tr('已通过校验：{0}', preview.filename)}</h3>
           <p className="muted">
-            {size(preview.byteLength)} · 数据库版本 {preview.schemaVersion} ·
-            本预览固定使用已检查的文件副本。
+            {tr('{0} · 数据库版本 {1} · 本预览固定使用已检查的文件副本。', size(preview.byteLength), preview.schemaVersion)}
           </p>
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>数据</th>
-                  <th>本机当前</th>
-                  <th>恢复后</th>
+                  <th>{tr('数据')}</th>
+                  <th>{tr('本机当前')}</th>
+                  <th>{tr('恢复后')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -175,18 +174,16 @@ export function SQLiteRestore() {
             </table>
           </div>
           <p>
-            系统配置、模型地址/名称和 AI 分析历史随备份恢复。备份和本机的 AI
-            密钥均不会用于恢复后的模型配置，AI 将关闭，需重新填写密钥并启用。
-            {preview.sourceHadAiKey && ' 已检测到备份含私有密钥，将从恢复副本中清除。'}
+            {tr('系统配置、模型地址/名称和 AI 分析历史随备份恢复。备份和本机的 AI 密钥均不会用于恢复后的模型配置，AI 将关闭，需重新填写密钥并启用。')}
+            {preview.sourceHadAiKey && tr(' 已检测到备份含私有密钥，将从恢复副本中清除。')}
           </p>
           {preview.activeExamCount > 0 && (
             <p className="notice">
-              备份中有 {preview.activeExamCount}{' '}
-              场未交卷考试，恢复后将进入考试，完成交卷后可使用其他功能。
+              {tr('备份中有 {0} 场未交卷考试，恢复后将进入考试，完成交卷后可使用其他功能。', preview.activeExamCount)}
             </p>
           )}
           <p className="muted">
-            恢复前副本保留在此设备的应用私有存储中，可在下方导出；后续普通保存不会覆盖它。卸载应用会删除私有存储，请另外导出保存。
+            {tr('恢复前副本保留在此设备的应用私有存储中，可在下方导出；后续普通保存不会覆盖它。卸载应用会删除私有存储，请另外导出保存。')}
           </p>
           <label className="sqlite-restore-confirm">
             <input
@@ -195,7 +192,7 @@ export function SQLiteRestore() {
               disabled={busy}
               onChange={(event) => setAcknowledged(event.target.checked)}
             />
-            <span>我已核对预览，确认整体替换本机数据及配置。</span>
+            <span>{tr('我已核对预览，确认整体替换本机数据及配置。')}</span>
           </label>
           <button
             className="button primary"
@@ -204,20 +201,19 @@ export function SQLiteRestore() {
             onClick={() => void restore()}
           >
             <FolderInput size={16} />
-            {busy ? '正在备份并恢复…' : '保留当前副本并完整恢复'}
+            {busy ? tr('正在备份并恢复…') : tr('保留当前副本并完整恢复')}
           </button>
           <details>
-            <summary>文件校验摘要</summary>
+            <summary>{tr('文件校验摘要')}</summary>
             <code style={{ overflowWrap: 'anywhere' }}>SHA-256: {preview.sha256}</code>
           </details>
         </div>
       )}
       {backup && (
         <div className="import-preview">
-          <strong>最近的恢复前副本</strong>
+          <strong>{tr('最近的恢复前副本')}</strong>
           <p className="muted">
-            {new Date(backup.createdAt).toLocaleString('zh-CN')} · {size(backup.byteLength)} ·
-            独立保留，后续保存不会覆盖。导出的副本会清除 AI 密钥。
+            {tr('{0} · {1} · 独立保留，后续保存不会覆盖。导出的副本会清除 AI 密钥。', new Date(backup.createdAt).toLocaleString(locale()), size(backup.byteLength))}
           </p>
           <button
             className="button"
@@ -226,7 +222,7 @@ export function SQLiteRestore() {
             onClick={() => void exportBackup()}
           >
             <HardDriveDownload size={16} />
-            保存或分享恢复前副本
+            {tr('保存或分享恢复前副本')}
           </button>
         </div>
       )}

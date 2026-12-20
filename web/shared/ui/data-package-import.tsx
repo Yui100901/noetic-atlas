@@ -1,3 +1,4 @@
+import { tr } from '../i18n/locale';
 import { useTaskResume } from '../../features/tasks/use-task-resume';
 import { useTaskDetachable } from '../../features/tasks/use-task-detachable';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -23,7 +24,7 @@ import './data-package-import.css';
 /** One file reader and one whole-package commit for all structured transfers.
  * Stale reads and requests cannot restore an older selection or enable import. */
 export function DataPackageImport({
-  title = '导入数据包',
+  title = tr('导入数据包'),
   description,
   onImported,
   preparedFile,
@@ -114,7 +115,7 @@ export function DataPackageImport({
       setPreview(value);
       setLoadedKind(value.kind);
       setCatalog(value.taxonomy || null);
-      setFilename('后台校验的数据包');
+      setFilename(tr('后台校验的数据包'));
       setError('');
       setPhase(null);
     },
@@ -255,7 +256,7 @@ export function DataPackageImport({
       setOptionsChanged(false);
       reload();
       onImported?.();
-      toast('数据包已完整导入');
+      toast(tr('数据包已完整导入'));
     } catch (reason) {
       if (version === generation.current) {
         if (reason instanceof ApiError && reason.status === 409) {
@@ -275,16 +276,18 @@ export function DataPackageImport({
         <Archive size={23} />
         <div>
           <h2>{title}</h2>
-          <p className="muted">{description || '选择完整 ZIP 数据包，校验后预览并确认导入。'}</p>
+          <p className="muted">
+            {description || tr('选择完整 ZIP 数据包，校验后预览并确认导入。')}
+          </p>
         </div>
       </header>
       <label className="button image-file-picker">
         <Upload size={16} />
-        {filename || '选择 ZIP 数据包'}
+        {filename || tr('选择 ZIP 数据包')}
         <input
           type="file"
           accept=".zip,application/zip,application/x-zip-compressed"
-          aria-label="选择 ZIP 数据包"
+          aria-label={tr('选择 ZIP 数据包')}
           disabled={phase === 'import'}
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -317,29 +320,31 @@ export function DataPackageImport({
       )}
       {loadedKind === 'migration' && !misplaced && (
         <p className="muted">
-          可信迁移保留原ID和学习关系，不执行普通新增的近似合题。需要调整知识归属时，请使用内容分享包。
+          {tr(
+            '可信迁移保留原ID和学习关系，不执行普通新增的近似合题。需要调整知识归属时，请使用内容分享包。',
+          )}
         </p>
       )}
       {mappingIssue && <ErrorNotice message={mappingIssue} />}
       {optionsChanged && (
         <p className="notice info" role="status">
-          导入选项已变更，原预览和处理选择已失效。请重新预览数据包后确认。
+          {tr('导入选项已变更，原预览和处理选择已失效。请重新预览数据包后确认。')}
         </p>
       )}
       {phase && (
         <div className="action-row">
           <p role="status">
             {phase === 'reading'
-              ? '正在读取数据包…可重新选择其他文件。'
+              ? tr('正在读取数据包…可重新选择其他文件。')
               : phase === 'preview'
                 ? enabled && ordinaryImport
-                  ? '正在校验数据包并检查重复与近似题…'
-                  : '正在校验数据包与引用…'
-                : '正在完整导入数据包…'}
+                  ? tr('正在校验数据包并检查重复与近似题…')
+                  : tr('正在校验数据包与引用…')
+                : tr('正在完整导入数据包…')}
           </p>
           {detachable ? (
             <a className="button" href="#/tasks">
-              已交给后台，可切换页面或查看任务
+              {tr('已交给后台，可切换页面或查看任务')}
             </a>
           ) : (
             phase !== 'import' && (
@@ -356,7 +361,7 @@ export function DataPackageImport({
                   setDecisions([]);
                 }}
               >
-                取消检查
+                {tr('取消检查')}
               </button>
             )
           )}
@@ -367,30 +372,34 @@ export function DataPackageImport({
           <ErrorNotice message={error} />
           {/SQLite|数据库备份|完整数据库/.test(error) && (
             <a className="button" href="#/settings?tab=backup&sub=migration">
-              前往 SQLite 迁移
+              {tr('前往 SQLite 迁移')}
             </a>
           )}
         </>
       )}
       {encoded && !preview && !phase && (
         <button className="button" disabled={!!mappingIssue} onClick={() => void inspectAgain()}>
-          重新预览数据包
+          {tr('重新预览数据包')}
         </button>
       )}
       {done && (
         <div className="notice success" role="status">
           <Check size={17} />
-          数据包已完整导入。
+          {tr('数据包已完整导入。')}
           {(done === 'share' || done === 'question-template' || done === 'question-update') &&
-            '题目仍需在审核管理中确认。'}
+            tr('题目仍需在审核管理中确认。')}
         </div>
       )}
       {misplaced && (
         <div className="notice info" role="status">
           <p>
             {preview?.kind === 'configuration'
-              ? '这是旧版系统配置包。系统迁移现使用 SQLite 数据库或迁移包，请在来源系统重新导出后前往迁移页恢复。'
-              : '这是内容或备份包。请在分享与导入中预览并合并；系统迁移使用 SQLite 数据库或迁移包。'}
+              ? tr(
+                  '这是旧版系统配置包。系统迁移现使用 SQLite 数据库或迁移包，请在来源系统重新导出后前往迁移页恢复。',
+                )
+              : tr(
+                  '这是内容或备份包。请在分享与导入中预览并合并；系统迁移使用 SQLite 数据库或迁移包。',
+                )}
           </p>
           <a
             className="button"
@@ -400,7 +409,7 @@ export function DataPackageImport({
                 : '#/sharing?tab=package'
             }
           >
-            {preview?.kind === 'configuration' ? '前往 SQLite 迁移' : '前往分享与导入'}
+            {preview?.kind === 'configuration' ? tr('前往 SQLite 迁移') : tr('前往分享与导入')}
           </a>
         </div>
       )}
@@ -439,7 +448,7 @@ export function DataPackageImport({
                 setOptionsChanged(false);
               }}
             >
-              取消
+              {tr('取消')}
             </button>
             <button
               className="button primary"
@@ -452,7 +461,7 @@ export function DataPackageImport({
               }
               onClick={() => void apply()}
             >
-              确认导入整个数据包
+              {tr('确认导入整个数据包')}
             </button>
           </div>
         </div>

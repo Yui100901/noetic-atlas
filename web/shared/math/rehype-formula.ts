@@ -1,3 +1,4 @@
+import { tr } from '../i18n/locale';
 /** Only Markdown math nodes reach these generated attributes. Raw source HTML
  * stays disabled, and source positions remain intact for citation highlights. */
 interface Node {
@@ -46,9 +47,9 @@ export function rehypeFormula() {
             opening &&
             (!value.trimEnd().endsWith(opening) || value.trimEnd().length < opening.length * 2)
           )
-            warnings.add('公式块的分隔符未闭合，请检查源码。');
+            warnings.add(tr('公式块的分隔符未闭合，请检查源码。'));
           if (count > 500) {
-            warnings.add('单个字段最多排版500个公式，超出部分显示源码。');
+            warnings.add(tr('单个字段最多排版500个公式，超出部分显示源码。'));
             return {
               type: 'element',
               tagName: 'code',
@@ -70,7 +71,7 @@ export function rehypeFormula() {
         }
         if (child.tagName === 'code' || child.tagName === 'pre') return child;
         if (child.type === 'text' && hasDollar(raw(child)))
-          warnings.add('公式分隔符可能未闭合；普通金额中的美元符号请写成 \\$。');
+          warnings.add(tr('公式分隔符可能未闭合；普通金额中的美元符号请写成 \\$。'));
         visit(child);
         return child;
       });

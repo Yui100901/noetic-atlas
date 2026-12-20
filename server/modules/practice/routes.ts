@@ -91,7 +91,7 @@ export function registerPracticeRoutes(app: FastifyInstance, store: Store) {
   });
   app.get('/api/papers/:id/export', async (request, reply) => {
     const p = store.require<StoredPaper>('papers', getId(request)); const answers = (request.query as any).answers === 'true';
-    return reply.header('Content-Disposition', `attachment; filename="paper.md"; filename*=UTF-8''${encodeURIComponent(`paper-${p.id}.md`)}`).type('text/markdown; charset=utf-8').send(paperMarkdown(p, answers));
+    return reply.header('Content-Disposition', `attachment; filename="paper.md"; filename*=UTF-8''${encodeURIComponent(`paper-${p.id}.md`)}`).type('text/markdown; charset=utf-8').send(paperMarkdown(p, answers, getSettings(store).locale));
   });
   app.post('/api/papers/:id/attempts', async (request, reply) => {
     const paper = store.require<StoredPaper>('papers', getId(request)); if (paper.archived) fail(409, 'PAPER_ARCHIVED', '题集已归档，可查看历史作答，不能新建练习');

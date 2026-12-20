@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Question } from '../../shared/models/types.js';
 import { Store } from '../../server/core/store.js';
-import { buildPaper, createAttempt, reviewAttempt, submitAttempt } from '../../server/modules/practice/service.js';
+import { buildPaper, createAttempt, paperMarkdown, reviewAttempt, submitAttempt } from '../../server/modules/practice/service.js';
 import { attemptExportDocument, paperExportDocument } from '../../server/modules/transfer/exports.js';
 
 function setup(scored = true) {
@@ -72,6 +72,78 @@ test('learning instructions and dictionary attribution become one complete expor
     assert.match(blank.markdown,/学习说明与资料许可/); // Only the visible stem's practice instruction is retained.
     assert.equal(JSON.stringify(paper),raw);
   } finally { store.db.close(); }
+});
+
+test('English blank, reference and completed sheets localize the page furniture but preserve study text', async t => {
+  const { store, paper } = setup();
+  t.after(() => store.db.close());
+  const ids = ['pick', 'write'];
+  for (const [index, id] of ids.entries()) {
+    store.put('questions', id, {
+      ...paper.snapshot[index]!, id, title: 'Example ' + id, stemMarkdown: 'Prompt ' + id,
+      answerMarkdown: 'Reference ' + id, explanationMarkdown: 'Reason ' + id,
+      options: index ? [] : [{key:'A',text:'First'}, {key:'B',text:'Second'}],
+    });
+  }
+  const set = buildPaper(store, {
+    title: 'Export test', description: 'Sample set', mode:'manual', questionIds:ids,
+    scoring:{enabled:true, totalPoints:2, questionPoints:{pick:1,write:1}},
+  });
+  const blank = paperExportDocument(set, 'blank', 'en');
+  const answers = paperExportDocument(set, 'answers', 'en');
+  assert.doesNotMatch(blank.markdown, /Reference pick|Reason write|\p{Script=Han}/u);
+  assert.match(blank.markdown, /Single-select · Difficulty D2 · Depth L3 · 1 point\b/);
+  assert.match(answers.markdown, /### Reference answer/);
+  assert.doesNotMatch(answers.markdown, /\p{Script=Han}/u);
+  const submitted = submitAttempt(store, createAttempt(store, set), {pick:{value:'A'},write:{value:'正确'}});
+  const completed = attemptExportDocument(submitted, 'completed', 'en');
+  assert.match(completed.markdown, /Grading pending \(1 point\)/);
+  assert.match(completed.markdown, /### Your response\n\n正确\n/u);
+  assert.doesNotMatch(completed.markdown.replace('正确',''), /\p{Script=Han}/u);
+  const { readFile } = await import('node:fs/promises');
+  const { renderExportPdf } = await import('../../web/shared/export/export-pdf.js');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const bytes = await renderExportPdf(completed, await readFile('web/assets/fonts/NotoSansSC-Regular.ttf'));
+  const task = getDocument({data:bytes,useSystemFonts:false});
+  try {
+    const pdf = await task.promise;
+    let text = '';
+    for (let i=1;i<=pdf.numPages;i++) {
+      const content = await (await pdf.getPage(i)).getTextContent();
+      text += content.items.map(item => 'str' in item ? item.str : '').join('');
+    }
+    assert.match(text, /Noetic Atlas/);
+    assert.match(text, /Your response/);
+    assert.match(text, /正确/u);
+    assert.doesNotMatch(text.replace('正确',''), /\p{Script=Han}/u);
+  } finally { await task.destroy(); }
+});
+
+test('a false statement can be answered correctly without rewriting literal answers or custom choice keys', t => {
+  const { store, paper } = setup(false);
+  t.after(() => store.db.close());
+  const base = { ...paper.snapshot[0]!, answerMarkdown: '', explanationMarkdown: '' };
+  store.put('questions', 'truth', { ...base, id: 'truth', type: 'true_false', title: 'Logic', stemMarkdown: '2 + 2 = 5.', options: [], correctAnswers: ['false'] });
+  store.put('questions', 'custom', { ...base, id: 'custom', type: 'multiple_choice', title: 'Strings', stemMarkdown: 'Pick both literals.', options: [{key:'false',text:'First'},{key:'true',text:'Second'}], correctAnswers: ['false','true'] });
+  const set = buildPaper(store, { title: 'Truth values', description: '', mode: 'manual', questionIds: ['truth','custom','q-subjective'], scoring: { enabled: false } });
+  const submitted = submitAttempt(store, createAttempt(store,set), {
+    truth:{value:'false'}, custom:{value:['false','true']}, 'q-subjective':{value:'true'},
+  });
+  const reference = paperMarkdown(set, true, 'en');
+  assert.match(reference, /### Reference answer\n\nFalse\n/);
+  assert.match(reference, /### Reference answer\n\nfalse, true\n/);
+  assert.doesNotMatch(paperMarkdown(set, false, 'en'), /### Reference answer/);
+  const sheet = attemptExportDocument(submitted, 'completed', 'en');
+  assert.equal(sheet.questions[0]!.correct, true);
+  assert.deepEqual(sheet.questions[0]!.correctAnswers, ['false']);
+  assert.equal(sheet.questions[0]!.userAnswer, 'false');
+  assert.match(sheet.markdown, /□ True\n\n□ False/);
+  assert.match(sheet.markdown, /### Your response\n\nFalse\n\nResult: Correct/);
+  assert.match(sheet.markdown, /Correct answer: False/);
+  assert.match(sheet.markdown, /Correct answers: false, true/);
+  assert.match(sheet.markdown, /### Your response\n\ntrue\n/);
+  assert.doesNotMatch(sheet.markdown, /No reference answer/);
+  assert.match(attemptExportDocument(submitted).markdown, /正确选项：错误/);
 });
 
 test('unscored manual verdicts survive completed Markdown and PDF text without leaking to blank or reference sheets', async t => {

@@ -1,5 +1,6 @@
+import { tr } from '../../shared/i18n/locale';
 import type { Question, QuestionInput } from '../../../shared/models/types';
-import { typeLabels } from '../../../shared/models/types';
+import { typeLabels } from '../../shared/i18n/labels';
 import { questionEditorValue } from './question-editor-state';
 
 /** Draft identity belongs to its context, never to user-editable form content. */
@@ -27,31 +28,81 @@ export function questionRevisionForm(
 }
 
 const labels: Record<string, string> = {
-  title: '标题',
-  type: '题型',
-  stemMarkdown: '题干',
-  answerMarkdown: '参考答案',
-  explanationMarkdown: '解析',
-  gradingRequirements: '判题要求',
-  mathEnabled: '公式排版',
-  options: '选项',
-  correctAnswers: '客观答案',
-  blanks: '填空答案',
-  parts: '组合小题',
-  vocabulary: '词汇卡',
-  concept: '概念卡',
-  categoryIds: '分类',
-  tagIds: '标签',
-  sourceRefs: '参考来源',
-  sourceDocument: '原始资料',
-  sourceAnchor: '来源位置',
-  documentLinks: '原文关联',
-  collection: '内容属性',
-  difficulty: '难度',
-  depth: '深度',
-  frequency: '常见度',
-  frequencyScope: '常见度范围',
-  frequencyBasis: '常见度依据',
+  get title() {
+    return tr('标题');
+  },
+  get type() {
+    return tr('题型');
+  },
+  get stemMarkdown() {
+    return tr('题干');
+  },
+  get answerMarkdown() {
+    return tr('参考答案');
+  },
+  get explanationMarkdown() {
+    return tr('解析');
+  },
+  get gradingRequirements() {
+    return tr('判题要求');
+  },
+  get mathEnabled() {
+    return tr('公式排版');
+  },
+  get options() {
+    return tr('选项');
+  },
+  get correctAnswers() {
+    return tr('客观答案');
+  },
+  get blanks() {
+    return tr('填空答案');
+  },
+  get parts() {
+    return tr('组合小题');
+  },
+  get vocabulary() {
+    return tr('词汇卡');
+  },
+  get concept() {
+    return tr('概念卡');
+  },
+  get categoryIds() {
+    return tr('分类');
+  },
+  get tagIds() {
+    return tr('标签');
+  },
+  get sourceRefs() {
+    return tr('参考来源');
+  },
+  get sourceDocument() {
+    return tr('原始资料');
+  },
+  get sourceAnchor() {
+    return tr('来源位置');
+  },
+  get documentLinks() {
+    return tr('原文关联');
+  },
+  get collection() {
+    return tr('内容属性');
+  },
+  get difficulty() {
+    return tr('难度');
+  },
+  get depth() {
+    return tr('深度');
+  },
+  get frequency() {
+    return tr('常见度');
+  },
+  get frequencyScope() {
+    return tr('常见度范围');
+  },
+  get frequencyBasis() {
+    return tr('常见度依据');
+  },
 };
 export const questionRevisionFieldLabel = (field: string) => labels[field] || field;
 const canonical = (value: unknown): unknown =>
@@ -86,15 +137,15 @@ export function questionContentDifferences(
 }
 
 export function questionRevisionFieldText(field: string, value: unknown): string {
-  if (value === undefined || value === null) return '未设置';
+  if (value === undefined || value === null) return tr('未设置');
   if (field === 'type') return typeLabels[value as Question['type']] || String(value);
-  if (field === 'mathEnabled') return value ? '开启' : '关闭';
-  if (field === 'collection') return value === 'personal' ? '个人专项' : '通用知识';
+  if (field === 'mathEnabled') return value ? tr('开启') : tr('关闭');
+  if (field === 'collection') return value === 'personal' ? tr('个人专项') : tr('通用知识');
   if (field === 'options' && Array.isArray(value))
-    return value.map((item) => `${item.key}. ${item.text}`).join('\n') || '无';
+    return value.map((item) => `${item.key}. ${item.text}`).join('\n') || tr('无');
   if (field === 'sourceRefs' && Array.isArray(value))
-    return value.map((item) => `${item.label} | ${item.url}`).join('\n') || '无';
-  return typeof value === 'string' ? value || '空内容' : JSON.stringify(value, null, 2);
+    return value.map((item) => `${item.label} | ${item.url}`).join('\n') || tr('无');
+  return typeof value === 'string' ? value || tr('空内容') : JSON.stringify(value, null, 2);
 }
 
 /** A linear prefix/suffix comparison avoids quadratic diff work for long
@@ -115,12 +166,12 @@ export function questionDiffExcerpt(before: string, after: string) {
   const snippet = (lines: string[]) => {
     const to = Math.min(lines.length, lines.length - end + 2);
     const output = [
-      ...(from ? [`…省略前${from}行…`] : []),
+      ...(from ? [tr('…省略前{0}行…', from)] : []),
       ...lines.slice(from, Math.min(to, from + 80)),
-      ...(to > from + 80 ? ['…中间内容较长，请展开完整内容…'] : []),
-      ...(to < lines.length ? [`…省略后${lines.length - to}行…`] : []),
+      ...(to > from + 80 ? [tr('…中间内容较长，请展开完整内容…')] : []),
+      ...(to < lines.length ? [tr('…省略后{0}行…', lines.length - to)] : []),
     ].join('\n');
-    return output.slice(0, 12000) + (output.length > 12000 ? '\n…请展开完整内容…' : '');
+    return output.slice(0, 12000) + (output.length > 12000 ? tr('\n…请展开完整内容…') : '');
   };
   return { before: snippet(left), after: snippet(right) };
 }

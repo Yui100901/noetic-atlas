@@ -1,3 +1,4 @@
+import { locale, tr } from '../../shared/i18n/locale';
 import { useEffect, useState } from 'react';
 import { ChevronUp, Check } from 'lucide-react';
 import './paper-mobile-toolbar.css';
@@ -30,31 +31,31 @@ export function PaperMobileToolbar({
   return (
     <section
       className={`paper-mobile-toolbar${keyboardOpen ? ' is-keyboard-open' : ''}`}
-      aria-label="手机组题操作"
+      aria-label={tr('手机组题操作')}
     >
       {manual ? (
         <button
           className="paper-mobile-selection"
           type="button"
-          aria-label="管理已选题目"
+          aria-label={tr('管理已选题目')}
           disabled={saving || !ready}
           onClick={onOpen}
         >
           <span>
-            <strong>已选 {selected.toLocaleString()} 题</strong>
+            <strong>{tr('已选 {0} 题', selected.toLocaleString(locale()))}</strong>
             <small>{detail}</small>
           </span>
           <ChevronUp size={17} />
         </button>
       ) : (
         <div className="paper-mobile-target">
-          <strong>随机组题</strong>
+          <strong>{tr('随机组题')}</strong>
           <small>{detail}</small>
         </div>
       )}
       <button className="button primary" type="button" disabled={disabled} onClick={onComplete}>
         <Check size={16} />
-        {saving ? '正在保存…' : editing ? '保存题集' : '完成组题'}
+        {saving ? tr('正在保存…') : editing ? tr('保存题集') : tr('完成组题')}
       </button>
     </section>
   );

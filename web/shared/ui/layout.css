@@ -49,6 +49,9 @@
 
 .pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: 12px; color: var(--muted); padding: var(--space-4) 2px; }
 .pagination > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--control-gap); }
+/* Previous and next move together when the page-size selector wraps. */
+.pagination-pages { display: inline-flex; gap: inherit; min-width: 0; max-width: 100%; }
+.pagination-pages button { white-space: normal; min-width: 0; }
 .pagination button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 36px; padding: 6px 10px; font-size: 12px; color: var(--theme-text); background: var(--surface); border-color: var(--border); }
 .page-size-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; }
 .page-size-label select { width: auto; min-height: 36px; padding: 5px 8px; }

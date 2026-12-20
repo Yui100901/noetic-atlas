@@ -1,5 +1,6 @@
+import { tr } from '../../shared/i18n/locale';
 import { Plus, Trash2 } from 'lucide-react';
-import { typeLabels } from '../../../shared/models/types';
+import { typeLabels } from '../../shared/i18n/labels';
 import {
   coverageRuleKey,
   type PaperCoverageKind,
@@ -10,10 +11,18 @@ import { Field, useApp } from '../../shared/ui/components';
 import './ai-paper-coverage.css';
 
 const names: Record<PaperCoverageKind, string> = {
-  category: '分类（含子类）',
-  tag: '标签',
-  type: '题型',
-  difficulty: '难度',
+  get category() {
+    return tr('分类（含子类）');
+  },
+  get tag() {
+    return tr('标签');
+  },
+  get type() {
+    return tr('题型');
+  },
+  get difficulty() {
+    return tr('难度');
+  },
 };
 export function paperCoverageInputValid(value: PaperCoverageRequirements) {
   return (
@@ -78,12 +87,16 @@ export function AiPaperCoverageEditor({
     );
   return (
     <details className="ai-paper-coverage-editor">
-      <summary>可选覆盖要求{value.rules.length ? ` · ${value.rules.length}项` : ''}</summary>
+      <summary>
+        {tr('可选覆盖要求{0}', value.rules.length ? tr(' · {0}项', value.rules.length) : '')}
+      </summary>
       <div className="form-stack">
         <p className="muted">
-          在候选范围内指定各类至少选多少题。同题可满足多个分类或标签要求；组合题按整题计数。分类包含子类，覆盖要求不会放宽高级筛选。
+          {tr(
+            '在候选范围内指定各类至少选多少题。同题可满足多个分类或标签要求；组合题按整题计数。分类包含子类，覆盖要求不会放宽高级筛选。',
+          )}
         </p>
-        <Field label="覆盖要求处理方式">
+        <Field label={tr('覆盖要求处理方式')}>
           <select
             value={value.enforcement}
             disabled={disabled}
@@ -94,13 +107,13 @@ export function AiPaperCoverageEditor({
               })
             }
           >
-            <option value="required">必须满足，未达到不能创建题集</option>
-            <option value="advisory">作为建议，显示缺口但允许保存</option>
+            <option value="required">{tr('必须满足，未达到不能创建题集')}</option>
+            <option value="advisory">{tr('作为建议，显示缺口但允许保存')}</option>
           </select>
         </Field>
         {value.rules.map((rule, index) => (
           <div className="ai-paper-coverage-rule" key={index}>
-            <Field label={`第${index + 1}项覆盖类别`}>
+            <Field label={tr('第{0}项覆盖类别', index + 1)}>
               <select
                 value={rule.kind}
                 disabled={disabled}
@@ -126,13 +139,13 @@ export function AiPaperCoverageEditor({
                 ))}
               </select>
             </Field>
-            <Field label={`第${index + 1}项覆盖内容`}>
+            <Field label={tr('第{0}项覆盖内容', index + 1)}>
               <select
                 value={rule.value}
                 disabled={disabled}
                 onChange={(event) => change(index, { value: event.target.value })}
               >
-                <option value="">请选择</option>
+                <option value="">{tr('请选择')}</option>
                 {options(rule.kind).map((item) => (
                   <option
                     value={item.value}
@@ -147,7 +160,7 @@ export function AiPaperCoverageEditor({
                 ))}
               </select>
             </Field>
-            <Field label={`第${index + 1}项最低题数`}>
+            <Field label={tr('第{0}项最低题数', index + 1)}>
               <input
                 type="number"
                 min={1}
@@ -162,14 +175,14 @@ export function AiPaperCoverageEditor({
             <button
               type="button"
               className="button"
-              aria-label={`删除第${index + 1}项覆盖要求`}
+              aria-label={tr('删除第{0}项覆盖要求', index + 1)}
               disabled={disabled}
               onClick={() =>
                 onChange({ ...value, rules: value.rules.filter((_, at) => at !== index) })
               }
             >
               <Trash2 size={15} />
-              删除
+              {tr('删除')}
             </button>
           </div>
         ))}
@@ -199,7 +212,7 @@ export function AiPaperCoverageEditor({
             }
           >
             <Plus size={15} />
-            添加覆盖项
+            {tr('添加覆盖项')}
           </button>
           {hasBalancedGroup && (
             <button
@@ -208,16 +221,16 @@ export function AiPaperCoverageEditor({
               disabled={disabled || !canBalance}
               onClick={balance}
             >
-              按手动题量均分题型／难度最低数
+              {tr('按手动题量均分题型／难度最低数')}
             </button>
           )}
         </div>
         {hasBalancedGroup && !canBalance && (
-          <p className="muted">填写有效的手动题量后，可为已添加的题型或难度均分最低数。</p>
+          <p className="muted">{tr('填写有效的手动题量后，可为已添加的题型或难度均分最低数。')}</p>
         )}
         {!paperCoverageInputValid(value) && (
           <p className="notice error" role="alert">
-            请选择有效且不重复的覆盖内容，最低题数为1—500。
+            {tr('请选择有效且不重复的覆盖内容，最低题数为1—500。')}
           </p>
         )}
       </div>
@@ -227,15 +240,18 @@ export function AiPaperCoverageEditor({
 export function AiPaperCoverageSummary({ report }: { report: PaperCoverageReport }) {
   const missing = report.rows.filter((row) => !row.met);
   return (
-    <section className="ai-paper-coverage-summary" aria-label="题集覆盖情况">
+    <section className="ai-paper-coverage-summary" aria-label={tr('题集覆盖情况')}>
       <div className="list-toolbar">
-        <h3>实际覆盖情况</h3>
+        <h3>{tr('实际覆盖情况')}</h3>
         <span className={`badge ${report.satisfied ? '' : 'warning'}`}>
-          {report.satisfied ? '已满足全部要求' : `${missing.length}项未达到`}
+          {report.satisfied ? tr('已满足全部要求') : tr('{0}项未达到', missing.length)}
         </span>
       </div>
       <p className="muted">
-        当前{report.questionCount}道整题，依据已选题目的分类、标签、题型和难度统计，增删后即时更新。
+        {tr(
+          '当前{0}道整题，依据已选题目的分类、标签、题型和难度统计，增删后即时更新。',
+          report.questionCount,
+        )}
       </p>
       <ul>
         {report.rows.map((row) => (
@@ -244,8 +260,12 @@ export function AiPaperCoverageSummary({ report }: { report: PaperCoverageReport
               {names[row.kind]} · {row.label}
             </strong>
             <span>
-              实际{row.actual} / 最低{row.minimum}
-              {row.available !== undefined ? ` · 范围内${row.available}` : ''}
+              {tr(
+                '实际{0} / 最低{1}{2}',
+                row.actual,
+                row.minimum,
+                row.available !== undefined ? tr(' · 范围内{0}', row.available) : '',
+              )}
             </span>
           </li>
         ))}
@@ -255,20 +275,24 @@ export function AiPaperCoverageSummary({ report }: { report: PaperCoverageReport
           className={`notice ${report.requirements.enforcement === 'required' ? 'error' : 'info'}`}
         >
           {report.requirements.enforcement === 'required'
-            ? '请补足缺少的题目后再创建，或修改覆盖要求重新推荐。'
-            : '当前为建议模式，可继续调整或保留缺口保存。'}
+            ? tr('请补足缺少的题目后再创建，或修改覆盖要求重新推荐。')
+            : tr('当前为建议模式，可继续调整或保留缺口保存。')}
         </p>
       )}
       <p className="muted">
-        题型：
-        {Object.entries(report.types)
-          .map(([type, n]) => `${typeLabels[type as keyof typeof typeLabels] || type} ${n}`)
-          .join(' · ')}
+        {tr(
+          '题型：{0}',
+          Object.entries(report.types)
+            .map(([type, n]) => `${typeLabels[type as keyof typeof typeLabels] || type} ${n}`)
+            .join(' · '),
+        )}
         <br />
-        难度：
-        {Object.entries(report.difficulties)
-          .map(([level, n]) => `D${level} ${n}`)
-          .join(' · ') || '未标注'}
+        {tr(
+          '难度：{0}',
+          Object.entries(report.difficulties)
+            .map(([level, n]) => `D${level} ${n}`)
+            .join(' · ') || tr('未标注'),
+        )}
       </p>
     </section>
   );

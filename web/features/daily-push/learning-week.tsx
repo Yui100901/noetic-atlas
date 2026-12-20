@@ -1,3 +1,4 @@
+import { systemText, tr } from '../../shared/i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Clock3 } from 'lucide-react';
 import type { LearningWeekSummary } from '../../../shared/models/learning-time';
@@ -27,18 +28,18 @@ export function LearningWeekCard({ compact = false }: { compact?: boolean }) {
   return (
     <section
       className={`learning-week ${compact ? 'learning-week-compact' : 'card'}`}
-      aria-label="每周学习时间目标"
+      aria-label={tr('每周学习时间目标')}
     >
       <div className="learning-week-heading">
         <h2>
           <Clock3 size={18} />
-          每周学习时间
+          {tr('每周学习时间')}
         </h2>
         <div className="learning-week-controls">
           <button
             type="button"
             className="icon-button"
-            aria-label="上一周学习时间"
+            aria-label={tr('上一周学习时间')}
             disabled={!week}
             onClick={() => week && setDate(shift(week.from, -7))}
           >
@@ -52,12 +53,12 @@ export function LearningWeekCard({ compact = false }: { compact?: boolean }) {
               resource.refresh();
             }}
           >
-            本周
+            {tr('本周')}
           </button>
           <button
             type="button"
             className="icon-button"
-            aria-label="下一周学习时间"
+            aria-label={tr('下一周学习时间')}
             disabled={!week}
             onClick={() => week && setDate(shift(week.from, 7))}
           >
@@ -68,7 +69,7 @@ export function LearningWeekCard({ compact = false }: { compact?: boolean }) {
       {resource.error ? (
         <ErrorNotice message={resource.error} retry={resource.refresh} />
       ) : !week ? (
-        <Loading text="正在统计学习时间…" />
+        <Loading text={tr('正在统计学习时间…')} />
       ) : (
         <>
           <p className="muted">
@@ -77,38 +78,47 @@ export function LearningWeekCard({ compact = false }: { compact?: boolean }) {
           <div className="learning-week-numbers">
             <strong>
               {Math.floor(week.elapsedSeconds / 60)}
-              <small> 分钟已学</small>
+              <small> {tr('分钟已学')}</small>
             </strong>
             <span>
               {week.targetMinutes
-                ? `目标 ${week.targetMinutes} 分钟 · 剩余 ${Math.ceil(week.remainingSeconds / 60)} 分钟`
-                : '尚未设置周时间目标'}
+                ? tr(
+                    '目标 {0} 分钟 · 剩余 {1} 分钟',
+                    week.targetMinutes,
+                    Math.ceil(week.remainingSeconds / 60),
+                  )
+                : tr('尚未设置周时间目标')}
             </span>
           </div>
           {!!week.targetMinutes && (
-            <progress max={100} value={week.percent} aria-label="周时间目标进度" />
+            <progress max={100} value={week.percent} aria-label={tr('周时间目标进度')} />
           )}
           {week.inProgressSeconds > 0 && (
             <p className="muted">
-              进行中已保存 {Math.floor(week.inProgressSeconds / 60)} 分钟，完成提交后计入目标。
+              {tr(
+                '进行中已保存 {0} 分钟，完成提交后计入目标。',
+                Math.floor(week.inProgressSeconds / 60),
+              )}
             </p>
           )}
           {week.missingTimeSessions > 0 && (
             <p className="muted">
-              {week.missingTimeSessions} 次历史缺少可可靠归属的计时，未估填时长。
+              {tr('{0} 次历史缺少可可靠归属的计时，未估填时长。', week.missingTimeSessions)}
             </p>
           )}
           {!compact && (
             <details>
-              <summary>计时口径与每日记录</summary>
-              <p className="muted">{week.note}目标按已保存设置展示。</p>
+              <summary>{tr('计时口径与每日记录')}</summary>
+              <p className="muted">{tr('{0}目标按已保存设置展示。', systemText(week.note))}</p>
               <div className="learning-week-days">
                 {week.daily.map((day) => (
                   <div key={day.date}>
                     <span>{day.date.slice(5)}</span>
-                    <strong>{Math.floor(day.elapsedSeconds / 60)} 分钟</strong>
+                    <strong>{tr('{0} 分钟', Math.floor(day.elapsedSeconds / 60))}</strong>
                     <small>
-                      {day.targetMinutes ? `日预算 ${day.targetMinutes} 分钟` : '无日预算'}
+                      {day.targetMinutes
+                        ? tr('日预算 {0} 分钟', day.targetMinutes)
+                        : tr('无日预算')}
                     </small>
                   </div>
                 ))}
@@ -117,7 +127,7 @@ export function LearningWeekCard({ compact = false }: { compact?: boolean }) {
           )}
           {!week.targetMinutes && (
             <a className="button" href="#/settings?tab=review&sub=daily">
-              设置学习时间目标
+              {tr('设置学习时间目标')}
             </a>
           )}
         </>

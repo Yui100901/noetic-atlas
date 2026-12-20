@@ -1,3 +1,4 @@
+import { locale, tr } from '../../shared/i18n/locale';
 import { ArrowDown, ArrowUp, Check, Trash2 } from 'lucide-react';
 import type { PaperPreview, Question, QuestionPart } from '../../../shared/models/types';
 import {
@@ -41,7 +42,7 @@ export function PaperPreviewDialog({
   onPageSize,
   error,
   onRetry,
-  confirmLabel = '保留调整并返回组题',
+  confirmLabel = tr('保留调整并返回组题'),
 }: {
   paper: PaperPreview;
   ids: string[];
@@ -71,14 +72,16 @@ export function PaperPreviewDialog({
     const custom = Object.hasOwn(controls.questionGradingRequirements, id);
     const original = paper.inheritedGradingRequirements[id] ?? question.gradingRequirements ?? '';
     return (
-      <section className="preview-rubric" key={id} aria-label={`${id} 判题标准`}>
+      <section className="preview-rubric" key={id} aria-label={tr('{0} 判题标准', id)}>
         <div className="preview-rubric-heading">
           <strong>
-            {question === root ? forwardCardGradingTitle(question) : `${question.title} · 判题标准`}
+            {question === root
+              ? forwardCardGradingTitle(question, locale())
+              : tr('{0} · 判题标准', question.title)}
           </strong>
-          <span className="badge">{custom ? '本集自定义' : '沿用原题标准'}</span>
+          <span className="badge">{custom ? tr('本集自定义') : tr('沿用原题标准')}</span>
         </div>
-        <Field label={`${id} 判题要求来源`}>
+        <Field label={tr('{0} 判题要求来源', id)}>
           <select
             disabled={busy}
             value={custom ? 'custom' : 'inherit'}
@@ -86,19 +89,21 @@ export function PaperPreviewDialog({
               controls.onRequirement(id, event.target.value === 'inherit' ? undefined : original)
             }
           >
-            <option value="inherit">沿用原题标准</option>
-            <option value="custom">本集自定义</option>
+            <option value="inherit">{tr('沿用原题标准')}</option>
+            <option value="custom">{tr('本集自定义')}</option>
           </select>
         </Field>
         <details className="preview-original-rubric" open={!custom}>
-          <summary>{isDirectionalCard(question) ? '原题正向判题要求' : '原题判题要求'}</summary>
+          <summary>
+            {isDirectionalCard(question) ? tr('原题正向判题要求') : tr('原题判题要求')}
+          </summary>
           <Markdown mathEnabled={question.mathEnabled ?? root.mathEnabled}>
-            {original || '原题未设置判题要求，默认按题目、参考答案和解析评价。'}
+            {original || tr('原题未设置判题要求，默认按题目、参考答案和解析评价。')}
           </Markdown>
         </details>
         {custom && (
           <QuestionGradingRequirementsField
-            label={`${id} 本集判题要求`}
+            label={tr('{0} 本集判题要求', id)}
             value={controls.questionGradingRequirements[id]}
             disabled={busy}
             mathEnabled={question.mathEnabled ?? root.mathEnabled}
@@ -107,39 +112,46 @@ export function PaperPreviewDialog({
         )}
         {isDirectionalCard(question) && (
           <QuestionGradingRequirements
-            value={reverseCardGradingRequirements(question)}
-            title={reverseCardGradingTitle(question)}
+            value={reverseCardGradingRequirements(question, locale())}
+            title={reverseCardGradingTitle(question, locale())}
           />
         )}
       </section>
     );
   };
   return (
-    <Modal title="全卷预览与调整" wide onClose={() => !busy && onClose()}>
+    <Modal title={tr('全卷预览与调整')} wide onClose={() => !busy && onClose()}>
       <div className="paper-full-preview">
         <header className="preview-summary">
-          <h3>{title.trim() || '未命名题集'}</h3>
+          <h3>{title.trim() || tr('未命名题集')}</h3>
           <p>
-            {ids.length} 道选题 ·{' '}
-            {paper.scoring?.enabled
-              ? `当前合计 ${pointText(ids.reduce((total, id) => total + (controls.points[id] || 0), 0))} 分`
-              : '不计分'}{' '}
-            · 调整会同步保存到组题表单与草稿
+            {tr(
+              '{0} 道选题 \u00B7 {1} \u00B7 调整会同步保存到组题表单与草稿',
+              ids.length,
+              paper.scoring?.enabled
+                ? tr(
+                    '当前合计 {0} 分',
+                    pointText(ids.reduce((total, id) => total + (controls.points[id] || 0), 0)),
+                  )
+                : tr('不计分'),
+            )}
           </p>
           {random && (
             <p className="notice info">
-              本次随机结果已锁定，保存时沿用这些题目。移除题目或调整逐题分值将转为手动组题；不会再次随机。
+              {tr(
+                '本次随机结果已锁定，保存时沿用这些题目。移除题目或调整逐题分值将转为手动组题；不会再次随机。',
+              )}
             </p>
           )}
           {commonRequirements && (
             <details>
-              <summary>全卷补充判题要求</summary>
+              <summary>{tr('全卷补充判题要求')}</summary>
               <p className="preview-common-requirements">{commonRequirements}</p>
             </details>
           )}
         </header>
         {error && <ErrorNotice message={error} retry={onRetry} />}
-        <Field label="每页预览题数">
+        <Field label={tr('每页预览题数')}>
           <select
             disabled={busy}
             value={paper.previewPageSize}
@@ -147,12 +159,12 @@ export function PaperPreviewDialog({
           >
             {[5, 10, 20].map((size) => (
               <option key={size} value={size}>
-                {size}题
+                {tr('{0}题', size)}
               </option>
             ))}
           </select>
         </Field>
-        <Pagination {...paging} label="全卷预览" />
+        <Pagination {...paging} label={tr('全卷预览')} />
         <div
           className="preview-question-list"
           onClickCapture={(event) => {
@@ -171,7 +183,7 @@ export function PaperPreviewDialog({
                 <header>
                   <div>
                     <span className="section-label">
-                      第 {index + 1} 题 · {question.id}
+                      {tr('第 {0} 题 · {1}', index + 1, question.id)}
                     </span>
                     <h3>{question.title}</h3>
                   </div>
@@ -179,7 +191,7 @@ export function PaperPreviewDialog({
                     <button
                       type="button"
                       className="button"
-                      aria-label={`${question.id} 上移`}
+                      aria-label={tr('{0} 上移', question.id)}
                       disabled={busy || index === 0}
                       onClick={() => controls.onMove(question.id, -1)}
                     >
@@ -188,7 +200,7 @@ export function PaperPreviewDialog({
                     <button
                       type="button"
                       className="button"
-                      aria-label={`${question.id} 下移`}
+                      aria-label={tr('{0} 下移', question.id)}
                       disabled={busy || index === ids.length - 1}
                       onClick={() => controls.onMove(question.id, 1)}
                     >
@@ -197,7 +209,7 @@ export function PaperPreviewDialog({
                     <button
                       type="button"
                       className="button danger-text"
-                      aria-label={`${question.id} 移除`}
+                      aria-label={tr('{0} 移除', question.id)}
                       disabled={busy}
                       onClick={() => controls.onRemove(question.id)}
                     >
@@ -206,7 +218,7 @@ export function PaperPreviewDialog({
                   </div>
                 </header>
                 {paper.scoring?.enabled && controls.onPoints && (
-                  <Field label={`${question.id} 预览分值`}>
+                  <Field label={tr('{0} 预览分值', question.id)}>
                     <input
                       type="number"
                       min={0.01}
@@ -235,9 +247,11 @@ export function PaperPreviewDialog({
             );
           })}
         </div>
-        <Pagination {...paging} label="全卷预览" />
+        <Pagination {...paging} label={tr('全卷预览')} />
         <footer className="preview-footer">
-          <span className="muted">题干、参考答案、解析与判题标准供组题核对；不产生作答记录。</span>
+          <span className="muted">
+            {tr('题干、参考答案、解析与判题标准供组题核对；不产生作答记录。')}
+          </span>
           <button
             type="button"
             className="button primary"

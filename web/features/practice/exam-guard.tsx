@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Attempt } from '../../../shared/models/types';
 import { examExpired } from '../../../shared/practice/attempt-timing';
@@ -58,7 +59,7 @@ export function ExamNavigationGuard({ children }: { children: ReactNode }) {
     document.body.classList.add('exam-active'); restore();
     return () => { window.removeEventListener('hashchange', restore); document.removeEventListener('click', click, true); document.removeEventListener('submit', submit, true); window.removeEventListener('beforeunload', unload); document.body.classList.remove('exam-active'); };
   }, [active?.id]);
-  if (loading) return <div className="exam-loading"><Loading text="正在核对考试状态…" /></div>;
-  if (error && !active) return <div className="exam-loading"><ErrorNotice message={`无法核对考试状态：${error}`} retry={() => void sync()} /></div>;
-  return <>{active && <div className="exam-lock-banner" role="status"><strong>考试模式</strong><span>{blocked ? '请先交卷，完成后即可使用其他功能。' : '计时持续进行，提前交卷或到时自动交卷后可离开。'}</span>{error && <button type="button" onClick={() => void sync()}>重试状态同步</button>}</div>}{children}</>;
+  if (loading) return <div className="exam-loading"><Loading text={tr('正在核对考试状态…')} /></div>;
+  if (error && !active) return <div className="exam-loading"><ErrorNotice message={tr('无法核对考试状态：{0}', error)} retry={() => void sync()} /></div>;
+  return <>{active && <div className="exam-lock-banner" role="status"><strong>{tr('考试模式')}</strong><span>{blocked ? tr('请先交卷，完成后即可使用其他功能。') : tr('计时持续进行，提前交卷或到时自动交卷后可离开。')}</span>{error && <button type="button" onClick={() => void sync()}>{tr('重试状态同步')}</button>}</div>}{children}</>;
 }

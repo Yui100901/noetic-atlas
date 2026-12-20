@@ -1,7 +1,9 @@
+import { tr } from '../i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { useAssetObjectUrl } from './asset-render';
+import { pdfDiagnostic } from './pdf-diagnostics';
 import { ErrorNotice, Loading } from '../ui/components';
 import { pdfMatchingItems } from '../../../shared/pdf/text';
 
@@ -75,11 +77,15 @@ export function PdfSourceReader({
             setPage(Math.min(initialPage, loaded.numPages));
             if (initialPage > loaded.numPages)
               setError(
-                `引用页码${initialPage}超出文件的${loaded.numPages}页，已显示末页，请核对引用。`,
+                tr(
+                  '引用页码{0}超出文件的{1}页，已显示末页，请核对引用。',
+                  initialPage,
+                  loaded.numPages,
+                ),
               );
           }
         } catch (reason) {
-          if (active) setError((reason as Error).message);
+          if (active) setError(pdfDiagnostic(reason));
         }
       })();
     return () => {
@@ -137,7 +143,7 @@ export function PdfSourceReader({
         }
       } catch (reason) {
         if (active && (reason as Error).name !== 'RenderingCancelledException')
-          setError((reason as Error).message);
+          setError(pdfDiagnostic(reason));
       } finally {
         if (active) setRendering(false);
       }
@@ -148,7 +154,7 @@ export function PdfSourceReader({
     };
   }, [pdf, page, width, searchQuery]);
   return (
-    <section aria-label="PDF原文阅读器">
+    <section aria-label={tr('PDF原文阅读器')}>
       <div className="source-pdf-toolbar">
         <button
           type="button"
@@ -157,12 +163,12 @@ export function PdfSourceReader({
           onClick={() => setPage((value) => value - 1)}
         >
           <ChevronLeft size={16} />
-          上一页
+          {tr('上一页')}
         </button>
         <label>
-          文件页{' '}
+          {tr('文件页')}{' '}
           <input
-            aria-label="PDF文件页码"
+            aria-label={tr('PDF文件页码')}
             type="number"
             min={1}
             max={pdf?.numPages || 100000}
@@ -195,15 +201,15 @@ export function PdfSourceReader({
           disabled={!pdf || page >= pdf.numPages}
           onClick={() => setPage((value) => value + 1)}
         >
-          下一页
+          {tr('下一页')}
           <ChevronRight size={16} />
         </button>
       </div>
-      {(error || file.error) && <ErrorNotice message={error || file.error} />}
+      {(error || file.error) && <ErrorNotice message={error || pdfDiagnostic(file.error)} />}
       <div ref={container} className="source-pdf-canvas">
-        {!pdf && !error && !file.error && <Loading text="正在读取原文PDF…" />}
+        {!pdf && !error && !file.error && <Loading text={tr('正在读取原文PDF…')} />}
         <div className="pdf-highlight-stage" style={{ width, margin: '0 auto' }}>
-          <canvas ref={canvas} aria-label={`PDF文件第${page}页`} aria-busy={rendering} />
+          <canvas ref={canvas} aria-label={tr('PDF文件第{0}页', page)} aria-busy={rendering} />
           {!rendering &&
             highlights.map((box, index) => (
               <span key={index} className="pdf-text-highlight" style={box} aria-hidden="true" />

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Fastify from 'fastify';
 import { Store } from '../../server/core/store.js';
+import { saveLocale } from '../../server/modules/settings/service.js';
 import { questionSchema } from '../../server/core/validation.js';
 import { buildApp } from '../../server/index.js';
 import { registerHttpSecurity } from '../../server/http/security.js';
@@ -115,6 +116,23 @@ async function unpack(file: ReturnType<typeof build>) {
   const parsed = await readDataPackage(decode(await file));
   return parsed.payloads[0]!.data as any;
 }
+
+test('English subject ZIP keeps the manifest, instructions and combined payload consistent', async (t) => {
+  const store = fixture(t);
+  seed(store);
+  const original = add(store, 'mixed');
+  saveLocale(store, 'en');
+  const file = await build(store, { domainIds: ['computer'], purpose: 'share', mode: 'combined' });
+  const packet = await readDataPackage(decode(file));
+  assert.equal(packet.manifest.title, 'Subject question bank (1)');
+  const readme = new TextDecoder().decode(packet.files.get('README.md'));
+  assert.match(readme, /needs approval after import/);
+  assert.doesNotMatch(readme, /\p{Script=Han}/u);
+  const data = sharePackageSchema.parse(packet.payloads[0]!.data);
+  assert.equal(data.title, packet.manifest.title);
+  assert.equal(data.questions[0]!.answerMarkdown, original.answerMarkdown);
+  assert.equal(data.categories.find((category) => category.id === 'backend')?.name, '后端');
+});
 
 test('domain catalog has metadata-only scoped counts and stable scope-bound fingerprints', async (t) => {
   const store = fixture(t);

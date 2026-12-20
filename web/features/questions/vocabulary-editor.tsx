@@ -1,3 +1,4 @@
+import { locale, systemText, tr } from '../../shared/i18n/locale';
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { Plus, Trash2, Undo2 } from 'lucide-react';
 import type {
@@ -53,7 +54,7 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
     question.title === previousText.applied.title &&
     question.stemMarkdown === previousText.applied.stemMarkdown;
   return (
-    <section className="vocabulary-editor form-stack" aria-label="词汇卡专用编辑">
+    <section className="vocabulary-editor form-stack" aria-label={tr('词汇卡专用编辑')}>
       <label className="checkbox-line">
         <input
           type="checkbox"
@@ -68,15 +69,15 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
             );
           }}
         />
-        作为词汇卡
+        {tr('作为词汇卡')}
       </label>
       {value && (
         <>
           <p className="muted">
-            词汇卡仍属于简答题。下方参考答案保存词性与义项，详细解析保存例句、搭配及辨析。
+            {tr('词汇卡仍属于简答题。下方参考答案保存词性与义项，详细解析保存例句、搭配及辨析。')}
           </p>
           <div className="vocabulary-editor-grid">
-            <Field label="词卡语言">
+            <Field label={tr('词卡语言')}>
               <select
                 value={value.language}
                 disabled={disabled}
@@ -84,13 +85,13 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                   update({ language: event.target.value as VocabularyData['language'] })
                 }
               >
-                <option value="en">英语</option>
-                <option value="ja">日语</option>
+                <option value="en">{tr('英语')}</option>
+                <option value="ja">{tr('日语')}</option>
               </select>
             </Field>
             <Field
-              label="词条 *"
-              hint="更名会替换允许答案中的原主词，其他别名保留。请核对保留的别名是否仍适用。"
+              label={tr('词条 *')}
+              hint={tr('更名会替换允许答案中的原主词，其他别名保留。请核对保留的别名是否仍适用。')}
             >
               <input
                 required
@@ -103,18 +104,21 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                 lang={value.language}
               />
             </Field>
-            <Field label="词性" hint="可选，如 v.、n.、名词、五段动词；多个词性应与答案义项对应。">
+            <Field
+              label={tr('词性')}
+              hint={tr('可选，如 v.、n.、名词、五段动词；多个词性应与答案义项对应。')}
+            >
               <input
                 maxLength={100}
                 value={value.partOfSpeech || ''}
                 disabled={disabled}
                 onChange={(event) => update({ partOfSpeech: event.target.value })}
-                placeholder="例如：v."
+                placeholder={tr('例如：v.')}
               />
             </Field>
           </div>
           <p className="muted">
-            切换语言会保留已填内容，请重新核对读音并补齐对应的音标，或假名与罗马音。
+            {tr('切换语言会保留已填内容，请重新核对读音并补齐对应的音标，或假名与罗马音。')}
           </p>
           <div className="vocabulary-editor-actions">
             <button
@@ -130,7 +134,7 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                 onChange(applied);
               }}
             >
-              从词条填写标题与题干
+              {tr('从词条填写标题与题干')}
             </button>
             {undoAvailable && (
               <button
@@ -143,13 +147,13 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                 }}
               >
                 <Undo2 size={15} />
-                撤回填写
+                {tr('撤回填写')}
               </button>
             )}
           </div>
           <div className="vocabulary-pronunciation-editor form-stack">
             <div className="vocabulary-editor-heading">
-              <h3>读音</h3>
+              <h3>{tr('读音')}</h3>
               <button
                 className="button"
                 type="button"
@@ -159,7 +163,7 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                     pronunciations: [
                       ...value.pronunciations,
                       {
-                        label: value.language === 'en' ? '英式' : '日语',
+                        label: value.language === 'en' ? tr('英式') : tr('日语'),
                         ...(value.language === 'en' ? { ipa: '' } : { kana: '', romaji: '' }),
                         sourceLabel: '',
                         sourceUrl: '',
@@ -171,41 +175,43 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                 }
               >
                 <Plus size={15} />
-                添加读音
+                {tr('添加读音')}
               </button>
             </div>
             {!value.pronunciations.length && (
-              <p className="muted">尚未填写读音。可按已核实的词典资料补充，来源信息可选。</p>
+              <p className="muted">
+                {tr('尚未填写读音。可按已核实的词典资料补充，来源信息可选。')}
+              </p>
             )}
             {value.pronunciations.map((item, index) => (
               <fieldset key={index} className="vocabulary-reading-row" disabled={disabled}>
-                <legend>读音 {index + 1}</legend>
+                <legend>{tr('读音 {0}', index + 1)}</legend>
                 <div className="vocabulary-editor-heading">
-                  <Field label={`读音 ${index + 1} 名称`}>
+                  <Field label={tr('读音 {0} 名称', index + 1)}>
                     <input
                       required
                       maxLength={100}
                       value={item.label}
-                      placeholder={value.language === 'en' ? '英式 / 美式' : '日语'}
+                      placeholder={value.language === 'en' ? tr('英式 / 美式') : tr('日语')}
                       onChange={(event) => pronunciation(index, { label: event.target.value })}
                     />
                   </Field>
                   <button
                     type="button"
                     className="button danger"
-                    aria-label={`删除读音 ${index + 1}`}
+                    aria-label={tr('删除读音 {0}', index + 1)}
                     onClick={() =>
                       update({ pronunciations: value.pronunciations.filter((_, i) => i !== index) })
                     }
                   >
                     <Trash2 size={15} />
-                    删除
+                    {tr('删除')}
                   </button>
                 </div>
                 {value.language === 'en' ? (
                   <Field
-                    label={`读音 ${index + 1} 音标`}
-                    hint="填写已核实的国际音标，如 /əˈbændən/。"
+                    label={tr('读音 {0} 音标', index + 1)}
+                    hint={tr('填写已核实的国际音标，如 /əˈbændən/。')}
                   >
                     <input
                       required
@@ -216,7 +222,7 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                   </Field>
                 ) : (
                   <div className="vocabulary-editor-grid">
-                    <Field label={`读音 ${index + 1} 假名`}>
+                    <Field label={tr('读音 {0} 假名', index + 1)}>
                       <input
                         required
                         maxLength={1000}
@@ -225,7 +231,7 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                         onChange={(event) => pronunciation(index, { kana: event.target.value })}
                       />
                     </Field>
-                    <Field label={`读音 ${index + 1} 罗马音`}>
+                    <Field label={tr('读音 {0} 罗马音', index + 1)}>
                       <input
                         required
                         maxLength={1000}
@@ -236,10 +242,10 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                   </div>
                 )}
                 <details className="vocabulary-reading-source">
-                  <summary>读音来源与标注方式（可选）</summary>
+                  <summary>{tr('读音来源与标注方式（可选）')}</summary>
                   <div className="form-stack">
                     <div className="vocabulary-editor-grid">
-                      <Field label={`读音 ${index + 1} 来源名称`}>
+                      <Field label={tr('读音 {0} 来源名称', index + 1)}>
                         <input
                           maxLength={500}
                           value={item.sourceLabel}
@@ -248,7 +254,7 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                           }
                         />
                       </Field>
-                      <Field label={`读音 ${index + 1} 来源地址`}>
+                      <Field label={tr('读音 {0} 来源地址', index + 1)}>
                         <input
                           type="url"
                           maxLength={3000}
@@ -260,7 +266,7 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                       </Field>
                     </div>
                     <div className="vocabulary-editor-grid">
-                      <Field label={`读音 ${index + 1} 许可说明`}>
+                      <Field label={tr('读音 {0} 许可说明', index + 1)}>
                         <input
                           maxLength={300}
                           value={item.license}
@@ -269,7 +275,7 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                           }
                         />
                       </Field>
-                      <Field label={`读音 ${index + 1} 标注方式`}>
+                      <Field label={tr('读音 {0} 标注方式', index + 1)}>
                         <select
                           value={item.method}
                           onChange={(event) =>
@@ -278,10 +284,10 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                             })
                           }
                         >
-                          <option value="manual">人工补充核对</option>
-                          <option value="source">原始资料读音</option>
-                          <option value="transliteration">由假名转换罗马音</option>
-                          <option value="expanded">按含义展开读法</option>
+                          <option value="manual">{tr('人工补充核对')}</option>
+                          <option value="source">{tr('原始资料读音')}</option>
+                          <option value="transliteration">{tr('由假名转换罗马音')}</option>
+                          <option value="expanded">{tr('按含义展开读法')}</option>
                         </select>
                       </Field>
                     </div>
@@ -297,11 +303,13 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
               disabled={disabled}
               onChange={(event) => update({ reverseEnabled: event.target.checked })}
             />
-            允许看释义想词语
+            {tr('允许看释义想词语')}
           </label>
           <Field
-            label="逆向独立释义提示"
-            hint="只写作答所需释义和语境，不含目标词、音标、假名、罗马音、例句答案或链接；关闭逆向时可留空。"
+            label={tr('逆向独立释义提示')}
+            hint={tr(
+              '只写作答所需释义和语境，不含目标词、音标、假名、罗马音、例句答案或链接；关闭逆向时可留空。',
+            )}
           >
             <textarea
               required={value.reverseEnabled !== false}
@@ -310,13 +318,15 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
               value={value.meaningPrompt}
               disabled={disabled}
               onChange={(event) => update({ meaningPrompt: event.target.value })}
-              placeholder="例如：动词，表示放弃原有计划或尝试。"
+              placeholder={tr('例如：动词，表示放弃原有计划或尝试。')}
             />
           </Field>
           <VocabularyPromptMatches value={value} questionId={question.id} />
           <Field
-            label="逆向可接受答案"
-            hint="每行一个已确认的词形；保存时去空、去重并加入词条。其他同义表达不会自动判对，请核对提示是否足够明确。"
+            label={tr('逆向可接受答案')}
+            hint={tr(
+              '每行一个已确认的词形；保存时去空、去重并加入词条。其他同义表达不会自动判对，请核对提示是否足够明确。',
+            )}
           >
             <textarea
               rows={3}
@@ -335,7 +345,7 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                 disabled={disabled}
                 onChange={(event) => update({ caseSensitive: event.target.checked })}
               />
-              逆向区分大小写
+              {tr('逆向区分大小写')}
             </label>
             <label className="checkbox-line">
               <input
@@ -344,11 +354,13 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                 disabled={disabled}
                 onChange={(event) => update({ trim: event.target.checked })}
               />
-              逆向忽略首尾空白
+              {tr('逆向忽略首尾空白')}
             </label>
           </div>
           <p className="muted">
-            独立释义可能对应多个合理词语。请补充词性和语境、收录允许答案，或关闭逆向练习；系统无法仅凭格式校验确认语义唯一。
+            {tr(
+              '独立释义可能对应多个合理词语。请补充词性和语境、收录允许答案，或关闭逆向练习；系统无法仅凭格式校验确认语义唯一。',
+            )}
           </p>
           {!!issues.length && (
             <div className="vocabulary-editor-issues" aria-live="polite">
@@ -357,7 +369,7 @@ export function VocabularyEditor({ question, onChange, disabled = false }: Props
                   className={`notice ${issue.severity === 'error' ? 'error' : 'info'}`}
                   key={`${issue.code}-${index}`}
                 >
-                  {issue.message}
+                  {systemText(issue.message)}
                 </p>
               ))}
             </div>
@@ -388,12 +400,17 @@ export function VocabularyPreview({ question }: { question: QuestionInput }) {
     document.getElementById(`${tabId}-${next ? 'reverse' : 'forward'}`)?.focus();
   };
   return (
-    <section className="vocabulary-preview form-stack" aria-label="词汇卡双向预览">
+    <section className="vocabulary-preview form-stack" aria-label={tr('词汇卡双向预览')}>
       <div className="vocabulary-editor-heading">
-        <h3>词汇卡双向预览</h3>
-        <span className="muted">仅预览，不计入学习记录</span>
+        <h3>{tr('词汇卡双向预览')}</h3>
+        <span className="muted">{tr('仅预览，不计入学习记录')}</span>
       </div>
-      <div className="section-tabs" role="tablist" aria-label="词卡预览方向" onKeyDown={switchTab}>
+      <div
+        className="section-tabs"
+        role="tablist"
+        aria-label={tr('词卡预览方向')}
+        onKeyDown={switchTab}
+      >
         <button
           id={`${tabId}-forward`}
           aria-controls={`${tabId}-panel`}
@@ -404,7 +421,7 @@ export function VocabularyPreview({ question }: { question: QuestionInput }) {
           className={!isReverse ? 'selected' : ''}
           onClick={() => setReverse(false)}
         >
-          看词想义
+          {tr('看词想义')}
         </button>
         <button
           id={`${tabId}-reverse`}
@@ -417,10 +434,10 @@ export function VocabularyPreview({ question }: { question: QuestionInput }) {
           className={isReverse ? 'selected' : ''}
           onClick={() => setReverse(true)}
         >
-          看义想词
+          {tr('看义想词')}
         </button>
       </div>
-      {reverseUnavailable && <p className="muted">此卡已关闭逆向练习。</p>}
+      {reverseUnavailable && <p className="muted">{tr('此卡已关闭逆向练习。')}</p>}
       <VocabularyPreviewPanel
         key={JSON.stringify([isReverse, vocabulary])}
         question={question}
@@ -458,11 +475,11 @@ function VocabularyPreviewPanel({
     >
       {isReverse ? (
         <>
-          <p className="section-label">根据独立释义回忆原词卡中的词语</p>
+          <p className="section-label">{tr('根据独立释义回忆原词卡中的词语')}</p>
           <p className="vocabulary-preview-prompt">
-            {vocabulary.meaningPrompt || '尚未填写独立释义提示。'}
+            {vocabulary.meaningPrompt || tr('尚未填写独立释义提示。')}
           </p>
-          <Field label="试填逆向答案" hint="试判按本卡收录的词形和匹配规则执行。">
+          <Field label={tr('试填逆向答案')} hint={tr('试判按本卡收录的词形和匹配规则执行。')}>
             <input
               value={trial}
               maxLength={1000}
@@ -479,7 +496,7 @@ function VocabularyPreviewPanel({
               disabled={!!errors.length || !trial.length}
               onClick={() => setTested(true)}
             >
-              试判答案
+              {tr('试判答案')}
             </button>
             {tested && (
               <span
@@ -487,18 +504,18 @@ function VocabularyPreviewPanel({
                 className={`vocabulary-match-result ${previewVocabularyMatch(vocabulary, trial) ? 'correct' : 'incorrect'}`}
               >
                 {previewVocabularyMatch(vocabulary, trial)
-                  ? '匹配：本答案将判为正确'
-                  : '未匹配：本答案将判为错误'}
+                  ? tr('匹配：本答案将判为正确')
+                  : tr('未匹配：本答案将判为错误')}
               </span>
             )}
           </div>
           {!!errors.length && (
-            <p className="notice error">请先修正上方词卡校验问题，再试判逆向答案。</p>
+            <p className="notice error">{tr('请先修正上方词卡校验问题，再试判逆向答案。')}</p>
           )}
         </>
       ) : (
         <QuestionContent questionType="short_answer">
-          {question.stemMarkdown || vocabulary.headword || '尚未填写词条。'}
+          {question.stemMarkdown || vocabulary.headword || tr('尚未填写词条。')}
         </QuestionContent>
       )}
       <button
@@ -507,34 +524,36 @@ function VocabularyPreviewPanel({
         aria-expanded={answerOpen}
         onClick={() => setAnswerOpen(!answerOpen)}
       >
-        {answerOpen ? '收起预览答案' : '展开预览答案与解析'}
+        {answerOpen ? tr('收起预览答案') : tr('展开预览答案与解析')}
       </button>
       {answerOpen && (
         <div className="vocabulary-preview-answer form-stack">
           {isReverse && (
             <p>
-              <strong>目标词语：</strong>
+              <strong>{tr('目标词语：')}</strong>
               {vocabulary.headword}
             </p>
           )}
           <VocabularyPronunciation vocabulary={vocabulary} />
           <div>
-            <p className="section-label">参考答案</p>
-            <QuestionContent>{question.answerMarkdown || '尚未填写参考答案。'}</QuestionContent>
+            <p className="section-label">{tr('参考答案')}</p>
+            <QuestionContent>{question.answerMarkdown || tr('尚未填写参考答案。')}</QuestionContent>
           </div>
           {!!question.explanationMarkdown.trim() && (
             <div>
-              <p className="section-label">详细解析</p>
+              <p className="section-label">{tr('详细解析')}</p>
               <QuestionContent>{question.explanationMarkdown}</QuestionContent>
             </div>
           )}
           <QuestionGradingRequirements
             title={
-              isReverse ? reverseCardGradingTitle(question) : forwardCardGradingTitle(question)
+              isReverse
+                ? reverseCardGradingTitle(question, locale())
+                : forwardCardGradingTitle(question, locale())
             }
             value={
               isReverse
-                ? reverseCardGradingRequirements({ ...question, vocabulary })
+                ? reverseCardGradingRequirements({ ...question, vocabulary }, locale())
                 : question.gradingRequirements
             }
           />

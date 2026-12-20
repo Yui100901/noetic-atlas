@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { documentHref } from './document-navigation';
 import { searchReturnTarget } from '../search/search-navigation';
 import { useCallback, useState } from 'react';
@@ -38,10 +39,10 @@ export function DocumentSourcePage({ id }: { id: string }) {
       <>
         <a className="back-link" href={back}>
           <ArrowLeft size={15} />
-          返回来源页面
+          {tr('返回来源页面')}
         </a>
         <ErrorNotice
-          message={resource.error || '原文版本链接无效，请从题目的原文出处重新打开'}
+          message={resource.error || tr('原文版本链接无效，请从题目的原文出处重新打开')}
           retry={resource.refresh}
         />
       </>
@@ -52,24 +53,28 @@ export function DocumentSourcePage({ id }: { id: string }) {
     <div className="source-reader">
       <a className="back-link" href={back}>
         <ArrowLeft size={15} />
-        返回来源页面
+        {tr('返回来源页面')}
       </a>
       <PageHeader
-        eyebrow="SOURCE READER · 原文核对"
+        eyebrow={tr('SOURCE READER · 原文核对')}
         title={source.title}
-        description={`${source.format === 'pdf' ? 'PDF文件页码' : 'Markdown原文段落'} · 引用版本 ${source.versionId.slice(0, 8)}`}
+        description={tr(
+          '{0} · 引用版本 {1}',
+          source.format === 'pdf' ? tr('PDF文件页码') : tr('Markdown原文段落'),
+          source.versionId.slice(0, 8),
+        )}
       />
       {(changed || source.archived) && (
         <div className="notice info source-version-note">
           {source.archived
-            ? '原资料已归档或移除，正在显示保存的引用版本。'
-            : '教材正文已有更新，正在显示题目引用时的版本，未替换为新版。'}
+            ? tr('原资料已归档或移除，正在显示保存的引用版本。')
+            : tr('教材正文已有更新，正在显示题目引用时的版本，未替换为新版。')}
         </div>
       )}
       <div className="source-reader-actions">
         {!source.archived && (
           <a className="button" href={documentHref(id)}>
-            查看当前资料与全部关联题
+            {tr('查看当前资料与全部关联题')}
           </a>
         )}
       </div>

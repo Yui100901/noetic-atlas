@@ -41,11 +41,12 @@ assert.equal(manifest.dataBoundary?.installation, 'empty-install');
 assert.equal(manifest.dataBoundary?.includesQuestionData, false);
 for (const name of ['questions', 'domains', 'categories', 'tags'])
   assert.equal(manifest.counts[name], 0, `Software manifest ${name} must be zero`);
-const playwright = await import(
+const playwrightModule = await import(
   process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href
     : 'playwright'
 );
+const playwright = playwrightModule._electron ? playwrightModule : playwrightModule.default;
 assert.ok(playwright._electron, 'The selected Playwright runtime has no Electron support');
 const output = join(root, 'test-results/windows-smoke');
 await mkdir(output, { recursive: true });
@@ -130,7 +131,7 @@ async function api(path, method = 'GET', body) {
   assert.ok(response.ok, `${path}: HTTP ${response.status}`);
   return response.json();
 }
-async function start() {
+async function start(language = 'zh-CN') {
   electronApp = await playwright._electron.launch({
     executablePath: executable,
     cwd: isolatedFolder,
@@ -142,7 +143,9 @@ async function start() {
   page.setDefaultTimeout(20000);
   page.on('pageerror', (error) => errors.push(error.message));
   await page.waitForLoadState('domcontentloaded');
-  await page.getByRole('navigation', { name: '主导航' }).waitFor();
+  await page
+    .getByRole('navigation', { name: language === 'en' ? 'Main navigation' : '主导航' })
+    .waitFor();
   origin = new URL(page.url()).origin;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
   const runtime = await electronApp.evaluate(({ app }) => ({
@@ -213,7 +216,11 @@ try {
   await assertEmptyInstallation(api, defaults);
   const document = await api('/api/openapi.json');
   assert.equal(document.openapi, '3.1.0');
-  for (const path of ['/api/docs/', '/api/docs/static/swagger-ui-bundle.js']) {
+  for (const path of [
+    '/api/docs/',
+    '/api/docs/static/swagger-ui-bundle.js',
+    '/api/docs/static/theme/noetic.css',
+  ]) {
     const response = await fetch(origin + path, { signal: AbortSignal.timeout(10000) });
     assert.equal(response.status, 200, path);
     assert.ok((await response.text()).length > 100, path);
@@ -284,12 +291,44 @@ try {
   await page.screenshot({ path: join(output, 'question-note.png'), fullPage: true });
   checks.push('隔离临时库新增、审核、组题提交计分、题库导航和笔记保存正常');
 
+  const setLanguage = async (lang) => {
+    await page.locator('.language-toggle').click();
+    await page.locator('html[lang="' + lang + '"] .language-toggle:not([disabled])').waitFor();
+    assert.equal((await api('/api/settings')).locale, lang);
+    await page.waitForFunction(
+      (suffix) => document.title.endsWith(suffix),
+      lang === 'en' ? ' · Noetic Atlas' : ' · 认知星图',
+    );
+  };
+  await setLanguage('en');
+  assert.equal((await api('/api/openapi.json')).info.title, 'Noetic Atlas API');
+  assert.equal((await api('/api/openapi.json?lang=zh-CN')).info.title, document.info.title);
+  assert.equal((await api('/api/settings')).locale, 'en');
+  checks.push('便携服务的接口文档跟随界面语言，临时查看中文说明不改动个人设置');
+  // Simulate cancelling the native dialog without interrupting a test session.
+  const confirmation = await electronApp.evaluate(({ BrowserWindow, dialog }) => {
+    const original = dialog.showMessageBoxSync;
+    let details;
+    try {
+      dialog.showMessageBoxSync = (_window, options) => {
+        details = { title: options.title, buttons: options.buttons };
+        return 0;
+      };
+      BrowserWindow.getAllWindows()[0].webContents.emit('will-prevent-unload', {});
+    } finally {
+      dialog.showMessageBoxSync = original;
+    }
+    return details;
+  });
+  assert.deepEqual(confirmation, { title: 'Quit Noetic Atlas', buttons: ['Keep working', 'Quit'] });
+
   // QA intercepts only the native save destination in the main process; the
   // production runtime's origin validation and download handling still execute.
   await electronApp.evaluate(({ BrowserWindow }, savePath) => {
     globalThis.__noeticSmokeDownload = { started: false, done: false, state: '' };
     BrowserWindow.getAllWindows()[0].webContents.session.once('will-download', (_event, item) => {
       globalThis.__noeticSmokeDownload.started = true;
+      globalThis.__noeticSmokeDownload.title = item.getSaveDialogOptions().title;
       item.setSavePath(savePath);
       item.once('done', (_event, state) => {
         globalThis.__noeticSmokeDownload.done = true;
@@ -317,6 +356,12 @@ try {
     await electronApp.evaluate(() => globalThis.__noeticSmokeDownload.state),
     'completed',
   );
+  assert.equal(
+    await electronApp.evaluate(() => globalThis.__noeticSmokeDownload.title),
+    'Save Noetic Atlas export',
+  );
+  await setLanguage('zh-CN');
+  checks.push('切换语言后原生保存与退出确认对话框使用英文');
   const exported = JSON.parse(await readFile(downloaded, 'utf8'));
   assert.equal(exported.questions.length, 1);
   assert.equal(exported.questions[0].id, question.id);
@@ -416,9 +461,20 @@ try {
   assert.equal((await disabled.json()).error.code, 'AI_DISABLED');
   checks.push('AI基础入口保留且初装关闭，无供应商调用或预置凭据');
 
+  await setLanguage('en');
   await close();
   checks.push('窗口关闭后应用进程退出，本地服务端口释放');
-  await start();
+  await start('en');
+  assert.equal((await api('/api/bootstrap')).settings.locale, 'en');
+  await page.evaluate(() => {
+    location.hash = '#/help';
+  });
+  await page.locator('.handbook-content #choose-a-language').waitFor();
+  await page.getByRole('link', { name: 'English README', exact: true }).first().click();
+  await page.locator('.handbook-content #run-from-source').waitFor();
+  checks.push('英文使用手册和英文 README 已内置，可在便携版内离线打开');
+  await setLanguage('zh-CN');
+  checks.push('便携版重启后自动恢复英文设置，可切回简体中文');
   await page.evaluate((href) => {
     location.hash = href;
   }, questionHref);

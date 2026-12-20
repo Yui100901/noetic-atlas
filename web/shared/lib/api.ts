@@ -1,3 +1,4 @@
+import { systemText, locale, tr } from '../i18n/locale';
 import { questionDetailPath, questionHref } from '../../../shared/questions/routes';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNativeApp, nativeFetch, nativeDownload } from '@platform';
@@ -21,12 +22,12 @@ export async function request<T>(url: string, options: RequestInit = {}): Promis
     response = await (shouldBackground(url, prepared) ? backgroundResponse(url, prepared) : isNativeApp() ? nativeFetch(url, prepared) : fetch(url, prepared));
   } catch (error) {
     const taskError = error as { code?: string; status?: number; details?: unknown; message?: string };
-    if (taskError?.code && taskError.status) throw new ApiError(taskError.message || '后台任务未完成', taskError.code, taskError.status, taskError.details);
+    if (taskError?.code && taskError.status) throw new ApiError(systemText(taskError.message) || tr('后台任务未完成'), taskError.code, taskError.status, taskError.details);
     throw error;
   }
   let data: any;
-  try { data = await response.json(); } catch { if (!response.ok) throw new ApiError(`请求失败（${response.status}）`, 'HTTP_ERROR', response.status); }
-  if (!response.ok) { const detail = Array.isArray(data?.error?.details) ? data.error.details.map((item: any) => `${item.path ? item.path + '：' : ''}${item.message || ''}`).filter(Boolean).join('；') : ''; throw new ApiError((data?.error?.message || `请求失败（${response.status}）`) + (detail ? `：${detail}` : ''), data?.error?.code || 'HTTP_ERROR', response.status, data?.error?.details); }
+  try { data = await response.json(); } catch { if (!response.ok) throw new ApiError(tr('请求失败（{0}）', response.status), 'HTTP_ERROR', response.status); }
+  if (!response.ok) { const detail = Array.isArray(data?.error?.details) ? data.error.details.map((item: any) => `${item.path ? item.path + tr('：') : ''}${systemText(item.message)}`).filter(Boolean).join(tr('；')) : ''; throw new ApiError((systemText(data?.error?.message) || tr('请求失败（{0}）', response.status)) + (detail ? tr('：{0}', detail) : ''), data?.error?.code || 'HTTP_ERROR', response.status, data?.error?.details); }
   return data as T;
 }
 export const send = <T,>(url: string, method: string, body?: unknown) => request<T>(url, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -70,7 +71,7 @@ export function useDebounced<T>(value: T, delay = 240) {
   return result;
 }
 export function download(url: string, filename?: string) {
-  if (isNativeApp()) { void nativeDownload(url, filename).catch(error => window.alert(error.message || '导出失败')); return; }
+  if (isNativeApp()) { void nativeDownload(url, filename).catch(error => window.alert(systemText(error.message) || tr('导出失败'))); return; }
   const link = document.createElement('a'); link.href = url; if (filename) link.download = filename; link.click();
 }
-export function localDate(value?: string | null) { if (!value) return '尚未记录'; const d = new Date(value); return Number.isNaN(d.valueOf()) ? value : d.toLocaleString('zh-CN', { hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+export function localDate(value?: string | null) { if (!value) return tr('尚未记录'); const d = new Date(value); return Number.isNaN(d.valueOf()) ? value : d.toLocaleString(locale(), { hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }

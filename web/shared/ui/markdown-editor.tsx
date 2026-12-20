@@ -1,3 +1,4 @@
+import { locale, tr } from '../i18n/locale';
 import {
   Suspense,
   useEffect,
@@ -74,19 +75,103 @@ interface MarkdownEditorProps {
 }
 
 const tools = [
-  { action: 'heading', label: '二级标题', icon: Heading2 },
-  { action: 'bold', label: '粗体', icon: Bold, shortcut: 'Ctrl/⌘+B' },
-  { action: 'italic', label: '斜体', icon: Italic, shortcut: 'Ctrl/⌘+I' },
-  { action: 'strike', label: '删除线', icon: Strikethrough },
-  { action: 'quote', label: '引用', icon: Quote, separated: true },
-  { action: 'code', label: '行内代码', icon: Code2 },
-  { action: 'code-block', label: '代码块', icon: CodeXml },
-  { action: 'unordered-list', label: '无序列表', icon: List, separated: true },
-  { action: 'ordered-list', label: '有序列表', icon: ListOrdered },
-  { action: 'task-list', label: '任务列表', icon: ListChecks },
-  { action: 'link', label: '插入链接', icon: Link, shortcut: 'Ctrl/⌘+K', separated: true },
-  { action: 'table', label: '插入表格', icon: Table2 },
-  { action: 'rule', label: '分隔线', icon: Minus },
+  {
+    action: 'heading',
+    get label() {
+      return tr('二级标题');
+    },
+    icon: Heading2,
+  },
+  {
+    action: 'bold',
+    get label() {
+      return tr('粗体');
+    },
+    icon: Bold,
+    shortcut: 'Ctrl/⌘+B',
+  },
+  {
+    action: 'italic',
+    get label() {
+      return tr('斜体');
+    },
+    icon: Italic,
+    shortcut: 'Ctrl/⌘+I',
+  },
+  {
+    action: 'strike',
+    get label() {
+      return tr('删除线');
+    },
+    icon: Strikethrough,
+  },
+  {
+    action: 'quote',
+    get label() {
+      return tr('引用');
+    },
+    icon: Quote,
+    separated: true,
+  },
+  {
+    action: 'code',
+    get label() {
+      return tr('行内代码');
+    },
+    icon: Code2,
+  },
+  {
+    action: 'code-block',
+    get label() {
+      return tr('代码块');
+    },
+    icon: CodeXml,
+  },
+  {
+    action: 'unordered-list',
+    get label() {
+      return tr('无序列表');
+    },
+    icon: List,
+    separated: true,
+  },
+  {
+    action: 'ordered-list',
+    get label() {
+      return tr('有序列表');
+    },
+    icon: ListOrdered,
+  },
+  {
+    action: 'task-list',
+    get label() {
+      return tr('任务列表');
+    },
+    icon: ListChecks,
+  },
+  {
+    action: 'link',
+    get label() {
+      return tr('插入链接');
+    },
+    icon: Link,
+    shortcut: 'Ctrl/⌘+K',
+    separated: true,
+  },
+  {
+    action: 'table',
+    get label() {
+      return tr('插入表格');
+    },
+    icon: Table2,
+  },
+  {
+    action: 'rule',
+    get label() {
+      return tr('分隔线');
+    },
+    icon: Minus,
+  },
 ] satisfies Array<{
   action: MarkdownAction;
   label: string;
@@ -110,8 +195,8 @@ export function MarkdownEditor({
   onMathEnabledChange,
   value,
   onChange,
-  label = '资料正文',
-  placeholder = '## 我想理解的问题',
+  label = tr('资料正文'),
+  placeholder = tr('## 我想理解的问题'),
   maxImageMiB,
   disabled = false,
   readOnly = false,
@@ -120,8 +205,8 @@ export function MarkdownEditor({
   required = false,
   maxLength,
   hint,
-  heading = '正文 Markdown',
-  imageUploadLabel = '向资料上传图片',
+  heading = tr('正文 Markdown'),
+  imageUploadLabel = tr('向资料上传图片'),
   allowImages = true,
   className = '',
   textareaClassName = '',
@@ -197,7 +282,7 @@ export function MarkdownEditor({
   useLayoutEffect(() => {
     textarea.current?.setCustomValidity(
       maxLength !== undefined && value.length > maxLength
-        ? `内容超过${maxLength.toLocaleString('zh-CN')}字符，请精简后保存。`
+        ? tr('内容超过{0}字符，请精简后保存。', maxLength.toLocaleString(locale()))
         : '',
     );
   }, [value, maxLength]);
@@ -207,7 +292,9 @@ export function MarkdownEditor({
       next.value.length > maxLength &&
       next.value.length >= current.current.value.length
     ) {
-      setMessage(`本次修改会超过${maxLength.toLocaleString('zh-CN')}字符，未应用，请精简后再试。`);
+      setMessage(
+        tr('本次修改会超过{0}字符，未应用，请精简后再试。', maxLength.toLocaleString(locale())),
+      );
       return false;
     }
     setMessage('');
@@ -349,7 +436,7 @@ export function MarkdownEditor({
     <div
       className={`markdown-editor ${compact ? 'markdown-editor-compact' : ''} ${sized ? 'markdown-editor-sized' : ''} ${className}`}
       role="group"
-      aria-label={`${label}编辑器`}
+      aria-label={tr('{0}编辑器', label)}
       style={{ '--markdown-editor-rows': rowCount } as CSSProperties}
     >
       <div className="markdown-editor-heading">
@@ -362,7 +449,7 @@ export function MarkdownEditor({
             <button
               type="button"
               className="markdown-editor-tools-toggle"
-              aria-label="格式工具"
+              aria-label={tr('格式工具')}
               aria-expanded={toolsOpen}
               aria-controls={`${editorId}-tools`}
               onClick={() => {
@@ -372,10 +459,10 @@ export function MarkdownEditor({
                 } else setToolsOpen((open) => !open);
               }}
             >
-              格式工具
+              {tr('格式工具')}
             </button>
           )}
-          <div className="markdown-editor-tabs" role="tablist" aria-label="Markdown编辑模式">
+          <div className="markdown-editor-tabs" role="tablist" aria-label={tr('Markdown编辑模式')}>
             <button
               type="button"
               role="tab"
@@ -384,7 +471,7 @@ export function MarkdownEditor({
               aria-selected={!preview}
               onClick={showEdit}
             >
-              编辑
+              {tr('编辑')}
             </button>
             <button
               type="button"
@@ -397,7 +484,7 @@ export function MarkdownEditor({
                 setPreview(true);
               }}
             >
-              预览
+              {tr('预览')}
             </button>
           </div>
         </div>
@@ -417,7 +504,7 @@ export function MarkdownEditor({
           id={`${editorId}-tools`}
           className="markdown-editor-toolbar"
           role="toolbar"
-          aria-label="Markdown格式工具"
+          aria-label={tr('Markdown格式工具')}
           hidden={compact && !toolsOpen}
           onKeyDown={toolbarKeys}
         >
@@ -442,9 +529,9 @@ export function MarkdownEditor({
             <span className="markdown-tool-item">
               <button
                 type="button"
-                aria-label="插入公式"
+                aria-label={tr('插入公式')}
                 aria-expanded={formulaOpen}
-                title="插入数学或化学公式"
+                title={tr('插入数学或化学公式')}
                 disabled={editingDisabled}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
@@ -459,8 +546,8 @@ export function MarkdownEditor({
           <span className="markdown-tool-item markdown-tool-separated">
             <button
               type="button"
-              aria-label="撤销"
-              title="撤销 (Ctrl/⌘+Z)"
+              aria-label={tr('撤销')}
+              title={tr('撤销 (Ctrl/⌘+Z)')}
               disabled={editingDisabled || !undo.current.length}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => changeHistory('undo')}
@@ -469,8 +556,8 @@ export function MarkdownEditor({
             </button>
             <button
               type="button"
-              aria-label="重做"
-              title="重做 (Ctrl/⌘+Shift+Z)"
+              aria-label={tr('重做')}
+              title={tr('重做 (Ctrl/⌘+Shift+Z)')}
               disabled={editingDisabled || !redo.current.length}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => changeHistory('redo')}
@@ -480,7 +567,7 @@ export function MarkdownEditor({
           </span>
         </div>
         {formulaOpen && setMath && (
-          <Suspense fallback={<p role="status">正在加载公式工具…</p>}>
+          <Suspense fallback={<p role="status">{tr('正在加载公式工具…')}</p>}>
             <FormulaEditor
               initial={current.current.value.slice(
                 current.current.selectionStart,
@@ -529,7 +616,9 @@ export function MarkdownEditor({
           placeholder={placeholder}
           onInvalid={(event) => {
             const node = event.currentTarget;
-            setMessage(node.validity.valueMissing ? `请填写${label}。` : node.validationMessage);
+            setMessage(
+              node.validity.valueMissing ? tr('请填写{0}。', label) : node.validationMessage,
+            );
             if (preview) {
               event.preventDefault();
               flushSync(() => setPreview(false));
@@ -572,13 +661,15 @@ export function MarkdownEditor({
               onInsert={(markdown) => {
                 if (!mounted.current) return;
                 if (uploadEpoch !== epoch.current) {
-                  setMessage('内容已切换，已上传的图片未插入当前字段，请在需要的位置重新插入。');
+                  setMessage(
+                    tr('内容已切换，已上传的图片未插入当前字段，请在需要的位置重新插入。'),
+                  );
                   return;
                 }
                 imageInsert.current(markdown);
               }}
             />
-            <span>图片插入当前光标位置，也可直接粘贴 Markdown。</span>
+            <span>{tr('图片插入当前光标位置，也可直接粘贴 Markdown。')}</span>
           </div>
         )}
       </div>
@@ -598,7 +689,7 @@ export function MarkdownEditor({
                 <Markdown>{value}</Markdown>
               )
             ) : (
-              <p className="markdown-editor-empty">还没有内容，切回编辑开始记录。</p>
+              <p className="markdown-editor-empty">{tr('还没有内容，切回编辑开始记录。')}</p>
             )}
           </MathScope>
         )}
@@ -617,17 +708,17 @@ export function MarkdownEditor({
               disabled={editingDisabled}
               onChange={(event) => setMath(event.target.checked)}
             />
-            公式排版
+            {tr('公式排版')}
           </label>
         )}
         <span>
           {compact
             ? 'Markdown · Ctrl/⌘ + B / I / K'
-            : '支持 Markdown · Ctrl/⌘ + B 粗体、I 斜体、K 链接'}
+            : tr('支持 Markdown · Ctrl/⌘ + B 粗体、I 斜体、K 链接')}
         </span>
         <span>
-          {value.length.toLocaleString('zh-CN')}
-          {maxLength !== undefined && ` / ${maxLength.toLocaleString('zh-CN')}`} 字符
+          {value.length.toLocaleString(locale())}
+          {maxLength !== undefined && ` / ${maxLength.toLocaleString(locale())}`} {tr('字符')}
         </span>
       </div>
     </div>

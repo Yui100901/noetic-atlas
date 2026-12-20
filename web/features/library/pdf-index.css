@@ -19,6 +19,20 @@
 .pdf-index-panel p {
   margin: 0;
 }
+.pdf-index-panel .muted {
+  color: var(--theme-text, #435745);
+}
+.pdf-index-panel .notice,
+.pdf-text-search .notice {
+  margin-block: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.pdf-index-panel .notice.error,
+.pdf-text-search .notice.error {
+  color: var(--theme-danger, #97402b);
+}
 .pdf-index-job {
   display: flex;
   gap: 16px;

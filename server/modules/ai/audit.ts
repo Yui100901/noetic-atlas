@@ -6,6 +6,7 @@ import type {
   AiRun,
   AiRunKind,
 } from '../../../shared/ai/ai.js';
+import { getSettings } from '../settings/service.js';
 import type { AiExecutionContext } from '../../../shared/ai/ai-progress.js';
 import { ApiError } from '../../core/validation.js';
 import { makeId, now, type Store } from '../../core/store.js';
@@ -21,6 +22,8 @@ import {
 import { putCompletedAiRun } from './run-storage.js';
 export { AI_AUDIT_HEADER, auditedFailure, type AuditedFailure } from './audit-errors.js';
 export interface AiAuditMetadata {
+  /** Each block in one document action shares the language captured at its start. */
+  locale?: AiExecutionContext['locale'];
   jobId?: string;
   batchId?: string;
   feedbackId?: string;
@@ -108,6 +111,7 @@ export async function auditAiOperation<T>(
   let finishedUsage = emptyAiUsage();
   let provider: string | undefined;
   const context: AiExecutionContext = {
+    locale: metadata.locale ?? base?.locale ?? getSettings(store).locale,
     get activeModel() {
       return current?.model;
     },

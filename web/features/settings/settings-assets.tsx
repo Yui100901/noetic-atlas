@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import type { AssetMetadata } from '../../../shared/assets/assets';
@@ -33,12 +34,12 @@ export function AssetsManager() {
     }
   };
   const remove = async (asset: AssetMetadata) => {
-    if (!confirm(`永久删除未引用文件「${asset.filename}」？`)) return;
+    if (!confirm(tr('永久删除未引用文件「{0}」？', asset.filename))) return;
     setBusy(true);
     setError('');
     try {
       await send(`/api/assets/${idPath(asset.id)}`, 'DELETE');
-      toast('未引用文件已删除');
+      toast(tr('未引用文件已删除'));
       resource.refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -48,11 +49,13 @@ export function AssetsManager() {
   };
   return (
     <section className="card settings-section settings-assets ui-stack">
-      <h2>本地文件资源</h2>
+      <h2>{tr('本地文件资源')}</h2>
       <p className="muted">
-        上传图片与PDF保存在SQLite中。题目、资料及历史快照仍引用的文件受到删除保护；未引用上传可在此清理。
+        {tr(
+          '上传图片与PDF保存在SQLite中。题目、资料及历史快照仍引用的文件受到删除保护；未引用上传可在此清理。',
+        )}
       </p>
-      <SearchBox value={search} onChange={setSearch} placeholder="搜索文件名称或格式" />
+      <SearchBox value={search} onChange={setSearch} placeholder={tr('搜索文件名称或格式')} />
       {error && <ErrorNotice message={error} />}
       {resource.loading ? (
         <Loading />
@@ -64,9 +67,9 @@ export function AssetsManager() {
             <table>
               <thead>
                 <tr>
-                  <th>文件</th>
-                  <th>大小 / 状态</th>
-                  <th>操作</th>
+                  <th>{tr('文件')}</th>
+                  <th>{tr('大小 / 状态')}</th>
+                  <th>{tr('操作')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -80,7 +83,7 @@ export function AssetsManager() {
                     <td>
                       {(asset.sizeBytes / 1024 / 1024).toFixed(2)} MiB
                       <br />
-                      {asset.referenced ? '已引用，保留' : '未引用'}
+                      {asset.referenced ? tr('已引用，保留') : tr('未引用')}
                     </td>
                     <td>
                       <div className="action-row">
@@ -90,7 +93,7 @@ export function AssetsManager() {
                           onClick={() => void download(asset)}
                         >
                           <Download size={14} />
-                          保存文件
+                          {tr('保存文件')}
                         </button>
                         <button
                           className="button danger-text"
@@ -98,7 +101,7 @@ export function AssetsManager() {
                           onClick={() => void remove(asset)}
                         >
                           <Trash2 size={14} />
-                          删除
+                          {tr('删除')}
                         </button>
                       </div>
                     </td>
@@ -107,10 +110,10 @@ export function AssetsManager() {
               </tbody>
             </table>
           </div>
-          <Pagination {...paging} label="文件资源" />
+          <Pagination {...paging} label={tr('文件资源')} />
         </>
       ) : (
-        <p>暂无上传文件。可从资料库上传PDF，或在题目与资料编辑中插入图片。</p>
+        <p>{tr('暂无上传文件。可从资料库上传PDF，或在题目与资料编辑中插入图片。')}</p>
       )}
     </section>
   );

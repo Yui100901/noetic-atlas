@@ -1,3 +1,5 @@
+import { planTitle } from '../../shared/i18n/study-labels';
+import { tr } from '../../shared/i18n/locale';
 import { useState } from 'react';
 import type { LearningDayOverview } from '../../../shared/models/learning-plan';
 import type { Paged } from '../../../shared/utils/pagination';
@@ -14,7 +16,7 @@ export function LearningPlanHistory() {
     );
   return (
     <details className="card learning-plan-history" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>每日学习计划历史</summary>
+      <summary>{tr('每日学习计划历史')}</summary>
       {open &&
         (resource.loading ? (
           <Loading />
@@ -24,14 +26,19 @@ export function LearningPlanHistory() {
           <div className="learning-plan-history-body">
             {resource.data?.items.map((day) => (
               <a className="learning-plan-history-row" key={day.id} href={planHref(day.id)}>
-                <strong>{day.title}</strong>
+                <strong>{planTitle(day)}</strong>
                 <span>
-                  {day.progress.completed}/{day.progress.total} 项 · {day.progress.percent}%
+                  {tr(
+                    '{0}/{1} 项 · {2}%',
+                    day.progress.completed,
+                    day.progress.total,
+                    day.progress.percent,
+                  )}
                 </span>
               </a>
             ))}
             {!resource.data?.total && (
-              <p className="muted">启用多目标学习后，生成的每日安排保存在这里。</p>
+              <p className="muted">{tr('启用多目标学习后，生成的每日安排保存在这里。')}</p>
             )}
             <Pagination
               page={page}
@@ -42,7 +49,7 @@ export function LearningPlanHistory() {
                 setPageSize(n);
                 setPage(1);
               }}
-              label="学习计划历史"
+              label={tr('学习计划历史')}
             />
           </div>
         ))}

@@ -39,17 +39,23 @@ export async function nativePreviewSQLiteRestore(file: File) { return (await loc
 export async function nativeConfirmSQLiteRestore(token: string) { return (await local()).restore(token); }
 export async function nativeLatestRecoveryBackup() { return (await local()).latestRecoveryBackup(); }
 export async function nativeDownloadRecoveryBackup(id: string) {
+  const english = document.documentElement.lang === 'en';
   const bytes = await buildDataPackage({
-    kind: 'sqlite-backup', title: '认知星图恢复前数据库', payloads: [],
+    kind: 'sqlite-backup', title: english ? 'Noetic Atlas pre-restore backup' : '认知星图恢复前数据库', payloads: [],
     files: [{ path: 'database/backup.sqlite', bytes: await (await local()).recoveryBackupBytes(id), mediaType: 'application/vnd.sqlite3' }],
     limits: SQLITE_PACKAGE_LIMITS,
   });
-  await saveGeneratedFile('认知星图-恢复前数据库.zip', bytes, 'application/zip');
+  await saveGeneratedFile(english ? 'noetic-atlas-pre-restore.zip' : '认知星图-恢复前数据库.zip', bytes, 'application/zip');
 }
 export async function nativeDownload(url: string, filename?: string) {
+  const english = document.documentElement.lang === 'en';
   const response = await nativeFetch(url);
-  if (!response.ok) { const value = await response.json(); throw new Error(value.error?.message || '导出失败'); }
-  const defaultName = url.includes('backup.sqlite') ? '认知星图-学习数据库.sqlite' : url.includes('/papers/') ? '认知星图-题集.md' : '认知星图-完整备份.json';
+  if (!response.ok) { const value = await response.json(); throw new Error(value.error?.message || (english ? 'Export failed' : '导出失败')); }
+  const defaultName = url.includes('backup.sqlite')
+    ? (english ? 'noetic-atlas-study.sqlite' : '认知星图-学习数据库.sqlite')
+    : url.includes('/papers/')
+      ? (english ? 'noetic-atlas-set.md' : '认知星图-题集.md')
+      : (english ? 'noetic-atlas-backup.json' : '认知星图-完整备份.json');
   const bytes = new Uint8Array(await response.arrayBuffer());
   await saveGeneratedFile(filename || defaultName, bytes, url.includes('backup.sqlite') ? 'application/vnd.sqlite3' : response.headers.get('Content-Type') || 'application/octet-stream');
 }

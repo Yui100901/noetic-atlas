@@ -57,10 +57,20 @@
   align-items: center;
 }
 .ai-import-source .list-toolbar {
+  min-width: 0;
+  flex-wrap: wrap;
   margin-bottom: 0;
+}
+.ai-import-source .list-toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .ai-import-source .list-toolbar h2 {
   font-size: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .ai-import-source .list-toolbar p {
   max-width: 660px;

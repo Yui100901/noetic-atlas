@@ -6,7 +6,11 @@ const countPhrases = () =>
 export function paperMetadataForCount(
   metadata: { title: string; description: string },
   count: number,
-  options: { providerBatch?: boolean; previousCount?: number } = {},
+  options: {
+    providerBatch?: boolean;
+    previousCount?: number;
+    locale?: import('../models/settings.js').Locale;
+  } = {},
 ) {
   let mismatch = false;
   const replace = (text: string, previousOnly = false) =>
@@ -17,9 +21,12 @@ export function paperMetadataForCount(
         Number(value) !== options.previousCount
       )
         return phrase;
-      if (Number(value) === count) return phrase;
-      mismatch = true;
-      return phrase.replace(value, String(count));
+      const updated = phrase.replace(value, String(count)).replace(/questions?\b/i, (unit) => {
+        const singular = unit.replace(/s$/i, '');
+        return count === 1 ? singular : singular + (unit === unit.toUpperCase() ? 'S' : 's');
+      });
+      if (updated !== phrase) mismatch = true;
+      return updated;
     });
   const title = replace(metadata.title, options.previousCount !== undefined),
     description = replace(metadata.description, true);
@@ -27,10 +34,16 @@ export function paperMetadataForCount(
     metadata.description,
   );
   return {
-    title: title.replace(/本批|首批|当前批|这批/g, '').trim() || `学习题集（${count}题）`,
+    title:
+      title.replace(/本批|首批|当前批|这批/g, '').trim() ||
+      (options.locale === 'en'
+        ? `Study set (${count} ${count === 1 ? 'question' : 'questions'})`
+        : `学习题集（${count}题）`),
     description:
       options.providerBatch && (mismatch || batchSpecific)
-        ? `本题集包含${count}道题目；学习范围、难度和顺序请以全卷预览为准。`
+        ? options.locale === 'en'
+          ? `This set contains ${count} ${count === 1 ? 'question' : 'questions'}. Check the full preview for topics, difficulty and order.`
+          : `本题集包含${count}道题目；学习范围、难度和顺序请以全卷预览为准。`
         : description,
     adjusted: mismatch || !!(options.providerBatch && batchSpecific),
   };

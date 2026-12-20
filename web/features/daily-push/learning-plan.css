@@ -11,6 +11,12 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
 }
+html[lang='en'] .learning-goal-editor .learning-plan-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 244px), 1fr));
+}
+html[lang='en'] .learning-goal-heading + .learning-plan-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 338px), 1fr));
+}
 .learning-goal-editors {
   display: grid;
   gap: 16px;
@@ -75,6 +81,9 @@
 .learning-plan-card {
   display: grid;
   gap: 16px;
+}
+.learning-plan-card + .paper-intro {
+  margin-top: 18px;
 }
 .learning-plan-card-heading {
   display: flex;

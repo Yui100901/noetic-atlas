@@ -131,8 +131,19 @@ test('special wrong/favorite/due shares exclude personal learning evidence and k
     ...DEFAULT_SETTINGS,
     reviewScheduling: { ...DEFAULT_SETTINGS.reviewScheduling, strategy: 'fixed' },
   });
+  assert.equal(
+    exportShare(store, { kind: 'learning', learning: { kind: 'wrong' } }).title,
+    '全部错题',
+  );
+  store.put('settings', 'system', {
+    ...DEFAULT_SETTINGS,
+    locale: 'en',
+    reviewScheduling: { ...DEFAULT_SETTINGS.reviewScheduling, strategy: 'fixed' },
+  });
+  const names = { wrong: 'All mistakes', favorite: 'All favorites', due: 'Due for review' };
   for (const kind of ['wrong', 'favorite', 'due'] as const) {
     const packet = exportShare(store, { kind: 'learning', learning: { kind } });
+    assert.equal(packet.title, names[kind]);
     assert.equal(packet.questions.length, 1);
     const text = JSON.stringify(packet);
     assert.ok(!text.includes('DO_NOT_SHARE_LEARNING_NOTE'));
@@ -140,6 +151,13 @@ test('special wrong/favorite/due shares exclude personal learning evidence and k
     assert.ok(!text.includes('PRIVATE_ORIGIN_TITLE'));
     assert.equal(packet.papers.length, 0);
   }
+  assert.equal(
+    exportShare(store, {
+      kind: 'learning',
+      learning: { kind: 'wrong', source: 'paper', paperId: p.id },
+    }).title,
+    'PRIVATE_ORIGIN_TITLE · Mistakes',
+  );
   store.remove('questions', 'FIXTURE-BOOL');
   const packet = exportShare(store, { kind: 'learning', learning: { kind: 'wrong' } });
   assert.equal(packet.questions[0]!.stemMarkdown, p.snapshot[0]!.stemMarkdown);

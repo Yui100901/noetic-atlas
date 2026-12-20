@@ -1,3 +1,4 @@
+import { renderAiNote } from './note.js';
 import { assertPaperCoverageForSave } from './paper-coverage.js';
 import { paperMetadataForCount } from '../../../shared/ai/paper-metadata.js';
 import { AI_IMPORT_REQUEST_BYTES, needsBatchedImport } from '../../../shared/ai/import-limits.js';
@@ -5,7 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { markdownParser } from './image-text.js';
 import { z } from 'zod';
 import type { AiExecutionContext } from '../../../shared/ai/ai-progress.js';
-import { AI_GRADE_VERDICT_LABELS,aiScoreVerdict,normalizeAiGradeItem,type AiExplanation,type AiGradeResult,type AiGradeVerdict,type AiImportResult,type AiPaperPlanResult,type AiReviewResult,type AiRun } from '../../../shared/ai/ai.js';
+import { aiScoreVerdict,normalizeAiGradeItem,type AiGradeResult,type AiGradeVerdict,type AiImportResult,type AiPaperPlanResult,type AiReviewResult,type AiRun } from '../../../shared/ai/ai.js';
 import { assetIdFromUrl,embeddedRasterImage,type AssetRecord } from '../../../shared/assets/assets.js';
 import { literalMathMarkdown } from '../../../shared/math/markdown.js';
 import type { LeafQuestionType,Question } from '../../../shared/models/types.js';
@@ -161,15 +162,14 @@ function noteStudy(store: Store, run: StoredRun, itemId: string) {
   return store.study(questionId, part?.partId);
 }
 function appendNotes(store: Store, run: StoredRun, itemIds: string[]): string[] {
+  const settings = getSettings(store);
   const already = new Set(run.appendedNotes || []), appended: string[] = [];
   for (const itemId of itemIds) {
     if (already.has(itemId)) continue;
-    let text: string;
-    if (run.kind === 'explain') { const r = run.result as AiExplanation; text = [r.explanationMarkdown, r.followUpsMarkdown ? `### 追问说明\n${r.followUpsMarkdown}` : '', r.pitfallsMarkdown ? `### 误区说明\n${r.pitfallsMarkdown}` : ''].filter(Boolean).join('\n\n'); }
-    else { const result = run.result as AiGradeResult, r = result.items.find(i => i.questionId === itemId)!; text = [`建议判定：${r.requiresRegrade ? '未判定（旧记录需重新判题）' : AI_GRADE_VERDICT_LABELS[r.verdict]}。${r.maxPoints != null ? `建议得分：${r.score} / ${r.maxPoints}。` : '本次不计分。'}${r.comment}`, r.gradingRequirements ? `本题判题要求：\n${r.gradingRequirements}` : '', result.gradingRequirements ? `本次全卷补充要求：\n${result.gradingRequirements}` : '', r.strengths.length ? `优点：\n${r.strengths.map(s => `- ${s}`).join('\n')}` : '', r.improvements.length ? `改进建议：\n${r.improvements.map(s => `- ${s}`).join('\n')}` : ''].filter(Boolean).join('\n\n'); }
-    const state = noteStudy(store, run, itemId); const note = `## AI ${run.kind === 'grade' ? '作答评价' : '辅助解析'} · ${run.createdAt.slice(0, 10)}\n\n${text}${run.warnings.length ? `\n\n提示：${run.warnings.join('；')}` : ''}`;
+    const state = noteStudy(store, run, itemId);
+    const note = renderAiNote(run, itemId, settings.locale);
     const notesMathEnabled=!!state.notesMathEnabled||!!run.mathEnabled;const notes = [notesMathEnabled&&!state.notesMathEnabled?literalMathMarkdown(state.notes):state.notes,notesMathEnabled&&!run.mathEnabled?literalMathMarkdown(note):note].filter(Boolean).join('\n\n'); if (notes.length > 500_000) fail(413, 'AI_NOTE_TOO_LONG', '追加后笔记超过长度上限，请先整理原笔记');
-    const updated = { ...state, notes,...(notesMathEnabled?{notesMathEnabled:true}:{}) }; validateAssetReferences(store, updated, getSettings(store)); store.putStudy(updated); already.add(itemId); appended.push(itemId);
+    const updated = { ...state, notes,...(notesMathEnabled?{notesMathEnabled:true}:{}) }; validateAssetReferences(store, updated, settings); store.putStudy(updated); already.add(itemId); appended.push(itemId);
   }
   run.appendedNotes = [...already]; return appended;
 }
@@ -186,7 +186,10 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
   });
   app.post('/api/ai/test', async (request, reply) => runAuditedAiAction(store, 'connection_test', request, reply, async execution => {
     parse(z.object({}).strict(), request.body || {}); const settings = readPrivateSettings(store);
-    const result = await requestAiJson(settings, '连通性测试。只返回 {"ok":true,"message":"连接成功"}。', { ok: 'true', message: 'string' }, { test: true }, z.object({ ok: z.literal(true), message: z.string().max(2000) }).strict(), [], execution);
+    const prompt = execution?.locale === 'en'
+      ? 'Connectivity check. Return only {"ok":true,"message":"Connected"}.'
+      : '连通性测试。只返回 {"ok":true,"message":"连接成功"}。';
+    const result = await requestAiJson(settings, prompt, { ok: 'true', message: 'string' }, { test: true }, z.object({ ok: z.literal(true), message: z.string().max(2000) }).strict(), [], execution);
     assertAiActive(execution);
     return { ...result, model: execution?.activeModel ?? settings.model };
   }, options));
@@ -211,7 +214,7 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
     if (input.questionIds.some(qid => !Object.hasOwn(versions,qid))) fail(400, 'AI_PAPER_CANDIDATE_MISMATCH', '调整后的题目必须来自本次候选范围，请重新推荐以更换范围');
     requireSameQuestions(store, { questionVersions: versions, sourceByItem: {} }, input.questionIds);
     assertPaperCoverageForSave(store,run,input.questionIds);
-    const metadata = paperMetadataForCount(input,input.questionIds.length,{previousCount:(run.result as AiPaperPlanResult).items.length});
+    const metadata = paperMetadataForCount(input,input.questionIds.length,{previousCount:(run.result as AiPaperPlanResult).items.length,locale:getSettings(store).locale});
     const paper = buildPaper(store, { ...input, title:metadata.title,description:metadata.description, mode: 'manual' });
     return reply.code(201).send(store.transaction(() => { store.insert('papers', paper.id, paper); run.createdPaperId = paper.id; run.appliedAt = now(); putRun(store, run); return { paper: paperView(paper, true), run: publicRun(run) }; }));
   });
@@ -331,10 +334,11 @@ export function registerAiRoutes(app: FastifyInstance, store: Store, options: { 
     return result;
   });
   app.post('/api/ai/import', {bodyLimit:AI_IMPORT_REQUEST_BYTES}, async (request, reply) => runAuditedAiAction(store, 'import', request, reply, async execution => {
-    const input = parse(aiImportInputSchema, request.body);
+    const submitted = parse(aiImportInputSchema, request.body);
+    const input = { ...submitted, sourceName: submitted.sourceName || (execution?.locale === 'en' ? 'User-provided material' : '用户提交资料') };
     if(needsBatchedImport(input.text))fail(413,'AI_IMPORT_USE_BATCH','材料超过单次处理预算，请在AI整理题目中选择教材分批处理。原材料未截断或发送模型。');
     store.validateRefs(input); const settings = readPrivateSettings(store);
-    const proposed = await requestAiJson(settings, importTask(input), { questions: [{ title: 'string', type: input.questionTypes.length === 1 ? input.questionTypes[0] : '按要求选择有效题型', stemMarkdown: 'string', answerMarkdown: 'string', explanationMarkdown: '答案依据、推导及必要的章节或页码提示', difficulty: input.difficulty || '1至4的整数', options: [], correctAnswers: [], categoryIds: input.categoryIds, tagIds: input.tagIds }], taxonomySuggestions: { domains: ['领域名称'], categories: ['分类名称'], tags: ['主题名称'] } }, { sourceName: input.sourceName || '用户提交资料', ...(input.sourceUrl ? { sourceUrl: input.sourceUrl } : {}), mode: input.mode, text: input.text, taxonomy: store.taxonomy(), selectedCategoryIds: input.categoryIds, selectedTagIds: input.tagIds }, importResultSchema, [], execution);
+    const proposed = await requestAiJson(settings, importTask(input), { questions: [{ title: 'string', type: input.questionTypes.length === 1 ? input.questionTypes[0] : '按要求选择有效题型', stemMarkdown: 'string', answerMarkdown: 'string', explanationMarkdown: '答案依据、推导及必要的章节或页码提示', difficulty: input.difficulty || '1至4的整数', options: [], correctAnswers: [], categoryIds: input.categoryIds, tagIds: input.tagIds }], taxonomySuggestions: { domains: ['领域名称'], categories: ['分类名称'], tags: ['主题名称'] } }, { sourceName: input.sourceName, ...(input.sourceUrl ? { sourceUrl: input.sourceUrl } : {}), mode: input.mode, text: input.text, taxonomy: store.taxonomy(), selectedCategoryIds: input.categoryIds, selectedTagIds: input.tagIds }, importResultSchema, [], execution);
     assertAiActive(execution);
     const result = finalizeImport(input, proposed);
     const warnings = [input.mode === 'generate' ? '题目由AI根据本次教材文字提炼生成，须逐题核对知识依据、答案、解析与来源；确认导入后全部进入待审核。' : 'AI 整理结果需检查题干、答案、来源与分类，确认导入后全部进入待审核；扫描 PDF 需先 OCR。'];

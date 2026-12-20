@@ -1,3 +1,4 @@
+import { tr } from '../i18n/locale';
 import type { ReactNode } from 'react';
 import { Check, LoaderCircle, RotateCcw } from 'lucide-react';
 import './form-save-bar.css';
@@ -25,12 +26,12 @@ export function FormSaveBar({
   disabled = false,
   dirty = false,
   status,
-  saveLabel = '保存',
+  saveLabel = tr('保存'),
   onSave,
   onDiscard,
-  discardLabel = '放弃当前修改',
+  discardLabel = tr('放弃当前修改'),
   children,
-  label = '保存操作',
+  label = tr('保存操作'),
   className = '',
 }: FormSaveBarProps) {
   return (
@@ -63,7 +64,7 @@ export function FormSaveBar({
           onClick={onSave}
         >
           {busy ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
-          {busy ? '正在保存…' : saveLabel}
+          {busy ? tr('正在保存…') : saveLabel}
         </button>
       </div>
     </section>

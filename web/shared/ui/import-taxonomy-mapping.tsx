@@ -1,3 +1,4 @@
+import { locale, tr } from '../i18n/locale';
 import { useState } from 'react';
 import type {
   ImportTaxonomyCatalog,
@@ -14,9 +15,15 @@ import { Pagination, SearchBox } from './components';
 import './import-taxonomy-mapping.css';
 
 const labels: Record<ImportTaxonomyKind, string> = {
-  domains: '领域',
-  categories: '分类',
-  tags: '标签',
+  get domains() {
+    return tr('领域');
+  },
+  get categories() {
+    return tr('分类');
+  },
+  get tags() {
+    return tr('标签');
+  },
 };
 type Props = {
   source: ImportTaxonomyCatalog;
@@ -58,13 +65,13 @@ function MappingRow({
       <div>
         <strong>{original.name}</strong>
         <small>
-          {sourceDomain || (kind === 'tags' ? '通用标签' : labels[kind])} · {original.id}
+          {sourceDomain || (kind === 'tags' ? tr('通用标签') : labels[kind])} · {original.id}
         </small>
       </div>
       <label className="import-mapping-field">
-        <span className="sr-only">{field}处理方式</span>
+        <span className="sr-only">{tr('{0}处理方式', field)}</span>
         <select
-          aria-label={`${field}处理方式`}
+          aria-label={tr('{0}处理方式', field)}
           value={mode}
           disabled={disabled}
           onChange={(event) => {
@@ -78,16 +85,16 @@ function MappingRow({
             );
           }}
         >
-          <option value="default">沿用来源名称和默认匹配</option>
-          <option value="target">映射到本地已有项</option>
-          <option value="rename">使用新名称导入</option>
+          <option value="default">{tr('沿用来源名称和默认匹配')}</option>
+          <option value="target">{tr('映射到本地已有项')}</option>
+          <option value="rename">{tr('使用新名称导入')}</option>
         </select>
       </label>
       {mode === 'rename' && (
         <label className="import-mapping-field">
-          <span className="sr-only">{field}导入名称</span>
+          <span className="sr-only">{tr('{0}导入名称', field)}</span>
           <input
-            aria-label={`${field}导入名称`}
+            aria-label={tr('{0}导入名称', field)}
             maxLength={160}
             value={entry?.name || ''}
             disabled={disabled}
@@ -98,28 +105,28 @@ function MappingRow({
       {mode === 'target' && (
         <div className="import-mapping-target">
           <label className="import-mapping-field">
-            <span className="sr-only">{field}搜索本地目标</span>
+            <span className="sr-only">{tr('{0}搜索本地目标', field)}</span>
             <input
               type="search"
-              aria-label={`${field}搜索本地目标`}
+              aria-label={tr('{0}搜索本地目标', field)}
               value={search}
               disabled={disabled}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="搜索本地名称或ID"
+              placeholder={tr('搜索本地名称或ID')}
             />
           </label>
           <label className="import-mapping-field">
-            <span className="sr-only">{field}本地目标</span>
+            <span className="sr-only">{tr('{0}本地目标', field)}</span>
             <select
-              aria-label={`${field}本地目标`}
+              aria-label={tr('{0}本地目标', field)}
               value={entry?.targetId || ''}
               disabled={disabled}
               onChange={(event) => change({ targetId: event.target.value })}
             >
-              <option value="">请选择本地目标</option>
+              <option value="">{tr('请选择本地目标')}</option>
               {entry?.targetId && !selected && (
                 <option value={entry.targetId} disabled>
-                  原选择不再适用，请重新选择
+                  {tr('原选择不再适用，请重新选择')}
                 </option>
               )}
               {displayed.map((row) => (
@@ -131,11 +138,11 @@ function MappingRow({
           </label>
           {!targets.length && (
             <small className="muted">
-              没有可用目标；如需合并所属分类，请先将来源领域映射到本地领域。
+              {tr('没有可用目标；如需合并所属分类，请先将来源领域映射到本地领域。')}
             </small>
           )}
           {found.length > 50 && (
-            <small className="muted">仅列出前50个匹配项，请输入更具体的名称或ID。</small>
+            <small className="muted">{tr('仅列出前50个匹配项，请输入更具体的名称或ID。')}</small>
           )}
         </div>
       )}
@@ -158,12 +165,16 @@ export function ImportTaxonomyMappingEditor(props: Props) {
   const changed = choices.reduce((sum, key) => sum + (value[key]?.length || 0), 0);
   return (
     <details className="import-taxonomy-mapping">
-      <summary>领域、分类与标签映射（可选{changed ? `，已调整${changed}项` : ''}）</summary>
+      <summary>
+        {tr('领域、分类与标签映射（可选{0}）', changed ? tr('，已调整{0}项', changed) : '')}
+      </summary>
       <div className="ui-stack">
         <p className="muted">
-          来源名称不同但表示同一领域时，可映射到本地已有项；也可使用新名称。先确定领域，再调整所属分类和标签。修改后需重新预览，不会直接改动本地归类。
+          {tr(
+            '来源名称不同但表示同一领域时，可映射到本地已有项；也可使用新名称。先确定领域，再调整所属分类和标签。修改后需重新预览，不会直接改动本地归类。',
+          )}
         </p>
-        <nav className="import-mapping-tabs" role="tablist" aria-label="导入知识归属类型">
+        <nav className="import-mapping-tabs" role="tablist" aria-label={tr('导入知识归属类型')}>
           {choices.map((key) => (
             <button
               key={key}
@@ -177,11 +188,11 @@ export function ImportTaxonomyMappingEditor(props: Props) {
                 setSearch('');
               }}
             >
-              {labels[key]}（{source[key].length.toLocaleString()}）
+              {tr('{0}（{1}）', labels[key], source[key].length.toLocaleString(locale()))}
             </button>
           ))}
         </nav>
-        <SearchBox value={search} onChange={setSearch} placeholder="搜索来源名称或ID" />
+        <SearchBox value={search} onChange={setSearch} placeholder={tr('搜索来源名称或ID')} />
         <div className="import-mapping-rows">
           {paging.items.map((row) => (
             <MappingRow
@@ -192,9 +203,9 @@ export function ImportTaxonomyMappingEditor(props: Props) {
               key={`${kind}:${row.id}`}
             />
           ))}
-          {!list.length && <p className="muted">没有匹配的来源项。</p>}
+          {!list.length && <p className="muted">{tr('没有匹配的来源项。')}</p>}
         </div>
-        <Pagination {...paging} label="导入归属" />
+        <Pagination {...paging} label={tr('导入归属')} />
         {changed > 0 && (
           <div>
             <button
@@ -203,12 +214,14 @@ export function ImportTaxonomyMappingEditor(props: Props) {
               disabled={disabled}
               onClick={() => onChange({})}
             >
-              清除归属调整
+              {tr('清除归属调整')}
             </button>
           </div>
         )}
         <small className="muted">
-          映射保留本地目标的名称与层级；使用新名称时保留来源分类关系。跨领域分类不会混合，领域标签也只显示匹配领域或通用标签。
+          {tr(
+            '映射保留本地目标的名称与层级；使用新名称时保留来源分类关系。跨领域分类不会混合，领域标签也只显示匹配领域或通用标签。',
+          )}
         </small>
       </div>
     </details>

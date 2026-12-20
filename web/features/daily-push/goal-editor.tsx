@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useState } from 'react';
 import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import type { LearningGoal } from '../../../shared/models/learning-plan';
@@ -7,7 +8,7 @@ import './learning-plan.css';
 export function newLearningGoal(domainId = '', categoryIds: string[] = []): LearningGoal {
   return {
     id: `goal-${crypto.randomUUID()}`,
-    name: '新的学习目标',
+    name: tr('新的学习目标'),
     enabled: true,
     domainId,
     categoryIds,
@@ -62,11 +63,11 @@ export function GoalEditor({
           >
             <summary>
               <strong>
-                {index + 1}. {goal.name || '未命名目标'}
+                {index + 1}. {goal.name || tr('未命名目标')}
               </strong>
-              <span className="badge">{goal.enabled ? '启用' : '暂停'}</span>
+              <span className="badge">{goal.enabled ? tr('启用') : tr('暂停')}</span>
               <span>
-                {bootstrap.domains.find((d) => d.id === goal.domainId)?.name || '请选择领域'}
+                {bootstrap.domains.find((d) => d.id === goal.domainId)?.name || tr('请选择领域')}
               </span>
               <ChevronDown size={16} />
             </summary>
@@ -78,7 +79,7 @@ export function GoalEditor({
                     checked={goal.enabled}
                     onChange={(e) => change(goal.id, { enabled: e.target.checked })}
                   />
-                  启用此目标
+                  {tr('启用此目标')}
                 </label>
                 <button
                   type="button"
@@ -86,25 +87,25 @@ export function GoalEditor({
                   onClick={() => onChange(goals.filter((g) => g.id !== goal.id))}
                 >
                   <Trash2 size={15} />
-                  移除目标
+                  {tr('移除目标')}
                 </button>
               </div>
               <div className="learning-plan-grid">
-                <Field label="目标名称">
+                <Field label={tr('目标名称')}>
                   <input
                     maxLength={100}
                     value={goal.name}
                     onChange={(e) => change(goal.id, { name: e.target.value })}
                   />
                 </Field>
-                <Field label="学习领域">
+                <Field label={tr('学习领域')}>
                   <select
                     value={goal.domainId}
                     onChange={(e) =>
                       change(goal.id, { domainId: e.target.value, categoryIds: [], tagIds: [] })
                     }
                   >
-                    <option value="">选择领域</option>
+                    <option value="">{tr('选择领域')}</option>
                     {bootstrap.domains.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}
@@ -114,29 +115,30 @@ export function GoalEditor({
                 </Field>
               </div>
               <MultiSelect
-                label="目标分类"
+                label={tr('目标分类')}
                 values={goal.categoryIds}
                 options={categories.map((c) => ({ id: c.id, name: c.name }))}
                 onChange={(categoryIds) => change(goal.id, { categoryIds })}
-                placeholder="至少一个分类，包含下级分类"
+                placeholder={tr('筛选分类…')}
               />
+              <small className="muted">{tr('至少一个分类，包含下级分类')}</small>
               <MultiSelect
-                label="目标标签（可选）"
+                label={tr('目标标签（可选）')}
                 values={goal.tagIds}
                 options={tags.map((t) => ({ id: t.id, name: t.name }))}
                 onChange={(tagIds) => change(goal.id, { tagIds })}
               />
               <div className="learning-plan-grid">
-                <Field label="标签匹配">
+                <Field label={tr('标签匹配')}>
                   <select
                     value={goal.tagMode}
                     onChange={(e) => change(goal.id, { tagMode: e.target.value as 'all' | 'any' })}
                   >
-                    <option value="all">满足全部标签</option>
-                    <option value="any">满足任意标签</option>
+                    <option value="all">{tr('满足全部标签')}</option>
+                    <option value="any">{tr('满足任意标签')}</option>
                   </select>
                 </Field>
-                <Field label="目标优先级" hint="5最高；重叠任务优先分给高优先级目标。">
+                <Field label={tr('目标优先级')} hint={tr('5最高；重叠任务优先分给高优先级目标。')}>
                   <input
                     type="number"
                     min={1}
@@ -147,7 +149,7 @@ export function GoalEditor({
                 </Field>
                 {fixed ? (
                   <>
-                    <Field label="本目标复习分值">
+                    <Field label={tr('本目标复习分值')}>
                       <input
                         type="number"
                         min={0}
@@ -157,7 +159,7 @@ export function GoalEditor({
                         onChange={(e) => change(goal.id, { reviewPoints: Number(e.target.value) })}
                       />
                     </Field>
-                    <Field label="本目标新题分值">
+                    <Field label={tr('本目标新题分值')}>
                       <input
                         type="number"
                         min={0}
@@ -169,7 +171,7 @@ export function GoalEditor({
                     </Field>
                   </>
                 ) : (
-                  <Field label="分配权重" hint="每天按参与目标的权重分配总预算。">
+                  <Field label={tr('分配权重')} hint={tr('每天按参与目标的权重分配总预算。')}>
                     <input
                       type="number"
                       min={1}
@@ -179,34 +181,42 @@ export function GoalEditor({
                     />
                   </Field>
                 )}
-                <Field label="默认学习方式">
+                <Field label={tr('默认学习方式')}>
                   <select
                     value={goal.mode}
                     onChange={(e) =>
                       change(goal.id, { mode: e.target.value as 'focus' | 'practice' })
                     }
                   >
-                    <option value="focus">专注复习</option>
-                    <option value="practice">普通练习</option>
+                    <option value="focus">{tr('专注复习')}</option>
+                    <option value="practice">{tr('普通练习')}</option>
                   </select>
                 </Field>
-                <Field label="词汇与概念方向">
+                <Field label={tr('词汇与概念方向')} hint={tr('默认顺向，其他题正常练习')}>
                   <select
                     value={goal.direction}
                     onChange={(e) =>
                       change(goal.id, { direction: e.target.value as LearningGoal['direction'] })
                     }
                   >
-                    <option value="default">默认顺向，其他题正常练习</option>
-                    <option value="word_to_meaning">顺向：看名称想含义</option>
-                    <option value="meaning_to_word">逆向：看释义想名称</option>
-                    <option value="both">分别安排顺向和逆向</option>
+                    <option value="default">{tr('默认（顺向）')}</option>
+                    <option value="word_to_meaning">{tr('顺向：看名称想含义')}</option>
+                    <option value="meaning_to_word">{tr('逆向：看释义想名称')}</option>
+                    <option value="both">{tr('分别安排顺向和逆向')}</option>
                   </select>
                 </Field>
               </div>
               <fieldset className="learning-weekdays">
-                <legend>学习日期</legend>
-                {['一', '二', '三', '四', '五', '六', '日'].map((name, i) => (
+                <legend>{tr('学习日期')}</legend>
+                {[
+                  tr('周一'),
+                  tr('周二'),
+                  tr('周三'),
+                  tr('周四'),
+                  tr('周五'),
+                  tr('周六'),
+                  tr('周日'),
+                ].map((name, i) => (
                   <label key={name}>
                     <input
                       type="checkbox"
@@ -219,7 +229,7 @@ export function GoalEditor({
                         })
                       }
                     />
-                    周{name}
+                    {tr('周{0}', name)}
                   </label>
                 ))}
               </fieldset>
@@ -238,10 +248,10 @@ export function GoalEditor({
         }}
       >
         <Plus size={16} />
-        添加学习目标
+        {tr('添加学习目标')}
       </button>
       <p className="muted">
-        最多30个目标。休息日不分配任务；跨目标重复的小题与词卡方向只安排一次。
+        {tr('最多30个目标。休息日不分配任务；跨目标重复的小题与词卡方向只安排一次。')}
       </p>
     </div>
   );

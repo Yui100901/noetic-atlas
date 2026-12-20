@@ -41,8 +41,82 @@ try {
       delete WeakMap.prototype.getOrInsertComputed;
     });
   }
+  // Reload during an in-flight download. The old tab must release its own lease
+  // immediately, without a fake parse error or the two-minute expiry delay.
+  const assetPattern = /\/api\/assets\/[^/]+\/data$/;
+  const firstDownload = Promise.withResolvers();
+  const releaseDownload = Promise.withResolvers();
+  await page.route(
+    assetPattern,
+    async (route) => {
+      firstDownload.resolve(route.request().url());
+      await releaseDownload.promise;
+      await route.abort().catch(() => {});
+    },
+    { times: 1 },
+  );
+  await page.goto(origin + '/#/questions');
+  await until(async () =>
+    (await api('/api/pdf-index/jobs')).some((job) => job.status === 'running'),
+  );
+  const assetUrl = await Promise.race([
+    firstDownload.promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('No PDF download')), 10000).unref(),
+    ),
+  ]);
+  const claimed = (await api('/api/pdf-index/jobs')).find((job) =>
+    assetUrl.endsWith('/' + job.assetId + '/data'),
+  );
+  assert.equal(claimed?.status, 'running');
+  const reload = page.reload({ waitUntil: 'domcontentloaded' });
+  try {
+    await reload;
+  } finally {
+    releaseDownload.resolve();
+  }
+  await until(async () => {
+    const job = (await api('/api/pdf-index/jobs')).find((item) => item.id === claimed.id);
+    return job.status === 'queued' && !job.error;
+  }, 10000);
+  checks.push('刷新打断 PDF 下载时立即释放索引任务，已保存进度不标为失败');
+
+  // Interrupt only the indexer's asset request. The reader is opened after the
+  // failures to verify the original PDF and the stored diagnostic independently.
+  const target = origin + '/api/assets/' + harness.state.assetId + '/data';
+  let disconnects = 0;
+  const disconnect = (route) => {
+    disconnects++;
+    return route.abort('connectionreset');
+  };
+  await page.route(target, disconnect);
+  const searchJob = async () =>
+    (await api('/api/pdf-index/jobs')).find((job) => job.assetId === harness.state.assetId);
+  await until(async () => (await searchJob()).status === 'failed');
+  assert.equal(disconnects, 2);
+  assert.match((await searchJob()).error, /连接中断/);
+  await page.unroute(target, disconnect);
   await page.goto(origin + '/#/documents/search-book');
   await page.getByRole('heading', { name: '全文检索教材', exact: true }).waitFor();
+  const notice = page.locator('.pdf-index-job [role=alert]');
+  await notice.filter({ hasText: '连接中断' }).waitFor();
+  assert.doesNotMatch(await page.locator('.pdf-index-job [role=status]').innerText(), /…/);
+  await page.locator('.language-toggle').click();
+  await notice.filter({ hasText: 'The connection was lost while reading the PDF' }).waitFor();
+  assert.doesNotMatch(await notice.innerText(), /Failed to fetch|\p{Script=Han}/u);
+  await page.setViewportSize({ width: 320, height: 820 });
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+    true,
+  );
+  await page.screenshot({ path: resolve(folder, 'pdf-retry-en.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await until(async () => (await searchJob()).status === 'complete');
+  await page.getByText('Indexed 2 pages', { exact: true }).waitFor();
+  await page.locator('.language-toggle').click();
+  await page.getByText('已索引2页', { exact: true }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  checks.push('索引请求连续中断只自动重试一次，错误随语言切换，英文手动重试可完成并切回中文');
   await until(async () => {
     const jobs = await api('/api/pdf-index/jobs');
     return jobs.length === 2 && jobs.every((job) => job.status === 'complete');

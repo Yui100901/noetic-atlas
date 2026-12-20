@@ -1,3 +1,4 @@
+import { documentKindTerms } from '../../shared/i18n/library.js';
 import { SEARCH_PROJECTION_VERSION } from './projection-version.js';
 import type { DatabaseConnection } from './connection.js';
 import type { SearchType } from '../../shared/models/search.js';
@@ -29,7 +30,7 @@ export function searchPlain(value: unknown): string {
 }
 interface Metadata {
   id: string; title: string; href: string; description: string; status?: string;
-  questionId?: string; partId?: string; updatedAt?: string; categoryIds: string[]; domainIds: string[];
+  questionId?: string; partId?: string; documentKind?: string; updatedAt?: string; categoryIds: string[]; domainIds: string[];
 }
 const strings = (input: unknown): string[] => Array.isArray(input) ? input.filter((value): value is string => typeof value === 'string') : [];
 const key = (source: Source, id: string) => JSON.stringify([source, id]);
@@ -63,8 +64,17 @@ export class SearchProjections {
           CREATE TRIGGER IF NOT EXISTS atlas_search_${table}_delete AFTER DELETE ON ${table} BEGIN ${mark('old')} END;`);
       }
       if (!complete || version !== SEARCH_PROJECTION_VERSION) {
-        d.run(q.deleteFrom('search_read_model')); d.run(q.deleteFrom('search_projection_pending'));
-        for (const table of searchProjectionSources) d.run(q.insertInto('search_projection_pending').columns(['source_table', 'source_id']).expression(eb => eb.selectFrom(table).select([eb.val(table).as('source_table'), 'id as source_id']).where('id', 'is not', null)).onConflict(c => c.columns(['source_table', 'source_id']).doNothing()));
+        // Version 3 moves resource types out of snippets. Preserve all other
+        // rows and pending edits, especially on devices with large banks.
+        const documentsOnly = complete && version === '2' && SEARCH_PROJECTION_VERSION === '3';
+        if (documentsOnly) {
+          d.run(q.deleteFrom('search_read_model').where('source_table', '=', 'documents'));
+        } else {
+          d.run(q.deleteFrom('search_read_model'));
+          d.run(q.deleteFrom('search_projection_pending'));
+        }
+        const sources: readonly Source[] = documentsOnly ? ['documents'] : searchProjectionSources;
+        for (const table of sources) d.run(q.insertInto('search_projection_pending').columns(['source_table', 'source_id']).expression(eb => eb.selectFrom(table).select([eb.val(table).as('source_table'), 'id as source_id']).where('id', 'is not', null)).onConflict(c => c.columns(['source_table', 'source_id']).doNothing()));
         d.run(q.insertInto('metadata').values({ key: 'search_projection_version', value: SEARCH_PROJECTION_VERSION }).onConflict(c => c.column('key').doUpdateSet({ value: SEARCH_PROJECTION_VERSION })));
       }
     });
@@ -111,8 +121,9 @@ export class SearchProjections {
       this.put(source, record.id, 'paper', metadata, record.description || '', '', !!record.archived);
     } else if (source === 'documents') {
       const pdf = record.format === 'pdf'; metadata.href = `#/documents/${encodeURIComponent(record.id)}`; metadata.description = pdf ? 'PDF资料 · 支持已索引文本检索' : 'Markdown资料';
-      const attributes = [record.description, record.kind, record.author, record.publisher, record.publishedYear, record.fileName].filter(value => typeof value === 'string').join('\n');
-      this.put(source, record.id, 'document', metadata, [attributes, pdf ? '' : record.bodyMarkdown || ''].join('\n'), '', !!record._archived);
+      metadata.documentKind = searchPlain(record.kind);
+      const attributes = [record.description, record.author, record.publisher, record.publishedYear, record.fileName].filter(value => typeof value === 'string').join('\n');
+      this.put(source, record.id, 'document', metadata, [attributes, pdf ? '' : record.bodyMarkdown || ''].join('\n'), documentKindTerms(metadata.documentKind), !!record._archived);
     } else {
       const kind = ({ domains: 'domain', categories: 'category', tags: 'tag' } as const)[source];
       metadata.title = name; metadata.description = ({ domains: '知识领域', categories: '知识分类', tags: '知识标签' } as const)[source];

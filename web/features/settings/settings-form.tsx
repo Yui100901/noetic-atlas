@@ -1,4 +1,12 @@
-import { useEffect, useState, type FormEvent, type InvalidEvent, type ReactNode } from 'react';
+import { tr } from '../../shared/i18n/locale';
+import {
+  useRef,
+  useEffect,
+  useState,
+  type FormEvent,
+  type InvalidEvent,
+  type ReactNode,
+} from 'react';
 import { RotateCcw } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
@@ -25,17 +33,31 @@ import {
   resetSettingsSection,
 } from './settings-state';
 
+function sameSettingsExceptLocale(a: SystemSettings, b: SystemSettings) {
+  return changedSettingsSections(a, b).length === 0;
+}
+
 /** Every ordinary category, including daily plans, uses this one saved version. */
 export function useSystemSettingsDraft() {
   const resource = useResource<SystemSettings>('/api/settings'),
     { bootstrap, reload, toast } = useApp(),
     daily = useDailyPush();
+  const rebasing = useRef(false);
   const [form, setForm] = useState<SystemSettings>(structuredClone(DEFAULT_SETTINGS));
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const [retention, setRetention] = useState<RetentionPreview | null>(null);
   useEffect(() => {
-    if (resource.data) setForm(structuredClone(resource.data));
+    if (!resource.data) return;
+    const next = resource.data;
+    // Locale saves use their own endpoint and can coexist with an unsaved settings form.
+    const preserveDraft = rebasing.current;
+    setForm((current) =>
+      preserveDraft
+        ? { ...current, locale: next.locale, updatedAt: next.updatedAt }
+        : structuredClone(next),
+    );
+    rebasing.current = false;
   }, [resource.data]);
   useEffect(() => {
     if (resource.data) applyTheme(form.theme);
@@ -52,7 +74,10 @@ export function useSystemSettingsDraft() {
       ? bootstrap.settings
       : null;
   useEffect(() => {
-    if (externalSettings && !changed.length && !busy) resource.setData(externalSettings);
+    if (!externalSettings || !resource.data || busy) return;
+    if (changed.length && !sameSettingsExceptLocale(resource.data, externalSettings)) return;
+    rebasing.current = !!changed.length;
+    resource.setData(externalSettings);
   }, [externalSettings, changed.length, busy, resource.setData]);
   const set: SettingsSetter = (key, value) => {
     setForm((old) => ({ ...old, [key]: value }));
@@ -76,7 +101,9 @@ export function useSystemSettingsDraft() {
     if (busy) return;
     if (externalSettings) {
       setError(
-        '配置已在其他操作中更新，当前输入已保留。请先放弃当前配置修改以载入最新值，再重新编辑，避免覆盖刚导入的配置。',
+        tr(
+          '配置已在其他操作中更新，当前输入已保留。请先放弃当前配置修改以载入最新值，再重新编辑，避免覆盖刚导入的配置。',
+        ),
       );
       return;
     }
@@ -101,8 +128,8 @@ export function useSystemSettingsDraft() {
       void daily.refresh(true).catch(() => {});
       toast(
         result.retention.total
-          ? `配置已保存，清理 ${result.retention.total} 份超限记录`
-          : '系统配置已保存',
+          ? tr('配置已保存，清理 {0} 份超限记录', result.retention.total)
+          : tr('系统配置已保存'),
       );
     } catch (reason) {
       if (reason instanceof ApiError && reason.code === 'RETENTION_CONFIRMATION_REQUIRED')
@@ -178,7 +205,10 @@ export function SystemSettingsForm({
           field,
         );
       draft.setError(
-        `请检查${field?.closest('label')?.textContent?.trim() || '标记的配置项'}，按要求填写后再保存。`,
+        tr(
+          '请检查{0}，按要求填写后再保存。',
+          field?.closest('label')?.textContent?.trim() || tr('标记的配置项'),
+        ),
       );
       return;
     }
@@ -206,38 +236,40 @@ export function SystemSettingsForm({
       >
         <fieldset className="settings-fields ui-stack" disabled={busy}>
           <div className="settings-form-intro">
-            <span className="muted">分区共用一份配置草稿，保存会一起提交其他分区的修改。</span>
+            <span className="muted">
+              {tr('分区共用一份配置草稿，保存会一起提交其他分区的修改。')}
+            </span>
             <button type="button" className="text-button" onClick={() => draft.defaults(route)}>
               <RotateCcw size={15} />
-              填入{subLabel || label}默认值
+              {tr('填入{0}默认值', subLabel || label)}
             </button>
           </div>
           {error && <ErrorNotice message={error} />}
           {draft.externalSettings && (
             <div className="notice warning" role="status">
-              已导入或更新配置。当前输入仍保留；请先放弃当前修改以载入最新值，再重新编辑。
+              {tr('已导入或更新配置。当前输入仍保留；请先放弃当前修改以载入最新值，再重新编辑。')}
             </div>
           )}
           <SettingsFields value={form} onChange={draft.set} route={route} busy={busy} />
         </fieldset>
         <FormSaveBar
           form="system-settings-form"
-          label="系统配置保存操作"
+          label={tr('系统配置保存操作')}
           dirty={dirty}
           busy={busy}
-          saveLabel="保存系统配置"
+          saveLabel={tr('保存系统配置')}
           onDiscard={draft.discard}
-          discardLabel="放弃全部配置修改"
+          discardLabel={tr('放弃全部配置修改')}
           status={
             <>
               <strong>
                 {busy
-                  ? '正在保存配置…'
+                  ? tr('正在保存配置…')
                   : error
-                    ? '保存未完成，请检查后重试'
+                    ? tr('保存未完成，请检查后重试')
                     : dirty
-                      ? `${changed.length} 个分区有未保存修改`
-                      : '系统配置已保存'}
+                      ? tr('{0} 个分区有未保存修改', changed.length)
+                      : tr('系统配置已保存')}
               </strong>
               <small>
                 {dirty
@@ -247,8 +279,8 @@ export function SystemSettingsForm({
                           settingsSubsections(item.tab).find((sub) => sub.id === item.sub)?.label ||
                           SETTINGS_SECTIONS.find((section) => section.id === item.tab)?.label,
                       )
-                      .join('、')
-                  : `最近保存 ${localDate(resource.data?.updatedAt)}`}
+                      .join(tr('、'))
+                  : tr('最近保存 {0}', localDate(resource.data?.updatedAt))}
               </small>
             </>
           }
@@ -256,9 +288,9 @@ export function SystemSettingsForm({
       </form>
       {!visible && dirty && (
         <div className="notice info settings-pending-note" role="status">
-          <span>系统配置有未保存修改，切换分区后会继续保留。</span>
+          <span>{tr('系统配置有未保存修改，切换分区后会继续保留。')}</span>
           <a className="button" href={settingsHref(changed[0].tab, changed[0].sub)}>
-            返回修改并保存
+            {tr('返回修改并保存')}
           </a>
         </div>
       )}
@@ -286,39 +318,43 @@ function RetentionConfirmation({
   onConfirm: () => void;
 }) {
   const items: Array<[ReactNode, number | undefined]> = [
-    ['作答草稿', value.drafts],
-    ['整卷历史', value.history],
-    ['单题详细历史', value.questionHistory],
-    ['组题草稿', value.authoring],
-    ['资料草稿', value.documentDrafts],
-    ['题目草稿', value.questionDrafts],
-    ['题目修订版本', value.questionRevisions],
-    ['专注复习草稿', value.focusDrafts],
-    ['专注复习总结', value.focusHistory],
+    [tr('作答草稿'), value.drafts],
+    [tr('整卷历史'), value.history],
+    [tr('单题详细历史'), value.questionHistory],
+    [tr('组题草稿'), value.authoring],
+    [tr('资料草稿'), value.documentDrafts],
+    [tr('题目草稿'), value.questionDrafts],
+    [tr('题目修订版本'), value.questionRevisions],
+    [tr('专注复习草稿'), value.focusDrafts],
+    [tr('专注复习总结'), value.focusHistory],
   ];
   return (
-    <Modal title="确认记录保留范围" onClose={() => !busy && onClose()}>
+    <Modal title={tr('确认记录保留范围')} onClose={() => !busy && onClose()}>
       <p>
-        保存配置将清理 <strong>{value.total} 份</strong>超限记录，只保留各范围内最近的记录。
+        {tr('保存配置将清理')} <strong>{tr('{0} 份', value.total)}</strong>
+        {tr('超限记录，只保留各范围内最近的记录。')}
       </p>
       <ul>
         {items
           .filter(([, count]) => count)
           .map(([label, count], index) => (
             <li key={index}>
-              {label}：{count} 份
+              {label}
+              {tr('：{0} 份', count)}
             </li>
           ))}
       </ul>
       <p>
-        整卷与单题历史分别保留；累计作答统计、错题状态与来源摘要、收藏、笔记、掌握和复习安排继续保留。清理不能从当前库撤销，可先取消并导出完整备份。
+        {tr(
+          '整卷与单题历史分别保留；累计作答统计、错题状态与来源摘要、收藏、笔记、掌握和复习安排继续保留。清理不能从当前库撤销，可先取消并导出完整备份。',
+        )}
       </p>
       <div className="form-actions">
         <button className="button" disabled={busy} onClick={onClose}>
-          取消
+          {tr('取消')}
         </button>
         <button className="button primary" disabled={busy} onClick={onConfirm}>
-          确认保存并清理记录
+          {tr('确认保存并清理记录')}
         </button>
       </div>
     </Modal>

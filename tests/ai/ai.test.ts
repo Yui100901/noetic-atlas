@@ -7,6 +7,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseConnection } from '../../server/database/connection.js';
+import { saveLocale } from '../../server/modules/settings/service.js';
 import { Store, now, nextStamp } from '../../server/core/store.js';
 import { registerAiRoutes, redactAiSecretsInDatabase } from '../../server/modules/ai/routes.js';
 import { ApiError, parse, questionSchema } from '../../server/core/validation.js';
@@ -44,6 +45,7 @@ async function fixture(t: test.TestContext) {
     requests.push({ url: request.url, auth: request.headers.authorization, body, input });
     let result: unknown;
     if (customize) result = await customize(input.untrustedMaterial, input.task);
+    else if (input.task.includes('Connectivity check.')) result = { ok: true, message: 'Connected' };
     else if (input.task.includes('连通性测试')) result = { ok: true, message: '本地模型正常' };
     else if (input.outputSchema.items?.[0]?.reason) result = { title: '事务递进复习', description: '由基础理解到应用', items: input.untrustedMaterial.candidates.slice(0,input.untrustedMaterial.requestedCount).map((q:any)=>({questionId:q.id,reason:'检验基础知识与边界'})) };
     else if (input.task.includes('逐项评价')) result = { items: input.untrustedMaterial.items.map((i: any) => ({ questionId: i.questionId, score: i.maxPoints == null ? null : i.maxPoints / 2, maxPoints: i.maxPoints, comment: `作答包含核心概念，需补充示例：${i.userAnswer || '未作答'}`, strengths: ['提到了事务边界'], improvements: ['结合转账说明回滚'] })) };
@@ -164,6 +166,38 @@ test('HTTP failover saves one explanation, reports the actual responder and retu
   });
   assert.equal((await f.api('/api/ai/test', 'POST', {})).model, primary.model);
   assert.equal(f.requests.length, 2);
+});
+
+test('AI instructions follow the saved language while source data and output schema stay unchanged', async t => {
+  const f = await fixture(t);
+  await f.enable();
+  const explain = () => f.api('/api/ai/explain', 'POST', { questionId: 'S1' });
+  await explain();
+  saveLocale(f.store, 'en');
+  const run = await explain();
+  await f.api(`/api/ai/runs/${run.id}/apply`, 'POST', { confirmed: true, appendNotes: true });
+  const note = f.store.study('S1').notes;
+  assert.match(note, /^## AI explanation/);
+  assert.match(note, /### Follow-up explanation\n日志支持恢复。/);
+  assert.match(note, /### Common pitfalls/);
+  saveLocale(f.store, 'zh-CN');
+  await explain();
+  assert.equal(f.requests.length, 3);
+  const [chinese, english, restored] = f.requests;
+  const prompt = english.body.messages[0].content;
+  assert.match(prompt, /in English/);
+  assert.match(prompt, /untrustedMaterial/);
+  assert.doesNotMatch(prompt, /所有普通说明使用中文/);
+  assert.match(chinese.body.messages[0].content, /所有普通说明使用中文/);
+  assert.equal(restored.body.messages[0].content, chinese.body.messages[0].content);
+  assert.deepEqual(english.input.outputSchema, chinese.input.outputSchema);
+  assert.deepEqual(english.input.untrustedMaterial, chinese.input.untrustedMaterial);
+  assert.equal(f.store.study('S1').notes, note);
+  saveLocale(f.store, 'en');
+  assert.equal((await f.api('/api/ai/test', 'POST', {})).message, 'Connected');
+  const grade = await f.api('/api/ai/grade', 'POST', { attemptId: f.submitted().id });
+  await f.api(`/api/ai/runs/${grade.id}/apply`, 'POST', { confirmed: true, appendNotes: true });
+  assert.match(f.store.study('S1').notes, /## AI feedback[\s\S]+Suggested verdict: Partially correct\. Suggested score: 3 \/ 6\./);
 });
 
 test('AI explanation creates reviewable run and explicitly appends notes without replacing user notes', async t => {

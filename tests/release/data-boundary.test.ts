@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { inflateRawSync } from 'node:zlib';
+import { LOCALES } from '../../shared/models/settings.js';
+import { guides } from '../../web/features/help/handbook-model.js';
 // @ts-expect-error Release tooling deliberately runs without a TypeScript runtime.
 import { collectReleaseFiles, packageWebRelease } from '../../scripts/release/release-web.mjs';
 // @ts-expect-error Release tooling deliberately runs without a TypeScript runtime.
@@ -280,7 +282,7 @@ test('Docker build inputs include every bundled handbook source before the Web b
   // second handwritten list that could silently omit a newly bundled chapter.
   const handbook = join(root, 'web/features/help/handbook.tsx');
   const source = await readFile(handbook, 'utf8');
-  const globList = source.match(/import\.meta\.glob\(\[([\s\S]*?)\]/)?.[1];
+  const globList = source.match(/import\.meta\.glob\(\s*\[([\s\S]*?)\]/)?.[1];
   assert.ok(globList, 'Expected the handbook raw-document imports');
   const patterns = [...globList.matchAll(/'([^']+)'/g)].map((match) => match[1]);
   assert.ok(patterns.length > 0);
@@ -300,8 +302,9 @@ test('Docker build inputs include every bundled handbook source before the Web b
     }
     assert.ok(matches > 0, `Missing handbook input: ${pattern}`);
   }
-  const main = source.match(/const main\s*=\s*'([^']+)'/)?.[1];
-  assert.ok(main && bundled.has(main), 'The default manual must be available inside Docker');
+  for (const locale of LOCALES) {
+    assert.ok(bundled.has(guides[locale]), 'Missing bundled manual for ' + locale);
+  }
 });
 
 test('empty-install validation rejects opaque configuration and any bundled taxonomy or questions', async () => {

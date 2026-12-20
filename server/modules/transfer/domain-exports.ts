@@ -11,6 +11,7 @@ import type {
   ContentExportSelection,
 } from '../../../shared/models/domain-exports.js';
 import type { Category, Domain, Question, Tag } from '../../../shared/models/types.js';
+import { getSettings } from '../settings/service.js';
 import { now, type Store } from '../../core/store.js';
 import { fail, parse } from '../../core/validation.js';
 import { readOnlyOperation } from '../../http/operation.js';
@@ -284,6 +285,10 @@ export async function buildContentExport(
     purpose: preview.scope.purpose,
     mode: preview.scope.mode,
   };
+  const english = getSettings(store).locale === 'en';
+  const title = english
+    ? `Subject question bank (${questionIds.length})`
+    : `领域题库（${questionIds.length}题）`;
   const payloads: Array<{ path: string; data: unknown; domainIds: string[] }> = [];
   const parts: Array<{
     path: string;
@@ -293,11 +298,7 @@ export async function buildContentExport(
     questionCount: number;
   }> = [];
   if (preview.scope.mode === 'combined') {
-    const data = payload(
-      questionIds,
-      `领域题库（${questionIds.length}题）`,
-      preview.scope.domainIds,
-    );
+    const data = payload(questionIds, title, preview.scope.domainIds);
     if (serialize(data).byteLength > CONTENT_EXPORT_LIMITS.maxCombinedBytes)
       fail(
         413,
@@ -348,7 +349,7 @@ export async function buildContentExport(
   try {
     bytes = await buildDataPackage({
       kind: preview.scope.purpose,
-      title: `领域题库（${questionIds.length}题）`,
+      title,
       createdAt: exportedAt,
       payloads,
       files: [
@@ -367,7 +368,17 @@ export async function buildContentExport(
         {
           path: 'README.md',
           bytes: encoder.encode(
-            `# 认知星图领域题库\n\n用途：${preview.scope.purpose === 'migration' ? '可信迁移（保留审核和归属）' : '普通内容分享（新增题目待审核）'}。\n\n选择整个ZIP数据包，系统读取根目录manifest.json后统一预览、检查依赖并整包导入；无需解压或逐份导入JSON。所有分片属于同一次事务，任一分片无效则不会部分导入。\n\n分类祖先、标签和题内附件随包提供，图片等二进制资源独立存放并由清单校验。跨领域重复题会统一去重。${preview.scope.purpose === 'share' ? '分享分片全部关联题详情链接统一转为题号搜索，新增题目仍需审核。' : '可信迁移保留原审核状态，不要导入来源不明的迁移包。'}\n\n教材引用只保留书名、位置和摘录，不附教材原文。来源与许可信息保留；不含学习记录、私有笔记、作答、配置、草稿、修订或AI凭据。\n`,
+            english
+              ? [
+                  '# Noetic Atlas subject question bank',
+                  preview.scope.purpose === 'migration'
+                    ? 'Trusted migration keeps approval status and ownership. Only import migration packages from a trusted source.'
+                    : 'Shared content needs approval after import. Links to related questions use question ID searches.',
+                  'Select the entire ZIP in Noetic Atlas. It reads manifest.json, checks dependencies and shows a preview. Leave the archive intact. All parts are imported together or none are saved.',
+                  'Parent categories, tags and question attachments are included. The manifest verifies binary attachments. Questions shared across subjects are deduplicated.',
+                  'Textbook references include only titles, locations and excerpts. Source attribution and licenses are preserved. This package excludes study history, private notes, responses, settings, drafts, revisions and AI credentials.',
+                ].join('\n\n') + '\n'
+              : `# 认知星图领域题库\n\n用途：${preview.scope.purpose === 'migration' ? '可信迁移（保留审核和归属）' : '普通内容分享（新增题目待审核）'}。\n\n选择整个ZIP数据包，系统读取根目录manifest.json后统一预览、检查依赖并整包导入；无需解压或逐份导入JSON。所有分片属于同一次事务，任一分片无效则不会部分导入。\n\n分类祖先、标签和题内附件随包提供，图片等二进制资源独立存放并由清单校验。跨领域重复题会统一去重。${preview.scope.purpose === 'share' ? '分享分片全部关联题详情链接统一转为题号搜索，新增题目仍需审核。' : '可信迁移保留原审核状态，不要导入来源不明的迁移包。'}\n\n教材引用只保留书名、位置和摘录，不附教材原文。来源与许可信息保留；不含学习记录、私有笔记、作答、配置、草稿、修订或AI凭据。\n`,
           ),
           mediaType: 'text/markdown',
         },

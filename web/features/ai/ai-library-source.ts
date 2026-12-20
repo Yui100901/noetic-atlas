@@ -1,6 +1,8 @@
+import { tr } from '../../shared/i18n/locale';
 import { aiImportLimits, materialLimitMessage } from '../../../shared/ai/import-limits';
 import type { SelectedDocument } from '../library/document-picker';
 import { decodeAsset, fetchAsset } from '../../shared/media/asset-files';
+import { interruptedPdfRequest, pdfDiagnostic } from '../../shared/media/pdf-diagnostics';
 import {
   extractDocumentFiles,
   splitDocumentText,
@@ -14,8 +16,11 @@ export async function extractLibrarySource(
   options: DocumentFileOptions = {},
 ): Promise<DocumentFilesResult> {
   if (document.format === 'pdf' && document.assetId) {
-    const asset = await fetchAsset(document.assetId);
-    if (options.signal?.aborted) throw new DOMException('已取消', 'AbortError');
+    const asset = await fetchAsset(document.assetId, options.signal).catch((error) => {
+      if (interruptedPdfRequest(error)) throw new Error(pdfDiagnostic(error));
+      throw error;
+    });
+    if (options.signal?.aborted) throw new DOMException(tr('已取消'), 'AbortError');
     const result = await extractDocumentFiles(
       [
         new File(
@@ -46,10 +51,10 @@ export async function extractLibrarySource(
   const limits = aiImportLimits(options.limits);
   const text = document.bodyMarkdown,
     bytes = new TextEncoder().encode(text).byteLength;
-  if (!text.trim()) throw new Error('资料没有可用于出题的正文。');
+  if (!text.trim()) throw new Error(tr('资料没有可用于出题的正文。'));
   if (text.length > limits.sourceCharacters || bytes > limits.sourceMiB * 1024 * 1024)
     throw new Error(
-      `资料正文超过当前配置的${materialLimitMessage(limits)}，请缩小范围或调整AI材料限额。`,
+      tr('资料正文超过当前配置的{0}，请缩小范围或调整AI材料限额。', materialLimitMessage(limits)),
     );
   let offset = 0;
   const sections = splitDocumentText(text).map((part, index) => {
@@ -58,13 +63,13 @@ export async function extractLibrarySource(
     return {
       text: part,
       sourceName: document.title,
-      label: `${document.title} · 段落块${index + 1}`,
+      label: tr('{0} · 段落块{1}', document.title, index + 1),
       sourceCitation: {
         documentId: document.id,
         versionId: document.contentVersion,
         title: document.title,
         relation: 'summarized' as const,
-        label: `段落块${index + 1}`,
+        label: tr('段落块{0}', index + 1),
         startOffset: start,
         endOffset: offset,
         excerpt: part.slice(0, 500),
@@ -72,7 +77,7 @@ export async function extractLibrarySource(
     };
   });
   if (sections.length > limits.blocks)
-    throw new Error(`资料超过当前配置的${limits.blocks}块，请缩小范围。`);
+    throw new Error(tr('资料超过当前配置的{0}块，请缩小范围。', limits.blocks));
   return {
     sections,
     sourceName: document.title,

@@ -1,6 +1,8 @@
+import type { publicationText } from '../../../shared/i18n/publications';
 import { rgb, type PDFDocument, type PDFPage, type PDFFont } from 'pdf-lib';
 import type { PdfNode as Node, PdfFormulaResolver } from './pdf-types';
 interface MathPdfContext {
+  t: ReturnType<typeof publicationText>;
   pdf: PDFDocument;
   font: PDFFont;
   enabled: boolean;
@@ -25,6 +27,7 @@ interface MathPdfContext {
  * and text sanitization. It never loads a browser renderer in the text path. */
 export function createMathPdfRenderer(context: MathPdfContext) {
   const {
+    t,
     pdf,
     font,
     enabled,
@@ -64,7 +67,7 @@ export function createMathPdfRenderer(context: MathPdfContext) {
     let promise = formulaCache.get(key);
     if (!promise) {
       promise = (async () => {
-        if (!resolveFormula) throw new Error('公式图片转换不可用');
+        if (!resolveFormula) throw new Error(t('公式图片转换不可用'));
         const value = await resolveFormula(source, display, size);
         if (
           ![value.width, value.height, value.baseline].every(Number.isFinite) ||
@@ -73,7 +76,7 @@ export function createMathPdfRenderer(context: MathPdfContext) {
           value.baseline < 0 ||
           value.baseline > value.height
         )
-          throw new Error('公式图片尺寸无效');
+          throw new Error(t('公式图片尺寸无效'));
         if (
           Math.min(
             1,
@@ -81,7 +84,7 @@ export function createMathPdfRenderer(context: MathPdfContext) {
             (PAGE[1] - TOP - BOTTOM - 20) / value.height,
           ) < 0.45
         )
-          throw new Error('公式过宽或过高，请拆分后导出');
+          throw new Error(t('公式过宽或过高，请拆分后导出'));
         return {
           image: await pdf.embedPng(value.data),
           width: value.width,
@@ -95,11 +98,16 @@ export function createMathPdfRenderer(context: MathPdfContext) {
   };
   const formulaFallback = (source: string, error: unknown, indent: number) => {
     paragraph(
-      `公式未能嵌入：${error instanceof Error ? error.message : '转换失败'}；保留LaTeX源码如下。`,
+      t(
+        '公式未能嵌入：{0}；保留LaTeX源码如下。',
+        error instanceof Error ? error.message : t('转换失败'),
+      ),
       { indent, size: 9, color: muted },
     );
     paragraph(
-      source.length > 8000 ? source.slice(0, 8000) + '…（已截断，请查看Markdown源文件）' : source,
+      source.length > 8000
+        ? source.slice(0, 8000) + t('…（已截断，请查看Markdown源文件）')
+        : source,
       { indent, size: 9, code: true },
     );
   };
@@ -109,7 +117,7 @@ export function createMathPdfRenderer(context: MathPdfContext) {
         available = PAGE[0] - MARGIN * 2 - indent,
         maxHeight = PAGE[1] - TOP - BOTTOM - 20,
         scale = Math.min(1, available / value.width, maxHeight / value.height);
-      if (scale < 0.45) throw new Error('公式过宽或过高，请拆分后导出');
+      if (scale < 0.45) throw new Error(t('公式过宽或过高，请拆分后导出'));
       const width = value.width * scale,
         height = value.height * scale;
       ensure(height + 16);
@@ -187,7 +195,7 @@ export function createMathPdfRenderer(context: MathPdfContext) {
         try {
           const image = await formulaImage(child.value || '', false, size),
             scale = Math.min(1, width / image.width);
-          if (scale < 0.45) throw new Error('行内公式过宽，请拆分后导出');
+          if (scale < 0.45) throw new Error(t('行内公式过宽，请拆分后导出'));
           const w = image.width * scale;
           if (used + w > width) flush();
           runs.push({

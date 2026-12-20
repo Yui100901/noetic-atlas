@@ -3,7 +3,7 @@ import { registerPlugin } from '@capacitor/core';
 import { generatedFileBytes, generatedFileName } from '../shared/assets/generated-file';
 import { bytesToBase64 } from './storage';
 
-interface FileShare { share(options: { uri: string; mimeType: string; title: string }): Promise<void> }
+interface FileShare { share(options: { uri: string; mimeType: string; title: string; locale: string }): Promise<void> }
 const FileSharePlugin = registerPlugin<FileShare>('LearningFileShare');
 
 export function createGeneratedFileSaver(filesystem: Pick<typeof Filesystem, 'writeFile'> = Filesystem, share: FileShare = FileSharePlugin) {
@@ -14,7 +14,7 @@ export function createGeneratedFileSaver(filesystem: Pick<typeof Filesystem, 'wr
     // an already-open receiving application is still reading.
     const path = `exports/${crypto.randomUUID()}/${normalized.filename}`;
     const file = await filesystem.writeFile({ directory: Directory.Cache, path, data: bytesToBase64(bytes), recursive: true });
-    await share.share({ uri: file.uri, mimeType: normalized.mimeType, title: normalized.filename });
+    await share.share({ uri: file.uri, mimeType: normalized.mimeType, title: normalized.filename, locale: typeof document === 'undefined' ? 'zh-CN' : document.documentElement.lang });
   };
 }
 export const saveGeneratedFile = createGeneratedFileSaver();

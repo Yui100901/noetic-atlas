@@ -1,4 +1,5 @@
 import type { LearningShareSelection, ShareSelection } from '../../../shared/models/sharing.js';
+import { publicationText } from '../../../shared/i18n/publications.js';
 import type { Question } from '../../../shared/models/types.js';
 import type { Store } from '../../core/store.js';
 import { fail, parse } from '../../core/validation.js';
@@ -33,14 +34,22 @@ export function learningShareSource(
   selection: LearningShareSelection,
   filters: Record<string, unknown> = {},
 ) {
-  if (selection.source)
-    return contextLearningShareSource(store, {
+  const { locale, reviewScheduling } = getSettings(store);
+  const t = publicationText(locale);
+  if (selection.source) {
+    const source = contextLearningShareSource(store, {
       source: selection.source,
       paperId: selection.paperId,
       kind: selection.kind,
     });
-  if (selection.kind !== 'due' || getSettings(store).reviewScheduling.strategy !== 'fsrs')
-    return globalLearningShareSource(store, selection.kind);
+    const base = selection.source === 'quick' ? t('随机练习') : source.title;
+    const label = { wrong: t('错题集'), favorite: t('收藏集'), due: t('待复习') }[selection.kind];
+    return { ...source, title: `${base} · ${label}` };
+  }
+  if (selection.kind !== 'due' || reviewScheduling.strategy !== 'fsrs') {
+    const source = globalLearningShareSource(store, selection.kind);
+    return { ...source, title: t(source.title) };
+  }
   const queueFilters = parse(
     queueQuerySchema.omit({ page: true, pageSize: true }),
     Object.fromEntries(
@@ -59,7 +68,7 @@ export function learningShareSource(
     attemptId: undefined,
   }));
   return {
-    title: '待复习',
+    title: t('待复习'),
     items,
     paperIds: [] as string[],
     load: () => {

@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useEffect, useState } from 'react';
 import type { Paged } from '../../../shared/utils/pagination';
 import type { DocumentRelatedQuestion } from '../../../shared/models/document-citations';
@@ -32,11 +33,11 @@ export function DocumentRelatedQuestions({
       : `/api/documents/${idPath(documentId)}/questions?${qs({ page, pageSize, versionId, search: debounced, pageNumber: currentPage ? pageNumber : undefined })}`,
   );
   return (
-    <section className="card form-stack document-related" aria-label="原文关联题目">
+    <section className="card form-stack document-related" aria-label={tr('原文关联题目')}>
       <div className="card-heading">
-        <h2>关联题目</h2>
+        <h2>{tr('关联题目')}</h2>
         <span className="muted">
-          {resource.data?.total ?? 0} 题{versionId ? ' · 当前资料版本' : ''}
+          {tr('{0} 题{1}', resource.data?.total ?? 0, versionId ? tr(' · 当前资料版本') : '')}
         </span>
       </div>
       <div className="source-related-filters">
@@ -46,7 +47,7 @@ export function DocumentRelatedQuestions({
             setSearch(value);
             setPage(1);
           }}
-          placeholder="搜索关联题目"
+          placeholder={tr('搜索关联题目')}
         />
         {pageNumber && (
           <label className="checkbox-label">
@@ -58,7 +59,7 @@ export function DocumentRelatedQuestions({
                 setPage(1);
               }}
             />
-            仅当前文件页
+            {tr('仅当前文件页')}
           </label>
         )}
       </div>
@@ -76,9 +77,12 @@ export function DocumentRelatedQuestions({
                 </a>
                 <span className="badge">
                   {
-                    { published: '已发布', pending: '待审核', draft: '草稿', archived: '已归档' }[
-                      question.status
-                    ]
+                    {
+                      published: tr('已发布'),
+                      pending: tr('待审核'),
+                      draft: tr('草稿'),
+                      archived: tr('已归档'),
+                    }[question.status]
                   }
                 </span>
               </div>
@@ -91,14 +95,14 @@ export function DocumentRelatedQuestions({
                     className="button compact"
                     href={documentSourceHref(citation, window.location.hash)}
                   >
-                    定位原文
+                    {tr('定位原文')}
                   </a>
                 </div>
               ))}
             </article>
           ))}
           {!resource.data?.total && (
-            <p className="muted">此范围尚无关联题目，可手动关联或从教材生成题目。</p>
+            <p className="muted">{tr('此范围尚无关联题目，可手动关联或从教材生成题目。')}</p>
           )}
         </div>
       )}
@@ -110,7 +114,7 @@ export function DocumentRelatedQuestions({
             setPageSize(size);
             setPage(1);
           }}
-          label="原文关联题目"
+          label={tr('原文关联题目')}
         />
       )}
     </section>

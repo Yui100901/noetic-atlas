@@ -52,6 +52,25 @@ const textOperations = (pdf: PDFDocument) =>
       }
     }).length;
 
+test('PDF preserves numbers in Latin text alongside Chinese for copying and search', async () => {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const line = 'Difficulty D1 · Depth L2 · 307 questions · 2026-04-15 · 89 分';
+  const data = await renderExportPdf({ ...document(line), locale: 'en' }, await font);
+  const metadata = await PDFDocument.load(data);
+  assert.equal(metadata.getAuthor(), 'Noetic Atlas');
+  assert.equal(metadata.getTitle(), '专业表达测试 - With answers');
+  const task = getDocument({ data, useSystemFonts: false });
+  try {
+    const pdf = await task.promise;
+    const page = await pdf.getPage(1);
+    const content = await page.getTextContent();
+    const text = content.items.map((item) => ('str' in item ? item.str : '')).join('');
+    assert.ok(text.replace(/\s/g, '').includes(line.replace(/\s/g, '')), text);
+  } finally {
+    await task.destroy();
+  }
+});
+
 test('PDF reuses one embedded managed image across repeated question and answer appearances', async () => {
   const source = await font;
   const single = await PDFDocument.load(

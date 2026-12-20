@@ -1,5 +1,11 @@
 # 认知星图 · Noetic Atlas
 
+**简体中文** · [English README](./docs/README.en.md) · [使用说明书](./docs/使用说明书.md) · [English user guide](./docs/User-guide.md)
+
+当前源码支持简体中文和英文。点击顶部 **EN** 或在「系统配置 → 外观与通用 → 界面语言」切换。题目、笔记和自定义名称保留原文。已发布的 v1.1 早于这次改动。
+
+For the English interface, [build from source](./docs/README.en.md#run-from-source) and select **EN** in the top bar.
+
 供个人使用的本地学习平台，支持知识整理、刷题自测和持续复习，提供 Web、免安装 Windows 桌面端及 Android 端。项目名为 `noetic-atlas`。
 
 使用 TypeScript、React、Fastify、Kysely 与 SQLite；Windows 使用 Electron，Android 使用 Capacitor 和 SQLite WASM。学习数据保存在本地，可通过文件分享或完整迁移在设备间转移。

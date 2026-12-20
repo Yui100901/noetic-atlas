@@ -20,6 +20,51 @@ async function configure(app: App, changes: Partial<SystemSettings>) {
 async function draft(app: App, paper = 'P1') { return json(await app.inject({ method: 'POST', url: `/api/papers/${paper}/attempts` }), 201); }
 async function submit(app: App, attempt: any) { return json(await app.inject({ method: 'POST', url: `/api/attempts/${attempt.id}/submit`, payload: { answers: Object.fromEntries(attempt.questions.map((x: any) => [x.id, { value: 'false' }])) } })); }
 
+test('language-only settings writes preserve all other fields, drafts and history', async t => {
+  const app = await fixture(t);
+  const saved = await configure(app, { theme: 'dark', maxDraftsPerPaper: 4, randomQuestionCount: 7 });
+  const session = await draft(app);
+  const completed = await submit(app, await draft(app, 'P2'));
+  const change = (payload: object) => app.inject({ method: 'PUT', url: '/api/settings/locale', payload });
+  for (const invalid of [{}, {locale:'de'}, {locale:'en',theme:'mint'}, {locale:null}]) {
+    assert.equal((await change(invalid)).statusCode, 400);
+  }
+  assert.deepEqual(await settings(app), saved);
+  const english = json(await change({ locale: 'en' }));
+  assert.deepEqual(english, { ...saved, locale: 'en', updatedAt: english.updatedAt });
+  assert.ok(english.updatedAt > saved.updatedAt);
+  assert.deepEqual(json(await change({ locale: 'en' })), english);
+  assert.deepEqual(json(await app.inject('/api/bootstrap')).settings, english);
+  assert.equal(json(await app.inject('/api/attempts/' + session.id)).status, 'in_progress');
+  assert.equal(json(await app.inject('/api/attempts/' + completed.id)).status, 'submitted');
+  const paper = json(await app.inject('/api/papers/P1/export-document?mode=answers'));
+  assert.equal(paper.title, '第一卷');
+  assert.equal(paper.questions[0].stemMarkdown, '事务可以保证原子性吗？');
+  assert.equal(paper.questions[0].options[0].text, 'True');
+  assert.equal(paper.locale, 'en');
+  assert.match(paper.markdown, /### Reference answer/);
+  assert.match(paper.markdown, /Correct answer: True/);
+  assert.doesNotMatch(paper.markdown, /No reference answer/);
+  const direct = await app.inject('/api/papers/P1/export?answers=true');
+  assert.match(direct.body, /- □ True\n- □ False/);
+  assert.match(direct.body, /### Reference answer\n\nTrue\n/);
+  assert.ok(paper.filename.includes('With answers'));
+  const blank = json(await app.inject('/api/papers/P1/export-document?mode=blank'));
+  assert.match(blank.markdown, /Answer space/);
+  assert.doesNotMatch(blank.markdown, /Reference answer|Correct answer/);
+  const submission = json(await app.inject('/api/attempts/' + completed.id + '/export-document'));
+  assert.equal(submission.locale, 'en');
+  assert.match(submission.markdown, /Your response/);
+  assert.match(submission.markdown, /Incorrect or unanswered/);
+  assert.match(json(await app.inject('/api/questions/import-template')).questions[0].title, /Example/);
+  const other = await fixture(t);
+  assert.equal((await settings(other)).locale, 'zh-CN');
+  assert.match(json(await other.inject('/api/papers/P1/export-document?mode=answers')).markdown, /参考答案/);
+  assert.equal((await settings(app)).locale, 'en');
+  json(await change({locale: 'zh-CN'}));
+  assert.match(json(await app.inject('/api/papers/P1/export-document?mode=answers')).markdown, /正确选项：正确/);
+});
+
 test('settings retain current defaults, validate all fields and reject stale writes atomically', async t => {
   const app = await fixture(t), first = await settings(app);
   assert.deepEqual({ ...first, updatedAt: DEFAULT_SETTINGS.updatedAt }, DEFAULT_SETTINGS);

@@ -1,3 +1,6 @@
+import type { Locale } from '../../../shared/models/settings.js';
+import { publicationText } from '../../../shared/i18n/publications.js';
+import { answerKeyText, truthValueLabel } from '../../../shared/i18n/study.js';
 import { questionHref } from '../../../shared/questions/routes.js';
 import {forwardCardGradingTitle,reverseCardGradingRequirements,reverseCardGradingTitle} from '../../../shared/questions/directional-grading.js';
 import { applyQuestionRubrics, inheritedRubrics } from './grading-requirements.js';
@@ -412,12 +415,13 @@ export function reviewAttempt(store: Store, attempt: StoredAttempt, scores: Reco
     preserveLearningResults(store, attempt);
   }); return attempt;
 }
-export function paperMarkdown(paper: StoredPaper, answers: boolean): string {
+export function paperMarkdown(paper: StoredPaper, answers: boolean, locale: Locale = 'zh-CN'): string {
+  const t = publicationText(locale);
   const { questions, scoring } = expandPaper(paper);
-  return [`# ${paper.title}`, '', paper.description, '', ...(answers && paper.gradingRequirements ? ['## 主观题判题要求', '', paper.gradingRequirements, ''] : []), `共 ${paper.questionCount} 道题 / ${questions.length} 个作答项；版本 ${paper.version}；${scoring.enabled ? `总分 ${scoring.totalPoints} 分，客观 ${scoring.objectivePoints} 分 / 主观 ${scoring.subjectivePoints} 分` : '本卷不计分'}。`, '', ...questions.flatMap((q, i) => [
-    ...(q.groupId && q.partIndex === 0 ? [`## 公共材料：${q.groupTitle}`, '', q.groupStemMarkdown || '', ''] : []),
-    `## ${i + 1}. ${q.title}`, '', `题号：${q.id} · D${q.difficulty}/L${q.depth}/F${q.frequency}${scoring.enabled ? ` · ${scoring.questionPoints[q.id]} 分` : ' · 不计分'}`, '', questionStemMarkdown(q), '', ...q.options.map(o => `- ${o.key}. ${o.text}`), '',
-    ...(q.blanks || []).map(b => `${b.label}：${answers ? b.answers.join(' / ') : '________________'}`), '',
-    `[定位原题与答案解析](${questionHref(q.sourceQuestionId || q.id)})`, '', ...(answers ? [...(q.gradingRequirements?[`### ${forwardCardGradingTitle(q)}`,'',q.gradingRequirements,'']:[]),...(reverseCardGradingRequirements(q)?[`### ${reverseCardGradingTitle(q)}`,'',reverseCardGradingRequirements(q),'']:[]),'### 参考答案', '', q.answerMarkdown || q.correctAnswers.join('、'), '', '### 解析', '', q.explanationMarkdown, ''] : []),
+  return [`# ${paper.title}`, '', paper.description, '', ...(answers && paper.gradingRequirements ? [t("## 主观题判题要求"), '', paper.gradingRequirements, ''] : []), t("共 {0} 道题 / {1} 个作答项；版本 {2}；{3}。", paper.questionCount, questions.length, paper.version, scoring.enabled ? t("总分 {0} 分，客观 {1} 分 / 主观 {2} 分", scoring.totalPoints, scoring.objectivePoints, scoring.subjectivePoints) : t("本卷不计分")), '', ...questions.flatMap((q, i) => [
+    ...(q.groupId && q.partIndex === 0 ? [t("## 公共材料：{0}", q.groupTitle), '', q.groupStemMarkdown || '', ''] : []),
+    `## ${i + 1}. ${q.title}`, '', t("题号：{0} · D{1}/L{2}/F{3}{4}", q.id, q.difficulty, q.depth, q.frequency, scoring.enabled ? t(" · {0} 分", scoring.questionPoints[q.id]) : t(" · 不计分")), '', questionStemMarkdown(q), '', ...(q.type === 'true_false' ? ['true', 'false'].map(value => `- □ ${truthValueLabel(value, locale)}`) : q.options.map(o => `- ${o.key}. ${o.text}`)), '',
+    ...(q.blanks || []).map(b => t("{0}：{1}", b.label, answers ? b.answers.join(' / ') : '________________')), '',
+    t("[定位原题与答案解析]({0})", questionHref(q.sourceQuestionId || q.id)), '', ...(answers ? [...(q.gradingRequirements?[`### ${forwardCardGradingTitle(q, locale)}`,'',q.gradingRequirements,'']:[]),...(reverseCardGradingRequirements(q, locale)?[`### ${reverseCardGradingTitle(q, locale)}`,'',reverseCardGradingRequirements(q, locale),'']:[]),t("### 参考答案"), '', q.answerMarkdown || answerKeyText(q.type, q.correctAnswers, locale), '', t("### 解析"), '', q.explanationMarkdown, ''] : []),
   ])].join('\n');
 }

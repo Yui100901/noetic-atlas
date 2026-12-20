@@ -1,3 +1,5 @@
+import type { Locale } from '../models/settings.js';
+import { publicationText } from '../i18n/publications.js';
 /** A reverse card is an objective blank, not a semantic explanation question.
  * Derive its displayed rule from the same immutable aliases and normalization
  * flags used by the scorer instead of maintaining another editable policy. */
@@ -53,21 +55,25 @@ function literal(value: string): string {
 export function isDirectionalCard(value: unknown): boolean {
   return !!card(value);
 }
-export function forwardCardGradingTitle(value: unknown): string {
+export function forwardCardGradingTitle(value: unknown, locale: Locale = 'zh-CN'): string {
+  const t = publicationText(locale);
   const data = card(value);
   return data
-    ? `正向判题标准：看${data.kind === 'concept' ? '概念' : '词语'}写释义`
-    : '本题判题要求';
+    ? t('正向判题标准：看{0}写释义', data.kind === 'concept' ? t('概念') : t('词语'))
+    : t('本题判题要求');
 }
-export function reverseCardGradingTitle(value: unknown): string {
+export function reverseCardGradingTitle(value: unknown, locale: Locale = 'zh-CN'): string {
+  const t = publicationText(locale);
   const data = card(value);
-  return `逆向判题规则：看${data?.kind === 'concept' ? '描述写概念' : '释义写词语'}`;
+  return t('逆向判题规则：看{0}', data?.kind === 'concept' ? t('描述写概念') : t('释义写词语'));
 }
 
-export function reverseCardGradingRequirements(value: unknown): string {
+export function reverseCardGradingRequirements(value: unknown, locale: Locale = 'zh-CN'): string {
+  const t = publicationText(locale);
   const data = card(value);
   if (!data) return '';
-  if (data.question.type !== 'fill_blank' && !data.reverseEnabled) return '本词卡已关闭逆向练习。';
+  if (data.question.type !== 'fill_blank' && !data.reverseEnabled)
+    return t('本词卡已关闭逆向练习。');
   const { question, target, answers, kind } = data;
   const blanks =
     question.type === 'fill_blank' && Array.isArray(question.blanks)
@@ -80,16 +86,26 @@ export function reverseCardGradingRequirements(value: unknown): string {
   // Before submission, public blank snapshots omit aliases. Do not substitute
   // live-source rules for a hidden or incomplete answer snapshot.
   if (!blanks.length || blanks.some((blank) => !blank.answers.length)) return '';
-  const lines = [`- 目标${kind === 'concept' ? '概念' : '词语'}：${literal(target)}。`];
+  const lines = [
+    t('- 目标{0}：{1}。', kind === 'concept' ? t('概念') : t('词语'), literal(target)),
+  ];
   blanks.forEach((blank, index) => {
-    const label = blanks.length > 1 ? `第 ${index + 1} 空` : '';
-    lines.push(`- ${label}可接受答案：${blank.answers.map(literal).join('、')}。`);
+    const label = blanks.length > 1 ? t('第 {0} 空', index + 1) : '';
+    lines.push(t('- {0}可接受答案：{1}。', label, blank.answers.map(literal).join(t('、'))));
     lines.push(
-      `- ${label}匹配规则：${blank.trim ? '去掉首尾空白' : '保留首尾空白'}，${blank.caseSensitive ? '区分大小写' : '字母转小写后比较'}；其余字符须完全一致，词内空白不合并，不转换全角／半角。`,
+      t(
+        '- {0}匹配规则：{1}，{2}；其余字符须完全一致，词内空白不合并，不转换全角／半角。',
+        label,
+        blank.trim ? t('去掉首尾空白') : t('保留首尾空白'),
+        blank.caseSensitive ? t('区分大小写') : t('字母转小写后比较'),
+      ),
     );
   });
   lines.push(
-    `- 未列出的${kind === 'concept' ? '别称或近义概念' : '同义词、其他词形'}不自动判对；逆向按客观填空核对，不采用释义相近或部分正确判定。`,
+    t(
+      '- 未列出的{0}不自动判对；逆向按客观填空核对，不采用释义相近或部分正确判定。',
+      kind === 'concept' ? t('别称或近义概念') : t('同义词、其他词形'),
+    ),
   );
   return lines.join('\n');
 }

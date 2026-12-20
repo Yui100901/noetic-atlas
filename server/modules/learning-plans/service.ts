@@ -1,7 +1,9 @@
+import { planText } from '../../../shared/i18n/plans.js';
 import type { Store } from '../../core/store.js';
 import { makeId } from '../../core/store.js';
 import { parse } from '../../core/validation.js';
 import type { LearningDay } from '../../../shared/models/learning-plan.js';
+import { dailySetTitle, dayPlanTitle } from '../../../shared/i18n/study.js';
 import { getSettings } from '../settings/service.js';
 import { dailyCalendar, isDailyPushDue } from '../daily-push/calendar.js';
 import { buildPaper } from '../practice/service.js';
@@ -54,8 +56,12 @@ export function generateLearningDay(store: Store, at = new Date()) {
         );
       const paper = buildPaper(store, {
         id: makeId('daily-goal'),
-        title: `${dateKey} 每日推荐 · ${goal.goal.name}`.slice(0, 300),
-        description: `学习目标：${goal.goal.name}。具体小题与词卡方向请从每日学习计划进入；题集保留完整材料。${goal.reason}`,
+        title: dailySetTitle(dateKey, settings.locale, goal.goal.name),
+        description: planText(settings.locale)(
+          '学习目标：{0}。具体小题与词卡方向请从每日学习计划进入；题集保留完整材料。{1}',
+          goal.goal.name,
+          goal.reason,
+        ).trimEnd(),
         mode: 'manual',
         organization: 'domain',
         domainId: goal.goal.domainId,
@@ -76,7 +82,7 @@ export function generateLearningDay(store: Store, at = new Date()) {
       dateKey,
       generatedAt: at.toISOString(),
       timeZone: config.timeZone,
-      title: `${dateKey} 每日学习计划`,
+      title: dayPlanTitle(dateKey, settings.locale),
       readAt: null,
       allocationMode: config.allocationMode || 'weights',
       ...selection,

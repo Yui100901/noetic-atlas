@@ -1,3 +1,5 @@
+import { documentKindLabel } from '../../shared/i18n/document-kind';
+import { tr } from '../../shared/i18n/locale';
 import { documentDetailPath } from '../../../shared/models/library';
 import { useState } from 'react';
 import { BookOpen, X } from 'lucide-react';
@@ -16,7 +18,7 @@ export type SelectedDocument = Omit<DocumentRecord, 'format'> & {
 export function DocumentPicker({
   onSelect,
   disabled = false,
-  label = '选择资料库原文',
+  label = tr('选择资料库原文'),
 }: {
   onSelect: (document: SelectedDocument) => void;
   disabled?: boolean;
@@ -55,10 +57,10 @@ export function DocumentPicker({
         onClick={() => setOpen((value) => !value)}
       >
         <BookOpen size={16} />
-        {busy ? '正在读取资料…' : label}
+        {busy ? tr('正在读取资料…') : label}
       </button>
       {open && (
-        <section className="source-picker-panel form-stack" aria-label="选择原文资料">
+        <section className="source-picker-panel form-stack" aria-label={tr('选择原文资料')}>
           <div className="list-toolbar">
             <SearchBox
               value={search}
@@ -66,12 +68,12 @@ export function DocumentPicker({
                 setSearch(value);
                 setPage(1);
               }}
-              placeholder="搜索书名、作者或正文"
+              placeholder={tr('搜索书名、作者或正文')}
             />
             <button
               className="icon-button"
               type="button"
-              aria-label="关闭资料选择"
+              aria-label={tr('关闭资料选择')}
               onClick={() => setOpen(false)}
             >
               <X size={16} />
@@ -93,7 +95,8 @@ export function DocumentPicker({
                 >
                   <strong>{document.title}</strong>
                   <span className="muted">
-                    {document.format === 'pdf' ? 'PDF' : 'Markdown'} · {document.kind}
+                    {document.format === 'pdf' ? 'PDF' : 'Markdown'} ·{' '}
+                    {documentKindLabel(document.kind)}
                     {document.author ? ` · ${document.author}` : ''}
                   </span>
                 </button>
@@ -109,10 +112,10 @@ export function DocumentPicker({
                   setPageSize(size);
                   setPage(1);
                 }}
-                label="可关联资料"
+                label={tr('可关联资料')}
               />
               {!resource.data.total && (
-                <p className="muted">没有匹配资料，可先在资料库上传教材。</p>
+                <p className="muted">{tr('没有匹配资料，可先在资料库上传教材。')}</p>
               )}
             </>
           )}

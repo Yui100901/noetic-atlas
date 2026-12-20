@@ -1,3 +1,4 @@
+import { systemText, tr } from '../i18n/locale';
 import type { ExportDocument } from '../../../shared/models/export-types';
 import { saveGeneratedFile } from '@platform';
 import {
@@ -35,15 +36,15 @@ async function resolvePdfImage(url: string): Promise<PdfImageData | null> {
       !image.naturalHeight ||
       image.naturalWidth * image.naturalHeight > 40_000_000
     )
-      throw new Error('图片尺寸无效');
+      throw new Error(tr('图片尺寸无效'));
     const canvas = window.document.createElement('canvas');
     canvas.width = image.naturalWidth;
     canvas.height = image.naturalHeight;
     const context = canvas.getContext('2d');
-    if (!context) throw new Error('图片转换不可用');
+    if (!context) throw new Error(tr('图片转换不可用'));
     context.drawImage(image, 0, 0);
     const converted = embeddedRasterImage(canvas.toDataURL('image/png'));
-    if (!converted) throw new Error('图片转换失败');
+    if (!converted) throw new Error(tr('图片转换失败'));
     return { data: base64ToBytes(converted.dataBase64), mimeType: 'image/png' };
   } finally {
     URL.revokeObjectURL(objectUrl);
@@ -93,12 +94,12 @@ function renderInWorker(
     };
     const abort = () => {
       close();
-      reject(new DOMException('已取消导出', 'AbortError'));
+      reject(new DOMException(tr('已取消导出'), 'AbortError'));
     };
     signal?.addEventListener('abort', abort, { once: true });
     worker.onerror = () => {
       close();
-      reject(new Error('PDF生成线程未能启动，请重新导出'));
+      reject(new Error(tr('PDF生成线程未能启动，请重新导出')));
     };
     worker.onmessage = async ({ data }: MessageEvent<PdfWorkerResponse>) => {
       if (data.type === 'result') {
@@ -108,7 +109,7 @@ function renderInWorker(
       }
       if (data.type === 'failure') {
         close();
-        reject(new Error(data.message));
+        reject(new Error(systemText(data.message)));
         return;
       }
       try {
@@ -123,7 +124,7 @@ function renderInWorker(
         worker.postMessage({
           type: 'resource',
           id: data.id,
-          error: error instanceof Error ? error.message : '无法读取素材',
+          error: error instanceof Error ? error.message : tr('无法读取素材'),
         } satisfies PdfWorkerRequest);
       }
     };
@@ -153,7 +154,7 @@ export async function downloadExport(
   const base = new URL(import.meta.env.BASE_URL, window.document.baseURI);
   const fontPromise = (fontRequest ||= fetch(new URL('fonts/NotoSansSC-Regular.ttf.bin', base))
     .then(async (response) => {
-      if (!response.ok) throw new Error('本地 PDF 字体加载失败，请刷新或重新打开应用后重试。');
+      if (!response.ok) throw new Error(tr('本地 PDF 字体加载失败，请刷新或重新打开应用后重试。'));
       return decodePdfFont(new Uint8Array(await response.arrayBuffer()));
     })
     .catch((error) => {

@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useEffect, useState } from 'react';
 import type { VocabularyData } from '../../../shared/models/types';
 import { request, useDebounced } from '../../shared/lib/api';
@@ -49,7 +50,7 @@ export function VocabularyPromptMatches({
   if (result.error)
     return (
       <p className="muted" role="status">
-        暂未完成独立提示重复检查，可继续编辑或稍后重新核对。
+        {tr('暂未完成独立提示重复检查，可继续编辑或稍后重新核对。')}
       </p>
     );
   if (!result.data?.total) return null;
@@ -57,15 +58,17 @@ export function VocabularyPromptMatches({
     <div
       className="notice info vocabulary-prompt-matches"
       role="status"
-      aria-label="独立提示重复提醒"
+      aria-label={tr('独立提示重复提醒')}
     >
-      <strong>另有 {result.data.total} 张词卡使用相同独立提示</strong>
+      <strong>{tr('另有 {0} 张词卡使用相同独立提示', result.data.total)}</strong>
       <p>
-        {result.data.items.map((item) => item.headword || item.title).join('、')}
-        {result.data.total > result.data.items.length ? '等' : ''}
-        。这只是歧义线索，不表示它们在所有语境中等价。
+        {tr(
+          '{0}{1}。这只是歧义线索，不表示它们在所有语境中等价。',
+          result.data.items.map((item) => item.headword || item.title).join(tr('、')),
+          result.data.total > result.data.items.length ? tr('等') : '',
+        )}
       </p>
-      <p>可补充具体语境、核对允许答案，或关闭本卡逆向练习。此提醒不阻止保存。</p>
+      <p>{tr('可补充具体语境、核对允许答案，或关闭本卡逆向练习。此提醒不阻止保存。')}</p>
     </div>
   );
 }

@@ -1,11 +1,13 @@
+import { labels, tr } from '../../shared/i18n/locale';
+import { SEARCH_TYPE_LABELS } from '../../../shared/models/search';
 import type { SearchType, SearchSort } from '../../../shared/models/search';
 
 export interface SearchState {
   q: string; type: 'all' | SearchType; sort: SearchSort; includeUnpublished: boolean; page: number; pageSize: number;
 }
-export const searchTypeLabels: Record<SearchType, string> = {
-  question: '题目', paper: '题集', document: '资料', note: '笔记', domain: '领域', category: '分类', tag: '标签',
-};
+const typeNames = { ...SEARCH_TYPE_LABELS, note: '笔记' };
+export const searchTypeLabels = labels(typeNames, 'list');
+export const searchResultLabels = labels(typeNames, 'item');
 export const searchTypes = Object.keys(searchTypeLabels) as SearchType[];
 
 export function readSearchState(hash: string): SearchState {
@@ -48,8 +50,8 @@ export function searchResultHref(href: string, current: SearchState): string | n
 }
 
 export function searchInputError(q: string): string {
-  if (q.length > 100) return '搜索关键词最多100个字符。';
-  if (q.normalize('NFKC').trim().split(/\s+/u).filter(Boolean).length > 8) return '一次最多输入8个关键词，使用空格分隔。';
+  if (q.length > 100) return tr('搜索关键词最多100个字符。');
+  if (q.normalize('NFKC').trim().split(/\s+/u).filter(Boolean).length > 8) return tr('一次最多输入8个关键词，使用空格分隔。');
   return '';
 }
 

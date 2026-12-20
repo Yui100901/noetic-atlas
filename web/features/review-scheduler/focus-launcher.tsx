@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Clock3, Play } from 'lucide-react';
 import type { FocusSummary, FocusView } from '../../../shared/models/focus-review';
@@ -96,28 +97,30 @@ export function FocusLauncher({
       {!hideTrigger && (
         <button type="button" className="button primary" onClick={() => change(true)}>
           <Play size={16} />
-          专注复习
+          {tr('专注复习')}
         </button>
       )}
       {open && (
         <Modal
-          title="开始专注复习"
+          title={tr('开始专注复习')}
           onClose={() => {
             if (!busy) change(false);
           }}
         >
           <div className="form-stack">
             <p className="muted">
-              逐题回忆、核对答案、评级并继续；实际回答和心答自评分别记录。复习使用当前已发布原题。
+              {tr(
+                '逐题回忆、核对答案、评级并继续；实际回答和心答自评分别记录。复习使用当前已发布原题。',
+              )}
             </p>
             {loading ? (
-              <Loading text="正在读取未完成会话…" />
+              <Loading text={tr('正在读取未完成会话…')} />
             ) : (
               drafts.length > 0 && (
                 <section className="focus-resume">
                   <h3>
                     <Clock3 size={16} />
-                    继续上次复习
+                    {tr('继续上次复习')}
                   </h3>
                   {drafts.map((item) => (
                     <a
@@ -131,27 +134,35 @@ export function FocusLauncher({
                       }}
                     >
                       <span>
-                        已复习 {item.rated}/{item.total} 项 · {localDate(item.updatedAt)}
+                        {tr(
+                          '已复习 {0}/{1} 项 · {2}',
+                          item.rated,
+                          item.total,
+                          localDate(item.updatedAt),
+                        )}
                       </span>
-                      <span>继续 →</span>
+                      <span>{tr('继续 →')}</span>
                     </a>
                   ))}
                 </section>
               )
             )}
             {paperId && (
-              <Field label="复习范围">
+              <Field label={tr('复习范围')}>
                 <select
                   value={scope}
                   disabled={busy}
                   onChange={(event) => setScope(event.target.value as 'due' | 'all')}
                 >
-                  <option value="due">仅当前题集到期任务</option>
-                  <option value="all">从当前题集全部题目随机选择</option>
+                  <option value="due">{tr('仅当前题集到期任务')}</option>
+                  <option value="all">{tr('从当前题集全部题目随机选择')}</option>
                 </select>
               </Field>
             )}
-            <Field label="本次复习任务数" hint="每个小题或词卡方向各算一个任务，每次最多200项。">
+            <Field
+              label={tr('本次复习任务数')}
+              hint={tr('每个小题或词卡方向各算一个任务，每次最多200项。')}
+            >
               <input
                 type="number"
                 min={1}
@@ -162,15 +173,15 @@ export function FocusLauncher({
               />
             </Field>
             {paperId && ['vocabulary', 'concept'].includes(practiceKind || '') && (
-              <Field label="复习方向">
+              <Field label={tr('复习方向')}>
                 <select
                   disabled={busy}
                   value={direction}
                   onChange={(event) => setDirection(event.target.value)}
                 >
-                  <option value="">沿用到期任务／默认顺向</option>
-                  <option value="word_to_meaning">顺向：看词语或概念想含义</option>
-                  <option value="meaning_to_word">逆向：看释义或描述想名称</option>
+                  <option value="">{tr('沿用到期任务／默认顺向')}</option>
+                  <option value="word_to_meaning">{tr('顺向：看词语或概念想含义')}</option>
+                  <option value="meaning_to_word">{tr('逆向：看释义或描述想名称')}</option>
                 </select>
               </Field>
             )}
@@ -182,7 +193,7 @@ export function FocusLauncher({
                 disabled={busy}
                 onClick={() => change(false)}
               >
-                取消
+                {tr('取消')}
               </button>
               <button
                 type="button"
@@ -190,7 +201,7 @@ export function FocusLauncher({
                 disabled={busy || loading || !Number.isInteger(count) || count < 1 || count > 200}
                 onClick={() => void start()}
               >
-                {busy ? '正在准备…' : drafts.length ? '开始新的复习' : '开始本次复习'}
+                {busy ? tr('正在准备…') : drafts.length ? tr('开始新的复习') : tr('开始本次复习')}
               </button>
             </div>
           </div>
@@ -211,7 +222,7 @@ export function FocusHistory({ paperId }: { paperId?: string }) {
     <details className="card focus-history" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
         <BookOpen size={16} />
-        专注复习记录
+        {tr('专注复习记录')}
       </summary>
       {open && (
         <div className="focus-history-body">
@@ -229,12 +240,21 @@ export function FocusHistory({ paperId }: { paperId?: string }) {
                 >
                   <div>
                     <strong>
-                      {item.status === 'in_progress' ? '继续复习' : '查看总结'} · {item.rated}/
-                      {item.total} 项
+                      {tr(
+                        '{0} · {1}/{2} 项',
+                        item.status === 'in_progress' ? tr('继续复习') : tr('查看总结'),
+                        item.rated,
+                        item.total,
+                      )}
                     </strong>
                     <p>
-                      {localDate(item.updatedAt)} · 实际作答 {item.written} 项 · 心答自评{' '}
-                      {item.mental} 项 · 用时 {item.elapsedSeconds} 秒
+                      {tr(
+                        '{0} \u00B7 实际作答 {1} 项 \u00B7 心答自评 {2} 项 \u00B7 用时 {3} 秒',
+                        localDate(item.updatedAt),
+                        item.written,
+                        item.mental,
+                        item.elapsedSeconds,
+                      )}
                     </p>
                   </div>
                   <span>→</span>
@@ -249,11 +269,11 @@ export function FocusHistory({ paperId }: { paperId?: string }) {
                   setPageSize(size);
                   setPage(1);
                 }}
-                label="专注复习记录"
+                label={tr('专注复习记录')}
               />
             </>
           ) : (
-            <p className="muted">开始专注复习后，进度和总结保存在这里。</p>
+            <p className="muted">{tr('开始专注复习后，进度和总结保存在这里。')}</p>
           )}
         </div>
       )}

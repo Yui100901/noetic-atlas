@@ -14,9 +14,28 @@
   font-weight: 600;
 }
 @media (max-width: 600px) {
+  html[lang='en'] .section-tabs.paper-creation-modes {
+    display: grid;
+    grid-template-columns: 0.75fr 1.15fr 1.1fr;
+    column-gap: 4px;
+  }
+  html[lang='en'] .paper-creation-modes > :is(a, button) {
+    justify-content: center;
+    min-height: 44px;
+    font-size: 12px;
+    text-align: center;
+    line-height: 1.4;
+    padding: 6px 1px;
+    white-space: normal;
+  }
   .paper-creation-modes > a {
     font-size: 9px;
     gap: 5px;
     padding-bottom: 12px;
+  }
+}
+@media (max-width: 380px) {
+  html[lang='en'] .paper-creation-modes svg {
+    display: none;
   }
 }

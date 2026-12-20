@@ -1,5 +1,14 @@
-import { buildDataPackage } from '../../shared/packages/data-package.ts';
-import { sqliteRecordLabels } from '../../web/features/settings/sqlite-record-labels.ts';
+import { tsImport } from 'tsx/esm/api';
+import { readableText } from './helpers/text-contrast.mjs';
+const { THEMES } = await tsImport('../../shared/models/settings.ts', import.meta.url);
+const { buildDataPackage } = await tsImport(
+  '../../shared/packages/data-package.ts',
+  import.meta.url,
+);
+const { sqliteRecordLabels } = await tsImport(
+  '../../web/features/settings/sqlite-record-labels.ts',
+  import.meta.url,
+);
 /** Isolated Android restore UI regression check. No installed app/data is used.
  * Run: node scripts/qa/check-sqlite-restore-ui.mjs
  * Optional PLAYWRIGHT_MODULE: module specifier or absolute Playwright index.mjs.
@@ -78,12 +87,14 @@ async function browserExecutable(chromium) {
   }
   return {};
 }
-const { chromium } = await loadPlaywright();
+const recoveryId = 'before-restore-2026-10-24T04-00-00.000Z-12345678-1234-4567-89ab-1234567890ab';
+const playwright = await loadPlaywright();
+const chromium = playwright.chromium ?? playwright.default.chromium;
 await mkdir(folder, { recursive: true });
 await writeFile(
   resolve(folder, 'platform.ts'),
   `
-const backup={id:'qa-original',createdAt:'2026-10-24T04:00:00.000Z',byteLength:524288};
+const backup={id:${JSON.stringify(recoveryId)},createdAt:'2026-10-24T04:00:00.000Z',byteLength:524288};
 export const isNativeApp=()=>true;
 export async function nativeLatestRecoveryBackup(){return JSON.parse(localStorage.getItem('qa-backup')||'null')||undefined;}
 export async function nativeDownloadRecoveryBackup(id){localStorage.setItem('qa-exported',id);}
@@ -92,10 +103,10 @@ export async function nativePreviewSQLiteRestore(file){
  localStorage.setItem('qa-preview-name',file.name);
  if(file.name.startsWith('invalid'))throw new Error('SQLite 备份校验失败：不是 SQLite 3 数据库文件');
  const bytes=new Uint8Array(await file.arrayBuffer());if(!bytes.length)throw new Error('empty');
- const counts={learning_days:2,learning_task_results:6,focus_sessions:3,document_versions:4,question_drafts:2,question_revisions:5,questions:25,papers:4,documents:3,assets:6,attempts:1,learning_results:7,study:4,study_parts:3,reviews:2,review_cards:3,review_events:8,question_history:7,domains:2,categories:5,tags:4,paper_drafts:1,document_drafts:2,ai_workspace_drafts:3,daily_pushes:1,settings:1,ai_settings:1,ai_runs:9,ai_import_jobs:2,question_feedback:4,quality_scans:2,quality_issues:7};
- return {token:file.name,filename:file.name,byteLength:bytes.length,sha256:'1234567890abcdef'.repeat(4),schemaVersion:1,counts,currentCounts:{questions:8,papers:2,attempts:3},sourceHadAiKey:true,activeExamCount:0};
+ const counts={learning_days:2,learning_task_results:6,focus_sessions:3,document_versions:4,question_drafts:2,question_revisions:5,questions:125000,papers:4,documents:3,assets:6,attempts:1,learning_results:7,study:4,study_parts:3,reviews:2,review_cards:3,review_events:8,question_history:7,domains:2,categories:5,tags:4,paper_drafts:1,document_drafts:2,ai_workspace_drafts:3,daily_pushes:1,settings:1,ai_settings:1,ai_runs:9,ai_import_jobs:2,question_feedback:4,quality_scans:2,quality_issues:7};
+ return {token:file.name,filename:file.name,byteLength:bytes.length,sha256:'1234567890abcdef'.repeat(4),schemaVersion:1,counts,currentCounts:{questions:37400,papers:2,attempts:3},sourceHadAiKey:true,activeExamCount:1};
 }
-export async function nativeConfirmSQLiteRestore(token){localStorage.setItem('qa-backup',JSON.stringify(backup));if(token.startsWith('fail'))throw new Error('恢复失败，原数据已保留，应用可继续使用。');localStorage.setItem('qa-restored','yes');return {recoveryBackup:backup};}
+export async function nativeConfirmSQLiteRestore(token){localStorage.setItem('qa-backup',JSON.stringify(backup));if(token.startsWith('fail'))throw new Error('恢复失败，原数据已保留，应用可继续使用。恢复前副本：'+backup.id+'。数据库提交校验失败');localStorage.setItem('qa-restored','yes');return {recoveryBackup:backup};}
 export async function nativeFetch(){throw new Error('not used in UI mock');}
 export async function nativeDownload(){}
 export async function saveGeneratedFile(){}
@@ -103,7 +114,24 @@ export async function saveGeneratedFile(){}
 );
 await writeFile(
   resolve(folder, 'entry.tsx'),
-  `import React from 'react';import {createRoot} from 'react-dom/client';import {SQLiteRestore} from '../../web/features/settings/sqlite-restore';import '../../web/app/styles.css';import '../../web/shared/ui/layout.css';createRoot(document.getElementById('root')!).render(<main style={{maxWidth:900,margin:'32px auto',padding:16}}><SQLiteRestore /></main>);`,
+  `import React from 'react';
+  import {createRoot} from 'react-dom/client';
+  import {SQLiteRestore} from '../../web/features/settings/sqlite-restore';
+  import {applyLocale} from '../../web/shared/i18n/locale';
+  import '../../web/app/styles.css';
+  import '../../web/shared/theme/themes.css';
+  import {initializeTheme} from '../../web/shared/theme/theme';
+  initializeTheme();
+  import '../../web/shared/ui/layout.css';
+  import '../../web/shared/i18n/language.css';
+  import '../../web/features/settings/settings-layout.css';
+  applyLocale(new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'zh-CN').then(() =>
+    createRoot(document.getElementById('root')!).render(
+      <main className="settings-page" style={{maxWidth:900,margin:'32px auto',padding:16}}>
+        <div className="settings-data ui-stack"><SQLiteRestore /></div>
+      </main>
+    )
+  );`,
 );
 const built = resolve(folder, 'built');
 await build({
@@ -202,7 +230,7 @@ try {
       'unrecognized raw header never reaches restore validation or replacement',
     );
     assert.equal(await choose.isEnabled(), true);
-    await file.setInputFiles({
+    const failedRestoreFile = {
       name: 'fail.zip',
       mimeType: 'application/zip',
       buffer: Buffer.from(
@@ -219,7 +247,8 @@ try {
           ],
         }),
       ),
-    });
+    };
+    await file.setInputFiles(failedRestoreFile);
     await page.getByRole('heading', { name: '已通过校验：fail.zip' }).waitFor();
     const restore = page.getByRole('button', { name: '保留当前副本并完整恢复', exact: true });
     assert.equal(await restore.isDisabled(), true);
@@ -261,7 +290,7 @@ try {
     assert.equal(await page.getByRole('heading', { name: '已通过校验：fail.zip' }).count(), 0);
     await page.screenshot({ path: resolve(folder, 'rollback-mobile.png'), fullPage: true });
     await page.getByRole('button', { name: '保存或分享恢复前副本' }).click();
-    assert.equal(await page.evaluate(() => localStorage.getItem('qa-exported')), 'qa-original');
+    assert.equal(await page.evaluate(() => localStorage.getItem('qa-exported')), recoveryId);
     assert.equal(await page.evaluate(() => localStorage.getItem('qa-restored')), null);
     await page.setViewportSize({ width: 1280, height: 900 });
     await file.setInputFiles({
@@ -292,9 +321,117 @@ try {
     await page.getByRole('button', { name: '保存或分享恢复前副本' }).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('qa-restored')), 'yes');
     assert.equal(await page.getByRole('checkbox').count(), 0);
+    const english = await browser.newPage({ viewport: { width: 320, height: 780 } });
+    english.on('pageerror', (error) => errors.push(error.message));
+    await english.goto('http://127.0.0.1:' + port + '/restore-qa?lang=en');
+    await english.getByRole('heading', { name: 'Restore from a database backup' }).waitFor();
+    const upload = english.getByLabel('Choose migration ZIP or database');
+    const alert = english.getByRole('alert');
+    await upload.setInputFiles({
+      name: 'invalid.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from('invalid'),
+    });
+    await alert.filter({ hasText: 'valid ZIP' }).waitFor();
+    await upload.setInputFiles({
+      name: 'invalid-structure.sqlite',
+      mimeType: 'application/vnd.sqlite3',
+      buffer: rawDatabase,
+    });
+    await alert
+      .filter({ hasText: 'SQLite backup validation failed: This is not a SQLite 3 database' })
+      .waitFor();
+    await upload.setInputFiles(failedRestoreFile);
+    await english.getByRole('heading', { name: 'Verified: fail.zip' }).waitFor();
+    const commit = english.getByRole('button', { name: 'Save a copy and restore' });
+    assert.ok(await commit.isDisabled());
+    assert.equal(await english.locator('tbody tr').count(), Object.keys(sqliteRecordLabels).length);
+    assert.doesNotMatch(await english.locator('main').innerText(), /\p{Script=Han}/u);
+    await english.getByText(/1 unfinished exam\./).waitFor();
+    assert.deepEqual(
+      await english
+        .locator('tbody tr')
+        .filter({ hasText: '125000' })
+        .locator('td')
+        .allTextContents(),
+      ['Questions', '37400', '125000'],
+    );
+    const inspect = async () => {
+      for (const width of [320, 390, 768]) {
+        await english.setViewportSize({ width, height: 820 });
+        const bounds = await english.evaluate(() => ({
+          viewport: window.innerWidth,
+          width: document.documentElement.scrollWidth,
+          clipped: [
+            ...document.querySelectorAll(
+              'main button, .table-scroll, .import-preview, .notice, th, td, .sqlite-restore-confirm',
+            ),
+          ]
+            .filter((el) => el.scrollWidth > el.clientWidth + 1)
+            .map((el) => el.className),
+        }));
+        assert.deepEqual(bounds, { viewport: width, width, clipped: [] });
+      }
+      await english.setViewportSize({ width: 320, height: 820 });
+    };
+    // Measure the final theme colors, not frames of the 150 ms button transition.
+    await english.addStyleTag({ content: 'button { transition: none !important; }' });
+    const contrast = {};
+    const checkColors = async (state, selectors) => {
+      for (const theme of THEMES) {
+        await english.evaluate((value) => {
+          document.documentElement.dataset.theme = value;
+        }, theme);
+        for (const selector of selectors) {
+          const key = [state, theme, selector].join(' ');
+          contrast[key] = (await readableText(english.locator(selector).first(), key)).contrast;
+        }
+        if (theme === 'dark') {
+          await english.screenshot({
+            path: resolve(folder, state + '-en-dark.png'),
+            fullPage: true,
+          });
+        }
+      }
+      await english.evaluate(() => {
+        document.documentElement.dataset.theme = 'green';
+      });
+    };
+    await inspect();
+    await checkColors('preview', [
+      '.import-heading h2',
+      '.import-heading p',
+      '.import-dropzone strong',
+      '.import-dropzone span',
+      'th',
+      'td',
+      '.notice',
+      '.sqlite-restore-confirm',
+      '.import-preview .muted',
+    ]);
+    await english.screenshot({ path: resolve(folder, 'preview-en.png'), fullPage: true });
+    await english.getByRole('checkbox').check();
+    await commit.click();
+    await alert.filter({ hasText: 'Restore failed' }).waitFor();
+    assert.ok((await alert.innerText()).includes(recoveryId));
+    assert.match(await alert.innerText(), /Database commit verification failed/);
+    assert.doesNotMatch(await english.locator('main').innerText(), /\p{Script=Han}/u);
+    assert.equal(await english.evaluate(() => localStorage.getItem('qa-restored')), null);
+    await inspect();
+    await checkColors('rollback', [
+      '.notice.error',
+      '.import-preview strong',
+      '.import-preview .button',
+      '.import-preview .muted',
+    ]);
+    await english.screenshot({ path: resolve(folder, 'rollback-en.png'), fullPage: true });
+    await english.getByRole('button', { name: 'Save or share a recovery copy' }).click();
+    assert.equal(await english.evaluate(() => localStorage.getItem('qa-exported')), recoveryId);
+    await english.close();
     assert.deepEqual(errors, []);
     const report = {
-      passed: 8,
+      passed: 11,
+      contrast,
       checks: [
         '拒绝无效ZIP包，选择器保持可用',
         '支持SQLite原始数据库，正确识别16字节SQLite3文件头且仍需原生验证和明确确认',
@@ -303,6 +440,9 @@ try {
         '390px恢复预览无页面横向溢出',
         '恢复失败保持原数据及页面可用，可导出恢复前副本',
         '成功恢复重载页面并保留恢复前副本入口',
+        '英文预览和失败回滚在 320、390、768 像素下无裁切，记录类型和确认操作均可读',
+        '英文错误包含内层校验和存储失败原因，保留副本标识及导出入口',
+        '五种主题下英文恢复预览、确认提示、失败原因和恢复副本说明的文字对比度不低于 4.5',
         '全程无浏览器异常',
       ],
       browserErrors: errors,

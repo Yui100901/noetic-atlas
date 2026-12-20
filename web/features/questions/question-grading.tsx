@@ -1,3 +1,5 @@
+import { locale, systemText, tr } from '../../shared/i18n/locale';
+import { rubricDiagnostic } from '../../shared/i18n/quality';
 import { useEffect, useRef, useState } from 'react';
 import { MarkdownEditor } from '../../shared/ui/markdown-editor';
 import './question-grading.css';
@@ -52,7 +54,6 @@ function RubricQualityHints({
                   ...issue,
                   code: 'math_syntax',
                   line,
-                  message: `公式：${issue.message}（第${line}行）`,
                 };
               }),
             );
@@ -71,21 +72,25 @@ function RubricQualityHints({
   if (result.unavailable)
     return (
       <p className="muted rubric-format-unavailable" role="status">
-        暂未完成格式检查，可保存后在质量管理中扫描。
+        {tr('暂未完成格式检查，可保存后在质量管理中扫描。')}
       </p>
     );
   if (!result.issues.length) return null;
   return (
-    <details className="rubric-format-hints" aria-label={`${label}格式提示`}>
-      <summary>发现 {result.issues.length} 项格式提示</summary>
+    <details className="rubric-format-hints" aria-label={tr('{0}格式提示', label)}>
+      <summary>{tr('发现 {0} 项格式提示', result.issues.length)}</summary>
       <p className="muted">
-        仅检查格式与公式排版，不影响保存。已保存内容可在质量管理中扫描并处理。
+        {tr('仅检查格式与公式排版，不影响保存。已保存内容可在质量管理中扫描并处理。')}
       </p>
       <ul>
         {result.issues.slice(0, 8).map((issue, index) => (
           <li key={`${issue.code}-${issue.offset ?? index}`}>
             <div className="rubric-format-hint-heading">
-              <span>{issue.message}</span>
+              <span>
+                {issue.code === 'math_syntax'
+                  ? tr('公式：{0}（第{1}行）', systemText(issue.message), issue.line)
+                  : rubricDiagnostic(issue.message)}
+              </span>
               {issue.offset !== undefined && (
                 <button
                   type="button"
@@ -93,7 +98,7 @@ function RubricQualityHints({
                   disabled={disabled}
                   onClick={() => onLocate(issue)}
                 >
-                  定位{issue.line ? `第${issue.line}行` : '原文'}
+                  {tr('定位{0}', issue.line ? tr('第{0}行', issue.line) : tr('原文'))}
                 </button>
               )}
             </div>
@@ -106,7 +111,9 @@ function RubricQualityHints({
           </li>
         ))}
       </ul>
-      {result.issues.length > 8 && <p className="muted">先展示前8项，修改后将重新检查剩余内容。</p>}
+      {result.issues.length > 8 && (
+        <p className="muted">{tr('先展示前8项，修改后将重新检查剩余内容。')}</p>
+      )}
     </details>
   );
 }
@@ -115,7 +122,7 @@ function RubricQualityHints({
 export function QuestionGradingRequirementsField({
   value,
   onChange,
-  label = '原题判题要求',
+  label = tr('原题判题要求'),
   disabled = false,
   mathEnabled,
 }: {
@@ -146,7 +153,9 @@ export function QuestionGradingRequirementsField({
       <MarkdownEditor
         label={label}
         heading={`${label} Markdown`}
-        hint="说明本题必要得分点、可接受的等价表达、部分正确与错误的界限；可补充推理、单位或边界条件。题集默认沿用，也可只在题集中修改。"
+        hint={tr(
+          '说明本题必要得分点、可接受的等价表达、部分正确与错误的界限；可补充推理、单位或边界条件。题集默认沿用，也可只在题集中修改。',
+        )}
         compact
         rows={6}
         maxLength={10000}
@@ -155,7 +164,7 @@ export function QuestionGradingRequirementsField({
         onChange={onChange}
         allowImages={false}
         mathEnabled={mathEnabled}
-        placeholder={'必要要点：…\n正确：…\n部分正确：…\n错误及边界：…'}
+        placeholder={tr('必要要点：…\n正确：…\n部分正确：…\n错误及边界：…')}
       />
       <RubricQualityHints
         value={value}
@@ -170,7 +179,7 @@ export function QuestionGradingRequirementsField({
 
 export function QuestionGradingRequirements({
   value,
-  title = '本题判题要求',
+  title = tr('本题判题要求'),
   mathEnabled = false,
 }: {
   value?: string;
@@ -205,22 +214,24 @@ export function DirectionalGradingRequirements({
       : {};
   const card = isDirectionalCard(question),
     reverseOnly = direction === 'meaning_to_word' || (card && source.type === 'fill_blank');
-  const prefix = historical ? '当时的' : '';
+  const prefix = historical ? tr('当时的') : '';
   return (
     <>
       {!reverseOnly && (
         <QuestionGradingRequirements
           value={source.gradingRequirements}
           title={
-            historical && !card ? '当时本题的判题要求' : prefix + forwardCardGradingTitle(question)
+            historical && !card
+              ? tr('当时本题的判题要求')
+              : prefix + forwardCardGradingTitle(question, locale())
           }
           mathEnabled={mathEnabled}
         />
       )}
       {card && direction !== 'word_to_meaning' && (
         <QuestionGradingRequirements
-          value={reverseCardGradingRequirements(question)}
-          title={prefix + reverseCardGradingTitle(question)}
+          value={reverseCardGradingRequirements(question, locale())}
+          title={prefix + reverseCardGradingTitle(question, locale())}
         />
       )}
     </>

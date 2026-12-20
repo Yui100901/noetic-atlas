@@ -1,3 +1,4 @@
+import { tr } from '../i18n/locale';
 import type {
   ImportTaxonomyCatalog,
   ImportTaxonomyEntry,
@@ -74,16 +75,16 @@ export function importMappingIssue(
   for (const kind of kinds)
     for (const entry of mapping[kind] || []) {
       const original = source[kind].find((value) => value.id === entry.sourceId);
-      if (!original) return '归属选择不属于当前数据包，请重新选择。';
+      if (!original) return tr('归属选择不属于当前数据包，请重新选择。');
       if (entry.name !== undefined && !entry.name.trim())
-        return `请填写“${original.name}”的新名称。`;
+        return tr('请填写“{0}”的新名称。', original.name);
       if (
         entry.targetId !== undefined &&
         !importMappingTargets(kind, entry.sourceId, source, local, mapping).some(
           (value) => value.id === entry.targetId,
         )
       )
-        return `请为“${original.name}”选择有效的本地目标；分类和领域标签应先确定所属领域。`;
+        return tr('请为“{0}”选择有效的本地目标；分类和领域标签应先确定所属领域。', original.name);
     }
   return '';
 }

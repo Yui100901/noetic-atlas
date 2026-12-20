@@ -1,5 +1,8 @@
+import { tr } from '../i18n/locale';
 import { Gunzip } from 'fflate';
 import { crc32 } from '../../../shared/exports/zip';
+
+class FontSizeError extends Error {}
 
 const MAX_FONT_BYTES = 32 * 1024 * 1024;
 /** Local fonts remain complete; only their transport/storage representation is
@@ -15,14 +18,15 @@ export async function decodePdfFont(
     bytes[1] !== 0x8b ||
     bytes[2] !== 8
   )
-    throw new Error('本地 PDF 字体格式无效');
+    throw new Error(tr('本地 PDF 字体格式无效'));
   const footer = new DataView(bytes.buffer, bytes.byteOffset + bytes.length - 8, 8);
   const expected = footer.getUint32(4, true);
-  if (expected < 12 || expected > MAX_FONT_BYTES) throw new Error('本地 PDF 字体大小无效');
+  if (expected < 12 || expected > MAX_FONT_BYTES) throw new Error(tr('本地 PDF 字体大小无效'));
   const decoded = new Uint8Array(expected);
   let used = 0;
   const append = (chunk: Uint8Array) => {
-    if (used + chunk.length > expected) throw new Error('本地 PDF 字体解压大小超过声明');
+    if (used + chunk.length > expected)
+      throw new FontSizeError(tr('本地 PDF 字体解压大小超过声明'));
     decoded.set(chunk, used);
     used += chunk.length;
   };
@@ -50,16 +54,16 @@ export async function decodePdfFont(
       const inflater = new Gunzip(append);
       for (let offset = 0; offset < bytes.length; offset += 4096)
         inflater.push(bytes.subarray(offset, offset + 4096), offset + 4096 >= bytes.length);
-      if (crc32(decoded) !== footer.getUint32(0, true)) throw new Error('本地 PDF 字体已损坏');
+      if (crc32(decoded) !== footer.getUint32(0, true)) throw new Error(tr('本地 PDF 字体已损坏'));
     }
   } catch (error) {
-    if (error instanceof Error && error.message.startsWith('本地 PDF 字体')) throw error;
-    throw new Error('本地 PDF 字体已损坏');
+    if (error instanceof FontSizeError) throw error;
+    throw new Error(tr('本地 PDF 字体已损坏'));
   }
   if (
     used !== expected ||
     new DataView(decoded.buffer, decoded.byteOffset, 4).getUint32(0) !== 0x00010000
   )
-    throw new Error('本地 PDF 字体已损坏');
+    throw new Error(tr('本地 PDF 字体已损坏'));
   return decoded;
 }

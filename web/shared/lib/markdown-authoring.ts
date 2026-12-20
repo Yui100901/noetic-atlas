@@ -1,3 +1,4 @@
+import { tr } from '../i18n/locale';
 /** Text-only editing operations use the same UTF-16 offsets as a textarea. */
 export type MarkdownAction = 'heading' | 'bold' | 'italic' | 'strike' | 'quote' | 'code' | 'code-block' | 'link' | 'unordered-list' | 'ordered-list' | 'task-list' | 'table' | 'rule';
 export interface MarkdownEdit { value: string; selectionStart: number; selectionEnd: number }
@@ -52,11 +53,11 @@ function block(value: string, start: number, end: number, text: string, selected
   return replace(value, start, end, leading + text + trailing, leading.length + selectedStart, leading.length + selectedEnd);
 }
 const lineCommands = {
-  heading: { match: /^([ \t]*)##[ \t]+/, remove: /^[ \t]*#{1,6}[ \t]+/, token: () => '## ', placeholder: '标题' },
-  quote: { match: /^([ \t]*)>[ \t]?/, remove: /^[ \t]*>[ \t]?/, token: () => '> ', placeholder: '引用内容' },
-  'unordered-list': { match: /^([ \t]*)[-+*][ \t]+/, remove: /^[ \t]*(?:[-+*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?/, token: () => '- ', placeholder: '列表项' },
-  'ordered-list': { match: /^([ \t]*)\d+\.[ \t]+/, remove: /^[ \t]*(?:[-+*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?/, token: (index: number) => `${index + 1}. `, placeholder: '列表项' },
-  'task-list': { match: /^([ \t]*)[-+*][ \t]+\[[ xX]\][ \t]+/, remove: /^[ \t]*(?:[-+*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?/, token: () => '- [ ] ', placeholder: '待办事项' },
+  heading: { match: /^([ \t]*)##[ \t]+/, remove: /^[ \t]*#{1,6}[ \t]+/, token: () => '## ', get placeholder() { return tr('标题'); } },
+  quote: { match: /^([ \t]*)>[ \t]?/, remove: /^[ \t]*>[ \t]?/, token: () => '> ', get placeholder() { return tr('引用内容'); } },
+  'unordered-list': { match: /^([ \t]*)[-+*][ \t]+/, remove: /^[ \t]*(?:[-+*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?/, token: () => '- ', get placeholder() { return tr('列表项'); } },
+  'ordered-list': { match: /^([ \t]*)\d+\.[ \t]+/, remove: /^[ \t]*(?:[-+*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?/, token: (index: number) => `${index + 1}. `, get placeholder() { return tr('列表项'); } },
+  'task-list': { match: /^([ \t]*)[-+*][ \t]+\[[ xX]\][ \t]+/, remove: /^[ \t]*(?:[-+*]|\d+\.)[ \t]+(?:\[[ xX]\][ \t]+)?/, token: () => '- [ ] ', get placeholder() { return tr('待办事项'); } },
 };
 type LineCommand = keyof typeof lineCommands;
 function lines(value: string, start: number, end: number, action: LineCommand): MarkdownEdit {
@@ -95,29 +96,29 @@ function lines(value: string, start: number, end: number, action: LineCommand): 
 export function applyMarkdownAction(value: string, start: number, end: number, action: MarkdownAction): MarkdownEdit {
   const [from, to] = range(value, start, end), selected = value.slice(from, to);
   switch (action) {
-    case 'bold': return wrap(value, from, to, '**', '粗体文字');
-    case 'italic': return wrap(value, from, to, '*', '强调文字');
-    case 'strike': return wrap(value, from, to, '~~', '删除文字');
+    case 'bold': return wrap(value, from, to, '**', tr('粗体文字'));
+    case 'italic': return wrap(value, from, to, '*', tr('强调文字'));
+    case 'strike': return wrap(value, from, to, '~~', tr('删除文字'));
     case 'code': {
       const marker = codeDelimiter(selected, 1);
-      return wrap(value, from, to, marker, '代码', /^`|`$/.test(selected) || /^ .+ $/.test(selected) && selected.trim() ? ' ' : '');
+      return wrap(value, from, to, marker, tr('代码'), /^`|`$/.test(selected) || /^ .+ $/.test(selected) && selected.trim() ? ' ' : '');
     }
     case 'heading': case 'quote': case 'unordered-list': case 'ordered-list': case 'task-list': return lines(value, from, to, action);
     case 'code-block': {
-      const content = selected || '代码内容', fence = codeDelimiter(content, 3);
+      const content = selected || tr('代码内容'), fence = codeDelimiter(content, 3);
       return block(value, from, to, `${fence}\n${content}${content.endsWith('\n') ? '' : '\n'}${fence}`, fence.length + 1, fence.length + 1 + content.length);
     }
     case 'link': {
-      const urlSelected = /^https?:\/\/\S+$/.test(selected), text = urlSelected ? '链接文字' : (selected || '链接文字').replace(/\n/g, ' ').replace(/[\[\]]/g, '\\$&');
+      const urlSelected = /^https?:\/\/\S+$/.test(selected), text = urlSelected ? tr('链接文字') : (selected || tr('链接文字')).replace(/\n/g, ' ').replace(/[\[\]]/g, '\\$&');
       const url = urlSelected ? selected.replace(/[()]/g, '\\$&') : 'https://example.com';
       const result = `[${text}](${url})`;
       return replace(value, from, to, result, selected && !urlSelected ? text.length + 3 : 1, selected && !urlSelected ? text.length + 3 + url.length : 1 + text.length);
     }
     case 'table': {
-      const rows = selected ? selected.split('\n').map(line => line.split('\t')) : [['内容', '内容']];
+      const rows = selected ? selected.split('\n').map(line => line.split('\t')) : [[tr('内容'), tr('内容')]];
       const columns = rows.reduce((maximum, row) => Math.max(maximum, row.length), 2);
       const rowText = (cells: string[]) => `| ${Array.from({ length: columns }, (_, index) => (cells[index] || '').replace(/\|/g, '\\|')).join(' | ')} |`;
-      const table = [rowText(Array.from({ length: columns }, (_, index) => `列${index + 1}`)), rowText(Array(columns).fill('---')), ...rows.map(rowText)].join('\n');
+      const table = [rowText(Array.from({ length: columns }, (_, index) => tr('列{0}', index + 1))), rowText(Array(columns).fill('---')), ...rows.map(rowText)].join('\n');
       return block(value, from, to, table, 2, 4);
     }
     case 'rule': {

@@ -5,7 +5,7 @@
 .context-learning-heading {display:flex;gap:18px;align-items:flex-start;justify-content:space-between;margin:22px 0 18px; }
 .context-learning-heading h2 {font-size:20px;margin-bottom:7px; }
 .context-learning-heading p, .context-rule-note {color:var(--muted);font-size:12px;line-height:1.9; }
-.context-learning-heading > .text-button {flex-shrink:0;margin-top:4px; }
+.context-learning-heading > .button-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
 .context-review-suggestions {padding:22px 25px;margin-bottom:18px; }
 .context-review-suggestions h3 {display:flex;align-items:center;gap:9px;font-size:17px; }
 .context-review-suggestions ul {padding-left:22px;font-size:14px;line-height:2;margin-top:12px; }
@@ -29,7 +29,7 @@
 .context-attempt-result {text-align:right; }
 .context-attempt-result p {font-size:12px;color:var(--muted);margin-top:8px; }
 @media (max-width: 700px) {
-  .context-learning-heading {gap:12px; }
+  .context-learning-heading {gap:12px;flex-wrap:wrap; }
   .context-learning-heading h2 {font-size:18px; }
   .context-review-suggestions {padding:19px 16px; }
   .context-review-suggestions h3 {font-size:16px; }

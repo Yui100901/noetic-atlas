@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Clock3 } from 'lucide-react';
 import type { ContextLearningSummary } from '../../../shared/practice/context-learning';
@@ -10,12 +11,12 @@ import './paper-learning.css';
 import { paperContentsHref, readPaperContentsContext } from './reader-navigation';
 
 const tabs = [
-  { id: 'content', label: '题集内容' },
-  { id: 'wrong', label: '错题集' },
-  { id: 'favorite', label: '收藏集' },
-  { id: 'review', label: '复习建议' },
-  { id: 'drafts', label: '作答草稿' },
-  { id: 'history', label: '历史答题' },
+  { id: 'content', get label() { return tr('题集内容'); } },
+  { id: 'wrong', get label() { return tr('错题集'); } },
+  { id: 'favorite', get label() { return tr('收藏集'); } },
+  { id: 'review', get label() { return tr('复习建议'); } },
+  { id: 'drafts', get label() { return tr('作答草稿'); } },
+  { id: 'history', get label() { return tr('历史答题'); } },
 ] as const;
 
 /** Keep the question browser mounted so switching to a set's history does not
@@ -32,7 +33,7 @@ export function PaperLearningWorkspace({ paperId, practiceKind, initialTab = 'co
     setTab(next);
   };
   return <section className="paper-learning-workspace">
-    <div className="section-tabs paper-learning-tabs" role="tablist" aria-label="题集学习内容">
+    <div className="section-tabs paper-learning-tabs" role="tablist" aria-label={tr('题集学习内容')}>
       {tabs.map(item => <button key={item.id} id={`set-tab-${item.id}`} role="tab" aria-selected={tab === item.id} aria-controls={`set-panel-${item.id}`} className={tab === item.id ? 'selected' : ''} onClick={() => changeTab(item.id)}>{item.label}</button>)}
     </div>
     <div id="set-panel-content" role="tabpanel" aria-labelledby="set-tab-content" hidden={tab !== 'content'}>{children}</div>
@@ -47,11 +48,11 @@ export function RetainedSetHistories() {
   const contexts = useResource<ListPage<ContextLearningSummary>>(`/api/learning/contexts?page=${page}&pageSize=${pageSize}`);
   if (!contexts.loading && !contexts.error && !contexts.data?.total) return null;
   return <details className="card retained-set-histories">
-    <summary><Clock3 size={17} /><span>已删除题集的历史</span>{contexts.data && <span className="badge">{contexts.data.total} 份</span>}</summary>
-    <p className="muted">源题集已删除，已保存的作答、草稿和错题快照仍可查看。</p>
+    <summary data-open={tr('展开')} data-close={tr('收起')}><Clock3 size={17} /><span>{tr('已删除题集的历史')}</span>{contexts.data && <span className="badge">{tr('{0} 份', contexts.data.total)}</span>}</summary>
+    <p className="muted">{tr('源题集已删除，已保存的作答、草稿和错题快照仍可查看。')}</p>
     {contexts.loading ? <Loading /> : contexts.error ? <ErrorNotice message={contexts.error} retry={contexts.refresh} /> : contexts.data?.items.length ? <>
-      <div className="retained-set-list">{contexts.data.items.map(context => <a key={context.paperId} href={`#/papers/${idPath(context.paperId!)}/activity?tab=history`}><div><strong>{context.title}</strong><p>{context.counts.drafts} 份草稿 · {context.counts.submitted} 次已提交作答 · {context.counts.wrong} 道待巩固错题</p></div><ArrowRight size={16} /></a>)}</div>
-      <Pagination page={page} pageSize={pageSize} total={contexts.data.total} onPage={setPage} onPageSize={size => { setPageSize(size); setPage(1); }} label="已删除题集" />
-    </> : <Empty title="没有保留的历史" />}
+      <div className="retained-set-list">{contexts.data.items.map(context => <a key={context.paperId} href={`#/papers/${idPath(context.paperId!)}/activity?tab=history`}><div><strong>{context.title}</strong><p>{tr('{0} 份草稿 · {1} 次已提交作答 · {2} 道待巩固错题', context.counts.drafts, context.counts.submitted, context.counts.wrong)}</p></div><ArrowRight size={16} /></a>)}</div>
+      <Pagination page={page} pageSize={pageSize} total={contexts.data.total} onPage={setPage} onPageSize={size => { setPageSize(size); setPage(1); }} label={tr('已删除题集')} />
+    </> : <Empty title={tr('没有保留的历史')} />}
   </details>;
 }

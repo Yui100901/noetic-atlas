@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Plus, Save, Sparkles, Trash2, Unplug } from 'lucide-react';
 import { request, send, useResource } from '../../shared/lib/api';
@@ -90,7 +91,9 @@ export function AiSettingsForm({
     if (!form || busy) return;
     if (externalSettings) {
       setError(
-        'AI 配置已由导入或其他操作更新。当前输入已保留，请放弃 AI 修改以载入最新值，再重新编辑。',
+        tr(
+          'AI 配置已由导入或其他操作更新。当前输入已保留，请放弃 AI 修改以载入最新值，再重新编辑。',
+        ),
       );
       return;
     }
@@ -103,7 +106,7 @@ export function AiSettingsForm({
       setForm(settingsDraft(result));
       setExternalSettings(null);
       reload();
-      toast('AI辅助配置已保存');
+      toast(tr('AI辅助配置已保存'));
     } catch (err) {
       setError(aiFailureMessage(err));
     } finally {
@@ -130,7 +133,7 @@ export function AiSettingsForm({
   };
   if (resource.loading) return <Loading />;
   if (resource.error || !form)
-    return <ErrorNotice message={resource.error || '配置读取失败'} retry={resource.refresh} />;
+    return <ErrorNotice message={resource.error || tr('配置读取失败')} retry={resource.refresh} />;
   const { models } = form;
   const updateModels = (models: ModelDraft[]) => setForm({ ...form, models });
   return (
@@ -139,11 +142,12 @@ export function AiSettingsForm({
         <div className="list-toolbar">
           <div>
             <h2>
-              <Sparkles size={18} /> AI辅助
+              <Sparkles size={18} /> {tr('AI辅助')}
             </h2>
             <p className="muted">
-              接入兼容 OpenAI Chat Completions 的服务。仅在主动运行 AI
-              操作时发送所选题目、参考解析或作答。
+              {tr(
+                '接入兼容 OpenAI Chat Completions 的服务。仅在主动运行 AI 操作时发送所选题目、参考解析或作答。',
+              )}
             </p>
           </div>
           <div className="action-row">
@@ -153,18 +157,18 @@ export function AiSettingsForm({
               type="button"
               onClick={discard}
             >
-              放弃 AI 修改
+              {tr('放弃 AI 修改')}
             </button>
             <button className="button primary" disabled={busy} type="submit">
               <Save size={15} />
-              {busy && !testing ? '正在保存…' : '保存 AI 配置'}
+              {busy && !testing ? tr('正在保存…') : tr('保存 AI 配置')}
             </button>
           </div>
         </div>
         {error && <ErrorNotice message={error} />}{' '}
         {externalSettings && (
           <div className="notice warning" role="status">
-            AI 配置已更新，当前输入仍保留。请放弃 AI 修改以载入最新值，再重新编辑。
+            {tr('AI 配置已更新，当前输入仍保留。请放弃 AI 修改以载入最新值，再重新编辑。')}
           </div>
         )}{' '}
         <div className="check-row">
@@ -175,7 +179,7 @@ export function AiSettingsForm({
               checked={form.enabled}
               onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
             />
-            开启 AI 辅助功能
+            {tr('开启 AI 辅助功能')}
           </label>
           <label>
             <input
@@ -184,19 +188,20 @@ export function AiSettingsForm({
               checked={form.sendImages}
               onChange={(e) => setForm({ ...form, sendImages: e.target.checked })}
             />
-            允许发送题目中的本地图片
+            {tr('允许发送题目中的本地图片')}
           </label>
         </div>
         <div>
-          <h3>模型优先级</h3>
+          <h3>{tr('模型优先级')}</h3>
           <p className="ai-request-note">
-            优先请求主模型。额度不足、网络中断或服务暂不可用时，按顺序尝试已启用的备用模型。
-            备用服务可能收到同一份资料并产生费用，请仅启用可信服务。
+            {tr(
+              '优先请求主模型。额度不足、网络中断或服务暂不可用时，按顺序尝试已启用的备用模型。 备用服务可能收到同一份资料并产生费用，请仅启用可信服务。',
+            )}
           </p>
         </div>
         {models.map((model, index) => {
           const saved = savedDraft?.models.find((item) => item.modelId === model.modelId);
-          const title = index === 0 ? '主模型' : `备用模型 ${index}`;
+          const title = index === 0 ? tr('主模型') : tr('备用模型 {0}', index);
           const change = (patch: Partial<ModelDraft>) =>
             updateModels(models.map((item) => (item === model ? { ...model, ...patch } : item)));
           const fields = (
@@ -224,7 +229,7 @@ export function AiSettingsForm({
                         disabled={busy}
                         onChange={(e) => change({ enabled: e.target.checked })}
                       />
-                      启用
+                      {tr('启用')}
                     </label>
                     <button
                       type="button"
@@ -232,13 +237,13 @@ export function AiSettingsForm({
                       disabled={busy || !model.enabled}
                       onClick={() => updateModels(moveModel(models, index, 0))}
                     >
-                      设为主模型
+                      {tr('设为主模型')}
                     </button>
                     <button
                       type="button"
                       className="icon-button"
-                      aria-label={`上移${title}`}
-                      title="上移"
+                      aria-label={tr('上移{0}', title)}
+                      title={tr('上移')}
                       disabled={busy || index === 1}
                       onClick={() => updateModels(moveModel(models, index, index - 1))}
                     >
@@ -247,8 +252,8 @@ export function AiSettingsForm({
                     <button
                       type="button"
                       className="icon-button"
-                      aria-label={`下移${title}`}
-                      title="下移"
+                      aria-label={tr('下移{0}', title)}
+                      title={tr('下移')}
                       disabled={busy || index === models.length - 1}
                       onClick={() => updateModels(moveModel(models, index, index + 1))}
                     >
@@ -257,8 +262,8 @@ export function AiSettingsForm({
                     <button
                       type="button"
                       className="icon-button danger-text"
-                      aria-label={`移除${title}`}
-                      title="移除"
+                      aria-label={tr('移除{0}', title)}
+                      title={tr('移除')}
                       disabled={busy}
                       onClick={() => updateModels(models.filter((item) => item !== model))}
                     >
@@ -276,7 +281,7 @@ export function AiSettingsForm({
                     event.currentTarget.open = true;
                   }}
                 >
-                  <summary>连接参数{model.baseUrl && ` · ${model.baseUrl}`}</summary>
+                  <summary>{tr('连接参数{0}', model.baseUrl && ` · ${model.baseUrl}`)}</summary>
                   {fields}
                 </details>
               )}
@@ -291,33 +296,36 @@ export function AiSettingsForm({
             onClick={() => updateModels([...models, newFallback()])}
           >
             <Plus size={15} />
-            添加备用模型
+            {tr('添加备用模型')}
           </button>
           <small className="muted">
             {models.length - 1} / {MAX_AI_FALLBACKS}
           </small>
         </div>
         <p className="ai-request-note">
-          仅在允许发送本地图片且主模型支持图片输入时发送图片。带图请求会跳过不支持图片的备用模型。
-          图片缺失时，AI 审核不会自动通过。凭据保存在本机数据库，请妥善保管完整 SQLite 副本。
+          {tr(
+            '仅在允许发送本地图片且主模型支持图片输入时发送图片。带图请求会跳过不支持图片的备用模型。 图片缺失时，AI 审核不会自动通过。凭据保存在本机数据库，请妥善保管完整 SQLite 副本。',
+          )}
         </p>
         <AiProgressPanel value={progress.progress} cancel={progress.cancel} />
         {connection && (
           <div className="notice success" role="status">
-            <span>{connection.message || '连接成功'}</span>
-            {connection.model && <span> · 响应模型为 {connection.model}</span>}
+            <span>{connection.message || tr('连接成功')}</span>
+            {connection.model && <span> {tr('· 响应模型为 {0}', connection.model)}</span>}
           </div>
         )}
         <div className="ai-actions">
           <button className="button" disabled={busy} type="button" onClick={() => void test()}>
             <Unplug size={15} />
-            测试已保存的配置
+            {tr('测试已保存的配置')}
           </button>
           <a className="button" href="#/sharing?tab=import">
-            AI 整理题目
+            {tr('AI 整理题目')}
           </a>
         </div>
-        <p className="muted">先保存再测试。测试会按优先级发送简短请求，任一模型成功后即停止。</p>
+        <p className="muted">
+          {tr('先保存再测试。测试会按优先级发送简短请求，任一模型成功后即停止。')}
+        </p>
       </section>
     </form>
   );
@@ -341,8 +349,10 @@ function ModelFields({
     <div className="ui-stack">
       <div className="form-grid">
         <Field
-          label="API 端点 / Base URL"
-          hint="填写服务根地址或以 /v1 结尾的地址。HTTP 会明文发送内容和凭据，建议远程服务使用 HTTPS。"
+          label={tr('API 端点 / Base URL')}
+          hint={tr(
+            '填写服务根地址或以 /v1 结尾的地址。HTTP 会明文发送内容和凭据，建议远程服务使用 HTTPS。',
+          )}
         >
           <input
             disabled={busy}
@@ -355,24 +365,24 @@ function ModelFields({
             autoComplete="off"
           />
         </Field>
-        <Field label="模型名称">
+        <Field label={tr('模型名称')}>
           <input
             disabled={busy}
             required={required}
             maxLength={200}
             value={model.model}
             onChange={(e) => change({ model: e.target.value })}
-            placeholder="服务提供方的模型 ID"
+            placeholder={tr('服务提供方的模型 ID')}
           />
         </Field>
         <Field
           label="API Key / Token"
           hint={
             changedEndpoint
-              ? '只有请求端点相同时才保留原凭据。如新服务需要鉴权，请填写对应凭据。'
+              ? tr('只有请求端点相同时才保留原凭据。如新服务需要鉴权，请填写对应凭据。')
               : model.hasKey
-                ? '已保存凭据。留空保留，填写新值替换。界面不会读取原值。'
-                : '尚未保存凭据；无鉴权的本地服务可以留空。'
+                ? tr('已保存凭据。留空保留，填写新值替换。界面不会读取原值。')
+                : tr('尚未保存凭据；无鉴权的本地服务可以留空。')
           }
         >
           <input
@@ -385,11 +395,13 @@ function ModelFields({
             }}
             autoComplete="new-password"
             placeholder={
-              !changedEndpoint && model.hasKey ? '•••••••• 已保存（留空保留）' : '输入 Key 或 Token'
+              !changedEndpoint && model.hasKey
+                ? tr('•••••••• 已保存（留空保留）')
+                : tr('输入 Key 或 Token')
             }
           />
         </Field>
-        <Field label="请求超时（秒）">
+        <Field label={tr('请求超时（秒）')}>
           <input
             disabled={busy}
             type="number"
@@ -400,7 +412,10 @@ function ModelFields({
             onChange={(e) => change({ timeoutSeconds: Number(e.target.value) })}
           />
         </Field>
-        <Field label="最大输出 Token" hint="默认 16384，按模型支持的范围设置单次输出上限。">
+        <Field
+          label={tr('最大输出 Token')}
+          hint={tr('默认 16384，按模型支持的范围设置单次输出上限。')}
+        >
           <input
             disabled={busy}
             type="number"
@@ -422,7 +437,7 @@ function ModelFields({
               change({ clearKey: e.target.checked, key: '' });
             }}
           />
-          保存时清除已有凭据
+          {tr('保存时清除已有凭据')}
         </label>
         <label>
           <input
@@ -431,7 +446,7 @@ function ModelFields({
             checked={model.supportsImages}
             onChange={(e) => change({ supportsImages: e.target.checked })}
           />
-          模型支持图片输入
+          {tr('模型支持图片输入')}
         </label>
       </div>
     </div>

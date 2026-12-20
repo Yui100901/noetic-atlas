@@ -1,0 +1,237 @@
+/* The Chinese layout uses wider tracking and compact unit suffixes. English
+ * needs more space for word boundaries and uses the count's heading as its unit. */
+html[lang='en'] {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+html[lang='en'] .brand strong {
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  white-space: nowrap;
+}
+/* Keep compact metadata readable when English words wrap on small screens. */
+html[lang='en'] .question-meta,
+html[lang='en'] .question-meta code,
+html[lang='en'] .type-badge,
+html[lang='en'] .tags .tag,
+html[lang='en'] .question-row .tags .tag,
+html[lang='en'] .card .taxonomy-path,
+html[lang='en'] .distribution-card .muted,
+html[lang='en'] .domain-card > div > .domain-card-counts,
+html[lang='en'] .paper-card-footer > span,
+html[lang='en'] .paper-card-footer small,
+html[lang='en'] .paper-summary :is(span, p),
+html[lang='en'] .paper-score-label,
+html[lang='en'] .mastery-buttons > button,
+html[lang='en'] .stat-card p {
+  font-size: 11px;
+  line-height: 1.5;
+}
+html[lang='en'] .domain-card > div > span,
+html[lang='en'] .domain-card p,
+html[lang='en'] .dashboard-domains .section-heading p,
+html[lang='en'] .paper-intro p {
+  font-size: 12px;
+  color: var(--theme-text, #435745);
+  line-height: 1.55;
+}
+html[lang='en'] .domain-card p {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+html[lang='en'] .paper-organization-group > h2 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  overflow-wrap: anywhere;
+}
+html[lang='en'] .paper-organization-group > h2 .muted {
+  font-size: 12px;
+  margin-left: 0;
+}
+html[lang='en'] .question-meta {
+  row-gap: 4px;
+}
+html[lang='en'] .question-meta code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+html[lang='en'] .stat-card p {
+  white-space: normal;
+  letter-spacing: normal;
+}
+html[lang='en'] .stat-card > strong small {
+  display: none;
+}
+html[lang='en'] .stat-card > span:not(.stat-icon) {
+  padding-right: 26px;
+}
+html[lang='en'] .theme-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(166px, 100%), 1fr));
+}
+html[lang='en'] .theme-option-copy {
+  overflow-wrap: anywhere;
+}
+html[lang='en'] .maintenance-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr));
+}
+html[lang='en'] .maintenance-metrics span {
+  overflow-wrap: anywhere;
+}
+html[lang='en'] .distribution-bars > div > span {
+  width: min(100px, 42%);
+}
+html[lang='en'] :is(.detail-aside .review-card, .question-viewer-aside) .mastery-buttons {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 94px), 1fr));
+}
+html[lang='en'] :is(.detail-aside .review-card, .question-viewer-aside) .mastery-buttons > button {
+  font-size: 11px;
+  flex-direction: row;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html[lang='en'] .mastery-buttons + .review-scheduling {
+  margin-top: 14px;
+}
+html[lang='en'] .paper-card-shortcuts > a > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.25;
+}
+
+/* Keep search usable beside the sidebar and in the study set editor. */
+html[lang='en'] .filters-panel > .filter-primary {
+  flex-wrap: wrap;
+}
+html[lang='en'] .filters-panel > .filter-primary .search-box {
+  flex: 1 1 min(100%, 240px);
+  min-width: min(100%, 220px);
+}
+html[lang='en'] .filters-panel > .filter-primary > select {
+  flex: 1 1 137px;
+  min-width: min(100%, 120px);
+}
+@media (max-width: 1000px) {
+  html[lang='en'] .filters-panel > .filter-primary .search-box {
+    flex-basis: 100%;
+  }
+}
+
+/* Keep room for the search field and touch controls on narrow screens. */
+@media (max-width: 900px) {
+  html[lang='en'] .breadcrumb > :is(span, svg) {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  html[lang='en'] .topbar {
+    gap: 8px;
+  }
+  html[lang='en'] .topbar .breadcrumb {
+    display: none;
+  }
+  html[lang='en'] .top-search.unified-top-search {
+    max-width: none;
+  }
+  html[lang='en'] .unified-top-search input {
+    font-size: 13px;
+  }
+}
+
+.language-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 5px;
+  padding: 0 9px;
+  min-height: 34px;
+  background: var(--theme-inset, #eef3e9);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--theme-link, var(--green));
+  cursor: pointer;
+}
+.exam-active .language-toggle {
+  display: none;
+}
+.language-toggle:hover,
+.language-toggle:focus-visible {
+  border-color: currentColor;
+}
+.language-toggle[disabled] {
+  cursor: progress;
+}
+.language-picker {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.language-picker .field-label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.language-picker select {
+  width: min(100%, 18rem);
+}
+.language-picker small {
+  font-size: 12px;
+  line-height: 1.55;
+}
+@media (max-width: 500px) {
+  html[lang='en'] .dashboard-domains .section-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  html[lang='en'] .dashboard-domains .domain-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html[lang='en'] .paper-organization-group > h2 .muted {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 620px) {
+  html[lang='en'] .field > small,
+  html[lang='en'] .multi-options .check-pill,
+  html[lang='en'] .field-label .muted,
+  html[lang='en'] .question-navigator > .muted,
+  html[lang='en'] .self-score .segmented button,
+  html[lang='en'] .result-heading > span,
+  html[lang='en'] .archive-switch,
+  html[lang='en'] .back-link,
+  html[lang='en'] .section-label {
+    font-size: 11px;
+  }
+  html[lang='en'] .domain-card h3,
+  html[lang='en'] .stat-card > span:not(.stat-icon) {
+    font-size: 12px;
+  }
+  html[lang='en'] :where(.section-tabs) > button {
+    font-size: 11px;
+    white-space: normal;
+    min-height: 40px;
+  }
+  html[lang='en'] .section-tabs {
+    row-gap: 4px;
+    flex-wrap: wrap;
+  }
+  .language-toggle {
+    padding: 0 6px;
+    min-width: 38px;
+    min-height: 36px;
+  }
+  .language-toggle svg {
+    display: none;
+  }
+}

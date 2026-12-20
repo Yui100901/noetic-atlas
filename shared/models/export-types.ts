@@ -1,3 +1,4 @@
+import type { Locale } from './settings.js';
 import type { AnswerVerdict, PaperScoring, QuestionType, Option, SourceRef, BlankSpec, VocabularyDirection } from './types.js';
 
 export type ExportMode = 'blank' | 'answers' | 'completed';
@@ -15,6 +16,8 @@ export interface ExportQuestion {
   grading?: 'correct' | 'incorrect' | 'pending' | 'graded' | 'unscored';
 }
 export interface ExportDocument {
+  /** Keep Markdown, PDF page headings and metadata in the same language. */
+  locale?: Locale;
   gradingRequirements?: string;
   mathEnabled?:boolean;
   version: 1; mode: ExportMode; title: string; description: string; filename: string;

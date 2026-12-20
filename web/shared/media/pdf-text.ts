@@ -1,4 +1,5 @@
 import type { PdfExtractedPage, PdfTextItem } from '../../../shared/pdf/text';
+import { interruptedPdfRequest, pdfDiagnostic } from './pdf-diagnostics';
 export type { PdfExtractedPage } from '../../../shared/pdf/text';
 export interface PdfExtractionOptions {
   signal?: AbortSignal;
@@ -26,7 +27,14 @@ export async function* extractPdfPages(
   options.signal?.addEventListener('abort', abort, { once: true });
   try {
     options.signal?.throwIfAborted();
-    const pdf = await task.promise;
+    const pdf = await task.promise.catch((reason: unknown) => {
+      // Keep the original abort and network errors for the indexer's retry policy.
+      // File-format errors are also used by both AI import modes.
+      if (options.signal?.aborted || interruptedPdfRequest(reason)) throw reason;
+      const diagnostic = pdfDiagnostic(reason);
+      if (reason instanceof Error && reason.message === diagnostic) throw reason;
+      throw new Error(diagnostic);
+    });
     await options.onDocument?.(pdf.numPages);
     for (
       let pageNumber = Math.max(1, options.firstPage || 1);

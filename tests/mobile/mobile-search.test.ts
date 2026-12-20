@@ -64,6 +64,9 @@ test('native unified search updates safely, survives restart, upgrades old index
   const tampered = copy.export(); copy.close();
   const preview = await runtime.previewRestore(tampered, 'search-backup.sqlite'); await runtime.restore(preview.token);
   assert.equal((await search('cached-search-poison')).totalAll, 0, 'restores discard cached indexes and rederive authoritative content'); assert.equal((await search('搜索')).totalAll, 8);
+  copy = new sql.Database(bytes); copy.run("UPDATE metadata SET value='2' WHERE key='search_projection_version'");
+  const previous = copy.export(); copy.close();
+  await runtime.previewRestore(previous, 'v2-search.sqlite');
   copy = new sql.Database(bytes); copy.run("UPDATE metadata SET value='999' WHERE key='search_projection_version'"); const future = copy.export(); copy.close();
   await assert.rejects(runtime.previewRestore(future, 'future-search.sqlite'), /搜索索引版本/);
   const spec = await api('/api/openapi.json'); assert.ok(spec.paths['/api/search']);

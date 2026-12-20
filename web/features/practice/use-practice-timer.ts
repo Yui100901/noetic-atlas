@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Attempt } from '../../../shared/models/types';
 import { ApiError, idPath, request } from '../../shared/lib/api';
@@ -40,7 +41,7 @@ export function usePracticeTimer(id: string, attempt: TimerRecord | null, enable
   }, []);
   const post = useCallback((body: { action: 'resume' | 'checkpoint' | 'pause'; sessionId: string; elapsedMilliseconds?: number; expectedSessionId?: string | null }, lifecycle = false) =>
     request<TimerRecord>(`${apiBase}/${idPath(id)}/timing`, { method: 'POST', body: JSON.stringify(body), ...(lifecycle ? { keepalive: true } : {}) }), [id, apiBase]);
-  const report = (reason: unknown) => { if (mounted.current) setError(reason instanceof Error ? reason.message : '计时尚未保存，请重试'); };
+  const report = (reason: unknown) => { if (mounted.current) setError(reason instanceof Error ? reason.message : tr('计时尚未保存，请重试')); };
   const accept = (value: TimerRecord, current?: Session) => {
     const confirmed = total(value); savedTotal.current = confirmed; knownSessionId.current = value.practiceTiming?.sessionId || null;
     if (current && session.current === current && value.practiceTiming?.sessionId === current.id) {
@@ -49,7 +50,7 @@ export function usePracticeTimer(id: string, attempt: TimerRecord | null, enable
       // Another reading session took ownership. Never silently reclaim its
       // timer, and never add this tab's concurrent time a second time.
       current.started = null; session.current = null; foreground.current = false;
-      if (mounted.current && value.status === 'in_progress') setError('这份草稿已在其他页面继续作答；本页计时已暂停，可重新继续计时。');
+      if (mounted.current && value.status === 'in_progress') setError(tr('这份草稿已在其他页面继续作答；本页计时已暂停，可重新继续计时。'));
     }
     render();
   };

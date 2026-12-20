@@ -1,3 +1,4 @@
+import { publicationText } from '../../../shared/i18n/publications';
 import type { ExportDocument } from '../../../shared/models/export-types';
 import { renderExportPdf } from './export-pdf';
 import type { PdfFormulaImage, PdfImageData } from './pdf-types';
@@ -35,6 +36,7 @@ self.onmessage = async ({ data }: MessageEvent<PdfWorkerRequest>) => {
     else pending?.resolve(data.value);
     return;
   }
+  const t = publicationText(data.document.locale);
   try {
     const bytes = await renderExportPdf(
       data.document,
@@ -52,7 +54,7 @@ self.onmessage = async ({ data }: MessageEvent<PdfWorkerRequest>) => {
   } catch (error) {
     self.postMessage({
       type: 'failure',
-      message: error instanceof Error ? error.message : 'PDF生成失败',
+      message: error instanceof Error ? error.message : t('PDF生成失败'),
     } satisfies PdfWorkerResponse);
   }
 };

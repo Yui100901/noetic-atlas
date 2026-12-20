@@ -2,6 +2,7 @@ import { Suspense, Children, isValidElement, memo, useRef, useEffect, type React
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
+import { useLocale } from '../i18n/use-locale';
 import { remarkTypeArguments } from './remark-type-arguments';
 import { lazyPage } from '../lib/lazy-page';
 import { rehypeFormula } from '../math/rehype-formula';
@@ -18,7 +19,7 @@ const Formula = ({ source, display = false }: { source: string; display?: boolea
 );
 
 // Answer clocks, typing and status updates do not change the Markdown source.
-// Keep its parser and embedded media mounted until the source itself changes.
+// Refresh formula controls, warnings and media labels on a language change too.
 const MarkdownRenderer = memo(function MarkdownRenderer({
   children,
   mathEnabled = false,
@@ -28,6 +29,7 @@ const MarkdownRenderer = memo(function MarkdownRenderer({
   mathEnabled?: boolean;
   sourceRange?: { start: number; end: number };
 }) {
+  useLocale();
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (sourceRange)

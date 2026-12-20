@@ -1,3 +1,4 @@
+import { planText } from '../../../shared/i18n/plans.js';
 import { randomInt } from 'node:crypto';
 import type { QuestionType } from '../../../shared/models/types.js';
 import type { DailyPushSettings } from '../../../shared/models/daily-push.js';
@@ -43,7 +44,8 @@ export function selectDailyQuestions(store: Store, config: DailyPushSettings, po
   const history = db.all(db.query.selectFrom('question_history').select([field<string>('data', 'questionId').as('questionId'), field<string | null>('data', 'partId').as('partId'), field<string>('data', 'submittedAt').as('submittedAt')]).where(eb => eb.or([eb(field('data', 'beforeReset'), 'is', null), eb(field('data', 'beforeReset'), '=', 0)])));
   for (const record of history) { const question = pool.get(record.questionId); if (!question || record.partId && (question.type !== 'group' || !question.parts?.some(part => part.id === record.partId))) continue; mark(record.questionId, record.submittedAt); }
   const candidates: Candidate[] = metadata.map(question => ({ id: question.id, points: cents(pointsByType[question.type]), slots: question.type === 'group' ? question.parts?.length || 0 : 1, learned: learned.has(question.id), priority: ([...judgments.get(question.id)?.values() || []].some(value => ['incorrect', 'partial', 'unanswered'].includes(value)) ? 2 : 0) + (due.has(question.id) ? 1 : 0), lastAt: latest.get(question.id) || 0 })).filter(question => question.slots > 0 && question.slots <= 500 && question.points > 0);
-  const adaptive = getSettings(store).reviewScheduling;
+  const settings = getSettings(store);
+  const adaptive = settings.reviewScheduling;
   const plans = adaptive.strategy === 'fsrs' ? adaptiveDailyPlans(store, pool, at, config.timeZone) : null;
   for (const candidate of candidates) if (plans?.has(candidate.id)) candidate.learned = true;
   const review = shuffle(candidates.filter(question => question.learned && (!plans || plans.get(question.id)?.due))).sort((a, b) => {
@@ -69,6 +71,18 @@ export function selectDailyQuestions(store: Store, config: DailyPushSettings, po
   // a useful complete daily set. No question is repeated to manufacture points.
   for (const question of [...fresh, ...review]) { if (reviewCents + newCents >= target) break; take(question); }
   const total = reviewCents + newCents, shortfall = Math.max(0, target - total);
-  const reason = (!chosen.size ? plans ? '所选范围暂无新题或已到期复习题，尚未到期的题目保留原计划。' : '所选范围没有可用的已发布题目。' : shortfall ? `可用题目${plans ? '（新题与到期复习）' : ''}、每次500个作答项或10000分上限限制，本次比目标少${fromCents(shortfall)}分。` : transferred ? `${plans ? '到期' : ''}复习题不足，已将${fromCents(transferred)}分目标补给新题。` : '') + (reallocated ? `复习任务积压，将${fromCents(reallocated)}分新题额度用于到期复习。` : '');
+  const t = planText(settings.locale);
+  const reason = [
+    !chosen.size
+      ? plans
+        ? t('所选范围暂无新题或已到期复习题，尚未到期的题目保留原计划。')
+        : t('所选范围没有可用的已发布题目。')
+      : shortfall
+        ? t('可用题目{0}、每次500个作答项或10000分上限限制，本次比目标少{1}分。', plans ? t('（新题与到期复习）') : '', fromCents(shortfall))
+        : transferred
+          ? t('{0}复习题不足，已将{1}分目标补给新题。', plans ? t('到期') : '', fromCents(transferred))
+          : '',
+    reallocated ? t('复习任务积压，将{0}分新题额度用于到期复习。', fromCents(reallocated)) : '',
+  ].filter(Boolean).join(settings.locale === 'en' ? ' ' : '');
   return { questionIds: [...reviewIds, ...newIds], reviewQuestionIds: reviewIds, newQuestionIds: newIds, reviewPoints: fromCents(reviewCents), newPoints: fromCents(newCents), totalPoints: fromCents(total), transferredPoints: fromCents(transferred), targetNewPoints: fromCents(effectiveNewTarget), ...(reallocated ? { reallocatedPoints: fromCents(reallocated) } : {}), answerSlots, shortfall: fromCents(shortfall), reason, available: candidates.length };
 }

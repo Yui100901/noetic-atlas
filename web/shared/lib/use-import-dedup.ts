@@ -1,3 +1,4 @@
+import { tr } from '../i18n/locale';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ImportDedupDecision, ImportDedupPreview } from '../../../shared/models/import-dedup';
 import type { QuestionInput } from '../../../shared/models/types';
@@ -51,7 +52,7 @@ export function useImportDedup(inputSignature: string) {
   const readIncoming = useCallback(
     async (index: number) => {
       const item = current?.questions[index];
-      if (!item) throw new Error('导入内容已经变化，请重新检查重复。');
+      if (!item) throw new Error(tr('导入内容已经变化，请重新检查重复。'));
       return item;
     },
     [current],

@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { DEFAULT_SETTINGS, type SystemSettings } from '../../../shared/models/settings';
 import type { SettingsRoute } from './settings-navigation';
 
@@ -56,13 +57,13 @@ export function changedSettingsSections(
 
 export function dailySettingsError(form: SystemSettings['dailyPush']): string {
   if (form.enabled && !form.goals?.length && (!form.domainId || !form.categoryIds.length))
-    return '开启每日推荐前，请选择领域和至少一个分类。';
+    return tr('开启每日推荐前，请选择领域和至少一个分类。');
   if (
     form.goals?.some(
       (goal) =>
         !goal.name.trim() || !goal.domainId || !goal.categoryIds.length || !goal.weekdays.length,
     )
   )
-    return '请为每个学习目标填写名称、领域、至少一个分类及学习日期。';
+    return tr('请为每个学习目标填写名称、领域、至少一个分类及学习日期。');
   return '';
 }

@@ -1,3 +1,5 @@
+import { systemText, locale, tr } from '../../shared/i18n/locale';
+import { typeLabels } from '../../shared/i18n/labels';
 import { documentDetailPath } from '../../../shared/models/library';
 import { getTask, isTasksEnabled } from '../tasks/client';
 import { aiImportLimits, materialLimitMessage } from '../../../shared/ai/import-limits';
@@ -11,7 +13,7 @@ import {
   type AiDocumentJob,
   type AiDocumentJobSummary,
 } from '../../../shared/ai/ai-document';
-import { typeLabels, type QuestionType } from '../../../shared/models/types';
+import { type QuestionType } from '../../../shared/models/types';
 import type { Paged } from '../../../shared/utils/pagination';
 import { idPath, localDate, request, send, useResource } from '../../shared/lib/api';
 import {
@@ -44,12 +46,12 @@ import {
 import './ai-document.css';
 
 export const documentStatusLabels: Record<string, string> = {
-  pending: '待分析',
-  running: '处理中',
-  ready: '可选择知识块',
-  partial: '部分完成／有失败',
-  failed: '处理失败',
-  completed: '已生成预览',
+  get pending() { return tr('待分析'); },
+  get running() { return tr('处理中'); },
+  get ready() { return tr('可选择知识块'); },
+  get partial() { return tr('部分完成／有失败'); },
+  get failed() { return tr('处理失败'); },
+  get completed() { return tr('已生成预览'); },
 };
 
 export function AiDocumentWorkspace() {
@@ -307,7 +309,7 @@ export function AiDocumentWorkspace() {
     if (!local || !sourceName.trim()) return;
     if (
       !confirm(
-        '创建可恢复的教材任务后，提取的正文会保存到本机数据库，供分块、失败重试和再次打开使用。若勾选保存提取文字，同时会创建资料库摘录。现在不会发送模型或新增题目，是否继续？',
+        tr('创建可恢复的教材任务后，提取的正文会保存到本机数据库，供分块、失败重试和再次打开使用。若勾选保存提取文字，同时会创建资料库摘录。现在不会发送模型或新增题目，是否继续？'),
       )
     )
       return;
@@ -339,7 +341,7 @@ export function AiDocumentWorkspace() {
         });
         await draft.saveNow();
         jobs.refresh();
-        toast('教材任务已保存在本机，可先分析知识块再选择出题');
+        toast(tr('教材任务已保存在本机，可先分析知识块再选择出题'));
       });
     } catch (reason) {
       setError(aiFailureMessage(reason));
@@ -354,12 +356,12 @@ export function AiDocumentWorkspace() {
       <section className="card ai-tools form-stack ai-import-source">
         <div className="list-toolbar">
           <div>
-            <h2>1. 读取多份资料或整本教材</h2>
-            <p className="muted">先提取分块，再选择知识块出题；成功批次可恢复。</p>
+            <h2>{tr('1. 读取多份资料或整本教材')}</h2>
+            <p className="muted">{tr('先提取分块，再选择知识块出题；成功批次可恢复。')}</p>
           </div>
           <button className="button" disabled={busy} onClick={() => input.current?.click()}>
             <FileInput size={16} />
-            选择多个 PDF / 文本文件
+            {tr('选择多个 PDF / 文本文件')}
           </button>
         </div>
         <input
@@ -367,7 +369,7 @@ export function AiDocumentWorkspace() {
           type="file"
           multiple
           className="sr-only"
-          aria-label="AI分批原始文件"
+          aria-label={tr('AI分批原始文件')}
           accept=".pdf,.txt,.md,.markdown,.json,.csv"
           disabled={busy}
           onChange={(event) => {
@@ -378,12 +380,12 @@ export function AiDocumentWorkspace() {
         />
         <DocumentPicker
           disabled={busy}
-          label="从资料库选择教材并关联原文"
+          label={tr('从资料库选择教材并关联原文')}
           onSelect={(document) => switchWork(() => void fromLibrary(document))}
         />
         <AiServiceNotice />
         <div className="form-grid">
-          <Field label="PDF起始页（可选）" hint="文件中的页码，从1开始；留空从首页。">
+          <Field label={tr('PDF起始页（可选）')} hint={tr('文件中的页码，从1开始；留空从首页。')}>
             <input
               type="number"
               min="1"
@@ -392,7 +394,7 @@ export function AiDocumentWorkspace() {
               onChange={(event) => setFirst(event.target.value)}
             />
           </Field>
-          <Field label="PDF结束页（可选）" hint="留空到末页；范围用于本次选择的每份PDF。">
+          <Field label={tr('PDF结束页（可选）')} hint={tr('留空到末页；范围用于本次选择的每份PDF。')}>
             <input
               type="number"
               min="1"
@@ -403,44 +405,37 @@ export function AiDocumentWorkspace() {
           </Field>
         </div>
         <details className="help-disclosure">
-          <summary>文件容量与提取说明</summary>
+          <summary>{tr('文件容量与提取说明')}</summary>
           <p className="muted">
-            每次最多{limits.files}份文件、总计{limits.totalMiB}MiB，单文件{limits.fileMiB}
-            MiB，PDF最多{limits.pdfPages}页。提取正文上限为{materialLimitMessage(limits)}
-            。可在系统配置 → 文件资源 →
-            上传限制调整。扫描图需先OCR识别，复杂公式和多栏内容请核对原文。
+            {tr('每次最多{0}份文件、总计{1}MiB，单文件{2}MiB，PDF最多{3}页。提取正文上限为{4}。可在系统配置 → 文件资源 → 上传限制调整。扫描图需先OCR识别，复杂公式和多栏内容请核对原文。', limits.files, limits.totalMiB, limits.fileMiB, limits.pdfPages, systemText(materialLimitMessage(limits)))}
           </p>
         </details>
         {extractProgress && (
           <div className="notice info" role="status">
             <span>
-              正在本机读取 {extractProgress.file}/{extractProgress.totalFiles}：
-              {extractProgress.filename}
-              {extractProgress.page
-                ? ` · 第${extractProgress.page}/${extractProgress.totalPages}页`
-                : ''}
+              {tr('正在本机读取 {0}/{1}：{2}{3}', extractProgress.file, extractProgress.totalFiles, extractProgress.filename, extractProgress.page
+                ? tr(' · 第{0}/{1}页', extractProgress.page, extractProgress.totalPages)
+                : '')}
             </span>
             <button className="button" onClick={() => extraction.current?.abort()}>
               <Square size={14} />
-              停止提取
+              {tr('停止提取')}
             </button>
           </div>
         )}
         {local && (
           <>
             <div className="notice info">
-              已读取{local.files}份资料{local.pages ? `、${local.pages}页PDF` : ''}，共
-              {local.characters.toLocaleString()}字符，整理为{local.sections.length}
-              个初始块。尚未请求模型。
+              {tr('已读取{0}份资料{1}，共{2}字符，整理为{3}个初始块。尚未请求模型。', local.files, local.pages ? tr('、{0}页PDF', local.pages) : '', local.characters.toLocaleString(locale()), local.sections.length)}
             </div>
             {local.warnings.map((warning, index) => (
               <p className="notice" key={index}>
-                {warning}
+                {systemText(warning)}
               </p>
             ))}
             <AiDocumentSourcePreview sections={local.sections} />
             {local.sections.every((section) => section.sourceCitation) ? (
-              <p className="notice info">已关联资料库固定版本，出题后可返回原文核对。</p>
+              <p className="notice info">{tr('已关联资料库固定版本，出题后可返回原文核对。')}</p>
             ) : (
               <label className="check-row">
                 <input
@@ -449,15 +444,15 @@ export function AiDocumentWorkspace() {
                   disabled={busy}
                   onChange={(event) => setSaveSources(event.target.checked)}
                 />
-                将提取文字保存至资料库并关联原文
+                {tr('将提取文字保存至资料库并关联原文')}
               </label>
             )}
             {!local.sections.every((section) => section.sourceCitation) && (
               <p className="muted">
-                保存的是本次提取文字；如需保留原PDF并按文件页阅读，请先上传至资料库，再从资料库选择教材。
+                {tr('保存的是本次提取文字；如需保留原PDF并按文件页阅读，请先上传至资料库，再从资料库选择教材。')}
               </p>
             )}
-            <Field label="教材任务名称">
+            <Field label={tr('教材任务名称')}>
               <input
                 value={sourceName}
                 maxLength={300}
@@ -465,7 +460,7 @@ export function AiDocumentWorkspace() {
                 onChange={(event) => setSourceName(event.target.value)}
               />
             </Field>
-            <Field label="教材出处链接（可选）" hint="仅作为出处保存，不自动下载。">
+            <Field label={tr('教材出处链接（可选）')} hint={tr('仅作为出处保存，不自动下载。')}>
               <input
                 type="url"
                 value={sourceUrl}
@@ -475,17 +470,17 @@ export function AiDocumentWorkspace() {
               />
             </Field>
             <div className="form-grid">
-              <Field label="分批处理方式">
+              <Field label={tr('分批处理方式')}>
                 <select
                   value={mode}
                   disabled={busy}
                   onChange={(event) => setMode(event.target.value as 'generate' | 'extract')}
                 >
-                  <option value="generate">教材知识出题</option>
-                  <option value="extract">整理已有题目</option>
+                  <option value="generate">{tr('教材知识出题')}</option>
+                  <option value="extract">{tr('整理已有题目')}</option>
                 </select>
               </Field>
-              <Field label="每块最多题量">
+              <Field label={tr('每块最多题量')}>
                 <input
                   type="number"
                   min="1"
@@ -495,7 +490,7 @@ export function AiDocumentWorkspace() {
                   onChange={(event) => setPerBlock(Number(event.target.value))}
                 />
               </Field>
-              <Field label="整个任务最多题量">
+              <Field label={tr('整个任务最多题量')}>
                 <input
                   type="number"
                   min="1"
@@ -505,13 +500,13 @@ export function AiDocumentWorkspace() {
                   onChange={(event) => setMaximum(Number(event.target.value))}
                 />
               </Field>
-              <Field label="分批题目难度">
+              <Field label={tr('分批题目难度')}>
                 <select
                   value={difficulty}
                   disabled={busy}
                   onChange={(event) => setDifficulty(event.target.value)}
                 >
-                  <option value="">按材料判断</option>
+                  <option value="">{tr('按材料判断')}</option>
                   {[1, 2, 3, 4].map((value) => (
                     <option key={value} value={value}>
                       D{value}
@@ -521,21 +516,20 @@ export function AiDocumentWorkspace() {
               </Field>
             </div>
             <p className="muted">
-              选择全部初始块时，题量预算约需{local.sections.length * perBlock}
-              题；也可以总结后只选择部分知识块。任务创建后配置固定，便于失败重试和结果核对。
+              {tr('选择全部初始块时，题量预算约需{0}题；也可以总结后只选择部分知识块。任务创建后配置固定，便于失败重试和结果核对。', local.sections.length * perBlock)}
             </p>
-            <Field label="分批出题要求">
+            <Field label={tr('分批出题要求')}>
               <textarea
                 rows={3}
                 maxLength={5000}
                 value={requirements}
                 disabled={busy}
                 onChange={(event) => setRequirements(event.target.value)}
-                placeholder="例如：按章节提炼核心概念，用中文生成判断、选择和简答，解析说明依据。"
+                placeholder={tr('例如：按章节提炼核心概念，用中文生成判断、选择和简答，解析说明依据。')}
               />
             </Field>
             <MultiSelect
-              label="分批题型范围"
+              label={tr('分批题型范围')}
               options={Object.entries(typeLabels).map(([id, name]) => ({
                 id: id as QuestionType,
                 name,
@@ -544,7 +538,7 @@ export function AiDocumentWorkspace() {
               onChange={setTypes}
             />
             <MultiSelect
-              label="分批目标分类"
+              label={tr('分批目标分类')}
               options={bootstrap.categories.map((category) => ({
                 id: category.id,
                 name: `${bootstrap.domains.find((domain) => domain.id === category.domainId)?.name || ''} / ${category.name}`,
@@ -572,7 +566,7 @@ export function AiDocumentWorkspace() {
               onClick={() => switchWork(() => void create())}
             >
               <Save size={16} />
-              创建可恢复教材任务
+              {tr('创建可恢复教材任务')}
             </button>
           </>
         )}
@@ -595,22 +589,22 @@ export function AiDocumentWorkspace() {
       {!job && jobId && (
         <div className="notice info">
           <span>
-            当前草稿关联教材任务 {jobId}。任务可能已删除或暂时不可读取；本页提取正文和参数仍保留。
+            {tr('当前草稿关联教材任务 {0}。任务可能已删除或暂时不可读取；本页提取正文和参数仍保留。', jobId)}
           </span>
           <button className="button" disabled={busy} onClick={() => void open(jobId)}>
-            重新读取任务
+            {tr('重新读取任务')}
           </button>
           <button className="button" disabled={busy} onClick={() => setJobId('')}>
-            解除任务关联
+            {tr('解除任务关联')}
           </button>
         </div>
       )}
       <section className="card form-stack ai-tools">
         <div className="list-toolbar">
-          <h2>已保存的教材任务</h2>
+          <h2>{tr('已保存的教材任务')}</h2>
           <button className="button" onClick={jobs.refresh}>
             <RefreshCw size={15} />
-            刷新任务
+            {tr('刷新任务')}
           </button>
         </div>
         {jobs.loading ? (
@@ -627,9 +621,7 @@ export function AiDocumentWorkspace() {
                     {documentStatusLabels[item.status] || item.status}
                   </span>
                   <p className="muted">
-                    {localDate(item.updatedAt)} · 已总结{item.plannedBlocks}/{item.blockCount}块 ·
-                    已生成{item.questionCount}题 · 已导入{item.importedCount}题
-                    {item.failedBlocks ? ` · ${item.failedBlocks}块失败` : ''}
+                    {tr('{0} · 已总结{1}/{2}块 · 已生成{3}题 · 已导入{4}题{5}', localDate(item.updatedAt), item.plannedBlocks, item.blockCount, item.questionCount, item.importedCount, item.failedBlocks ? tr(' · {0}块失败', item.failedBlocks) : '')}
                   </p>
                 </div>
                 <button
@@ -638,15 +630,15 @@ export function AiDocumentWorkspace() {
                   onClick={() => switchWork(() => void open(item.id))}
                 >
                   <FolderOpen size={15} />
-                  打开并继续
+                  {tr('打开并继续')}
                 </button>
               </article>
             ))}
           </div>
         ) : (
           <Empty
-            title="还没有分批教材任务"
-            description="创建任务后可离开页面，回来继续选择知识块、重试失败或确认导入。"
+            title={tr('还没有分批教材任务')}
+            description={tr('创建任务后可离开页面，回来继续选择知识块、重试失败或确认导入。')}
           />
         )}
         <Pagination
@@ -658,7 +650,7 @@ export function AiDocumentWorkspace() {
             setPageSize(size);
             setPage(1);
           }}
-          label="教材任务"
+          label={tr('教材任务')}
         />
       </section>
     </div>

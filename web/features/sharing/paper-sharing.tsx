@@ -1,3 +1,5 @@
+import { studySetTitle } from '../../shared/i18n/study-labels';
+import { locale, tr } from '../../shared/i18n/locale';
 import { useEffect, useState } from 'react';
 import { CheckSquare, Share2 } from 'lucide-react';
 import type { PaperListPage } from '../../../shared/practice/paper-list';
@@ -40,11 +42,13 @@ export function PaperSharing() {
   const toggle = (id: string, checked: boolean) =>
     setSelected((values) => (checked ? [...values, id] : values.filter((value) => value !== id)));
   return (
-    <section className="paper-sharing ui-stack" aria-label="筛选与批量分享题集">
+    <section className="paper-sharing ui-stack" aria-label={tr('筛选与批量分享题集')}>
       <div>
-        <h2>题集分享</h2>
+        <h2>{tr('题集分享')}</h2>
         <p className="muted">
-          筛选题集后跨页勾选，或分享全部筛选结果。ZIP保留各题集的题目快照、计分和判题要求，接收方一次导入。
+          {tr(
+            '筛选题集后跨页勾选，或分享全部筛选结果。ZIP保留各题集的题目快照、计分和判题要求，接收方一次导入。',
+          )}
         </p>
       </div>
       <div className="filter-bar">
@@ -54,9 +58,9 @@ export function PaperSharing() {
             setSearch(value);
             setPage(1);
           }}
-          placeholder="搜索题集标题"
+          placeholder={tr('搜索题集标题')}
         />
-        <Field label="题集归属">
+        <Field label={tr('题集归属')}>
           <select
             value={organization}
             onChange={(event) => {
@@ -64,13 +68,13 @@ export function PaperSharing() {
               setPage(1);
             }}
           >
-            <option value="all">全部归属</option>
+            <option value="all">{tr('全部归属')}</option>
             {bootstrap.domains.map((domain) => (
               <option key={domain.id} value={'domain:' + domain.id}>
-                {domain.name}专项
+                {tr('{0}专项', domain.name)}
               </option>
             ))}
-            <option value="other">其他题集</option>
+            <option value="other">{tr('其他题集')}</option>
           </select>
         </Field>
         <label className="check-label">
@@ -82,12 +86,16 @@ export function PaperSharing() {
               setPage(1);
             }}
           />
-          包含已归档
+          {tr('包含已归档')}
         </label>
       </div>
       <div className="paper-sharing-actions">
         <span>
-          筛选 {data?.total.toLocaleString() || '—'} 份 · 已选 {selected.length} 份（跨页保留）
+          {tr(
+            '筛选 {0} 份 · 已选 {1} 份（跨页保留）',
+            data?.total.toLocaleString(locale()) || '—',
+            selected.length,
+          )}
         </span>
         <div className="button-row">
           <button
@@ -99,13 +107,17 @@ export function PaperSharing() {
             onClick={() => setSelected((values) => [...new Set([...values, ...ids])])}
           >
             <CheckSquare size={16} />
-            选择当前页
+            {tr('选择当前页')}
           </button>
           <button className="button" disabled={!selected.length} onClick={() => setSelected([])}>
-            清空选择
+            {tr('清空选择')}
           </button>
           {selected.length > 0 && (
-            <ShareButton kind="paper" ids={selected} label={`分享已选 ${selected.length} 份`} />
+            <ShareButton
+              kind="paper"
+              ids={selected}
+              label={tr('分享已选 {0} 份', selected.length)}
+            />
           )}
           <ShareFiltered
             total={data?.total || 0}
@@ -114,14 +126,16 @@ export function PaperSharing() {
           />
         </div>
       </div>
-      {selected.length > 100 && <ErrorNotice message="一次最多分享100份题集，请减少选择。" />}
+      {selected.length > 100 && <ErrorNotice message={tr('一次最多分享100份题集，请减少选择。')} />}
       {(data?.total || 0) > 100 && (
         <p className="notice info">
-          全部筛选结果超过100份，请缩小筛选范围或跨页选择最多100份题集。每次生成文件前还会检查题量和容量。
+          {tr(
+            '全部筛选结果超过100份，请缩小筛选范围或跨页选择最多100份题集。每次生成文件前还会检查题量和容量。',
+          )}
         </p>
       )}
       {loading ? (
-        <Loading text="正在筛选题集…" />
+        <Loading text={tr('正在筛选题集…')} />
       ) : resource.error ? (
         <ErrorNotice message={resource.error} retry={resource.refresh} />
       ) : data?.items.length ? (
@@ -130,27 +144,31 @@ export function PaperSharing() {
             <label className="card paper-sharing-row" key={paper.id}>
               <input
                 type="checkbox"
-                aria-label={'选择分享题集：' + paper.title}
+                aria-label={tr('选择分享题集：') + studySetTitle(paper)}
                 checked={selected.includes(paper.id)}
                 disabled={!selected.includes(paper.id) && selected.length >= 100}
                 onChange={(event) => toggle(paper.id, event.target.checked)}
               />
               <span>
-                <strong>{paper.title}</strong>
+                <strong>{studySetTitle(paper)}</strong>
                 <small>
-                  {paper.questionCount.toLocaleString()} 道题 · v{paper.version} ·{' '}
-                  {paper.organization === 'domain'
-                    ? bootstrap.domains.find((domain) => domain.id === paper.domainId)?.name ||
-                      '领域专项'
-                    : '其他题集'}
-                  {paper.archived ? ' · 已归档' : ''}
+                  {tr(
+                    '{0} 道题 \u00B7 v{1} \u00B7 {2}{3}',
+                    paper.questionCount.toLocaleString(locale()),
+                    paper.version,
+                    paper.organization === 'domain'
+                      ? bootstrap.domains.find((domain) => domain.id === paper.domainId)?.name ||
+                          tr('领域专项')
+                      : tr('其他题集'),
+                    paper.archived ? tr(' · 已归档') : '',
+                  )}
                 </small>
               </span>
             </label>
           ))}
         </div>
       ) : (
-        <Empty title="没有符合条件的题集" description="调整标题、领域或归档条件。" />
+        <Empty title={tr('没有符合条件的题集')} description={tr('调整标题、领域或归档条件。')} />
       )}
       {data && (
         <Pagination
@@ -162,7 +180,7 @@ export function PaperSharing() {
             setPageSize(size);
             setPage(1);
           }}
-          label="可分享题集"
+          label={tr('可分享题集')}
         />
       )}
     </section>
@@ -178,11 +196,11 @@ function ShareFiltered({
   disabled: boolean;
 }) {
   return total > 0 && total <= 100 && !disabled ? (
-    <ShareButton kind="paper" filters={filters} label={`分享全部筛选结果 ${total} 份`} />
+    <ShareButton kind="paper" filters={filters} label={tr('分享全部筛选结果 {0} 份', total)} />
   ) : (
     <button className="button" disabled>
       <Share2 size={16} />
-      分享全部筛选结果
+      {tr('分享全部筛选结果')}
     </button>
   );
 }

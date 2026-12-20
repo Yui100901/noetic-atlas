@@ -1,19 +1,35 @@
+import { tr } from '../../shared/i18n/locale';
 import { useEffect, useState } from 'react';
 import type { PdfCache, PdfHit, PdfJob } from '../../../shared/pdf/text';
 import { idPath, request, send, useResource } from '../../shared/lib/api';
 import { ErrorNotice, Pagination } from '../../shared/ui/components';
 import { wakePdfIndexer } from './pdf-index-runner';
+import { pdfDiagnostic } from '../../shared/media/pdf-diagnostics';
 import './pdf-index.css';
 type Job = PdfJob & { cache: PdfCache };
-const ocrHint =
-  '未提取到可搜索文字，仍可阅读原文件。需要检索时，请用外部 OCR 工具生成带文字层的 PDF，再到资料库上传。';
+const ocrHint = () =>
+  tr(
+    '未提取到可搜索文字，仍可阅读原文件。需要检索时，请用外部 OCR 工具生成带文字层的 PDF，再到资料库上传。',
+  );
 const labels: Record<PdfJob['status'], string> = {
-  queued: '等待索引',
-  running: '建立索引中',
-  paused: '已暂停',
-  complete: '已完成',
-  failed: '失败',
-  cancelled: '已取消',
+  get queued() {
+    return tr('等待索引');
+  },
+  get running() {
+    return tr('建立索引中');
+  },
+  get paused() {
+    return tr('已暂停');
+  },
+  get complete() {
+    return tr('已完成');
+  },
+  get failed() {
+    return tr('失败');
+  },
+  get cancelled() {
+    return tr('已取消');
+  },
 };
 export function PdfIndexPanel({ assetId }: { assetId?: string }) {
   const jobs = useResource<Job[]>('/api/pdf-index/jobs'),
@@ -59,19 +75,19 @@ export function PdfIndexPanel({ assetId }: { assetId?: string }) {
     needsAttention = list.some((job) => job.status !== 'complete'),
     showDetails = expanded ?? (!!assetId && needsAttention);
   return (
-    <section className="pdf-index-panel" aria-label="PDF全文索引">
+    <section className="pdf-index-panel" aria-label={tr('PDF全文索引')}>
       <div className="pdf-index-heading">
-        <strong>PDF全文检索</strong>
+        <strong>{tr('PDF全文检索')}</strong>
         {(!assetId || !current) && (
           <button type="button" className="button" disabled={busy} onClick={() => void queue()}>
-            {assetId ? '建立全文索引' : '为现有PDF建立索引'}
+            {assetId ? tr('建立全文索引') : tr('为现有PDF建立索引')}
           </button>
         )}
         {current?.status === 'complete' && (
           <span className="muted">
             {current.cache?.status === 'needs_ocr'
-              ? '需要OCR'
-              : `已索引${current.cache?.pageCount || 0}页`}
+              ? tr('需要OCR')
+              : tr('已索引{0}页', current.cache?.pageCount || 0)}
           </span>
         )}
         {(!assetId || current) && (
@@ -81,53 +97,65 @@ export function PdfIndexPanel({ assetId }: { assetId?: string }) {
             onClick={() => setExpanded(!showDetails)}
             aria-expanded={showDetails}
           >
-            {showDetails ? '收起任务' : assetId ? '索引详情' : '索引任务'}
+            {showDetails ? tr('收起任务') : assetId ? tr('索引详情') : tr('索引任务')}
           </button>
         )}
       </div>
       {showDetails && (
         <>
           <p className="muted">
-            索引在应用保持打开时逐页处理；关闭或切到后台会暂停，下次打开继续。搜索不会临时解析文件。
+            {tr(
+              '索引在应用保持打开时逐页处理；关闭或切到后台会暂停，下次打开继续。搜索不会临时解析文件。',
+            )}
           </p>
           {list.map((job) => (
             <div className="pdf-index-job" key={job.id}>
               <div>
                 <strong>{job.filename}</strong>
                 <span role="status">
-                  {labels[job.status]} · {job.cache?.processedPages || 0} /{' '}
-                  {job.cache?.pageCount || '…'}页
+                  {job.cache?.pageCount
+                    ? tr(
+                        '{0} · {1} / {2}页',
+                        labels[job.status],
+                        job.cache.processedPages,
+                        job.cache.pageCount,
+                      )
+                    : job.cache?.processedPages
+                      ? tr('{0} · 已索引{1}页', labels[job.status], job.cache.processedPages)
+                      : labels[job.status]}
                 </span>
                 {job.cache?.pageCount > 0 && (
                   <progress
-                    aria-label={`${job.filename}索引进度`}
+                    aria-label={tr('{0}索引进度', job.filename)}
                     value={job.cache.processedPages}
                     max={job.cache.pageCount}
                   />
                 )}{' '}
-                {job.cache?.status === 'needs_ocr' && <p className="notice info">{ocrHint}</p>}
+                {job.cache?.status === 'needs_ocr' && <p className="notice info">{ocrHint()}</p>}
                 {job.cache?.status === 'ready' && job.cache.textPages < job.cache.pageCount && (
                   <p className="muted">
-                    其中{job.cache.pageCount - job.cache.textPages}
-                    页没有可提取文字，可能是空白页或扫描图片。
+                    {tr(
+                      '其中{0}页没有可提取文字，可能是空白页或扫描图片。',
+                      job.cache.pageCount - job.cache.textPages,
+                    )}
                   </p>
                 )}
-                {job.error && <ErrorNotice message={job.error} />}
+                {job.error && <ErrorNotice message={pdfDiagnostic(job.error)} />}
               </div>
               <div className="pdf-index-actions">
                 {['queued', 'running'].includes(job.status) && (
                   <button className="button" onClick={() => void act(job, 'pause')}>
-                    暂停
+                    {tr('暂停')}
                   </button>
                 )}
                 {['paused', 'failed', 'cancelled'].includes(job.status) && (
                   <button className="button" onClick={() => void act(job, 'resume')}>
-                    {job.status === 'failed' ? '重试' : '继续'}
+                    {job.status === 'failed' ? tr('重试') : tr('继续')}
                   </button>
                 )}
                 {['queued', 'running', 'paused'].includes(job.status) && (
                   <button className="button" onClick={() => void act(job, 'cancel')}>
-                    取消
+                    {tr('取消')}
                   </button>
                 )}
               </div>
@@ -136,9 +164,9 @@ export function PdfIndexPanel({ assetId }: { assetId?: string }) {
         </>
       )}
       {!showDetails && current?.cache?.status === 'needs_ocr' && (
-        <p className="notice info">{ocrHint}</p>
+        <p className="notice info">{ocrHint()}</p>
       )}
-      {(error || jobs.error) && <ErrorNotice message={error || jobs.error} />}
+      {(error || jobs.error) && <ErrorNotice message={pdfDiagnostic(error || jobs.error)} />}
     </section>
   );
 }
@@ -208,7 +236,7 @@ export function PdfTextSearch({
     }
   };
   return (
-    <section className="pdf-text-search" aria-label="PDF全文搜索">
+    <section className="pdf-text-search" aria-label={tr('PDF全文搜索')}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -218,28 +246,34 @@ export function PdfTextSearch({
         }}
       >
         <label>
-          在本文中查找
+          {tr('在本文中查找')}
           <input
             type="search"
             value={draft}
             maxLength={100}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="关键词，支持中文和英文"
+            placeholder={tr('关键词，支持中文和英文')}
           />
         </label>
         <button className="button" disabled={busy || !draft.trim()}>
-          {busy ? '搜索中…' : '查找原文'}
+          {busy ? tr('搜索中…') : tr('查找原文')}
         </button>
       </form>
-      {error && <ErrorNotice message={error} />}{' '}
+      {error && <ErrorNotice message={pdfDiagnostic(error)} />}{' '}
       {result && (
         <>
           <p className="muted" role="status">
             {!result.job
-              ? '请先建立全文索引。'
+              ? tr('请先建立全文索引。')
               : result.cache?.status === 'needs_ocr'
-                ? '未提取到可搜索文字，需要OCR。'
-                : `${result.total}个匹配页面${result.cache?.status === 'indexing' ? '（正在建立索引，仅显示已处理页面）' : ''}`}
+                ? tr('未提取到可搜索文字，需要OCR。')
+                : tr(
+                    '{0}个匹配页面{1}',
+                    result.total,
+                    result.cache?.status === 'indexing'
+                      ? tr('（正在建立索引，仅显示已处理页面）')
+                      : '',
+                  )}
           </p>
           {onHit && result.hits.length > 0 && (
             <div className="pdf-reader-match-nav">
@@ -249,12 +283,12 @@ export function PdfTextSearch({
                 disabled={selected <= 0}
                 onClick={() => select(selected - 1)}
               >
-                上一处匹配页
+                {tr('上一处匹配页')}
               </button>
               <span>
                 {selected < 0
-                  ? '选择匹配页'
-                  : `第${(page - 1) * 10 + selected + 1} / ${result.total}处`}
+                  ? tr('选择匹配页')
+                  : tr('第{0} / {1}处', (page - 1) * 10 + selected + 1, result.total)}
               </span>
               <button
                 type="button"
@@ -262,7 +296,7 @@ export function PdfTextSearch({
                 disabled={selected >= result.hits.length - 1}
                 onClick={() => select(selected + 1)}
               >
-                下一处匹配页
+                {tr('下一处匹配页')}
               </button>
             </div>
           )}
@@ -277,12 +311,12 @@ export function PdfTextSearch({
                       aria-current={selected === index ? 'location' : undefined}
                       onClick={() => select(index)}
                     >
-                      <strong>第{hit.pageNumber}页</strong>
+                      <strong>{tr('第{0}页', hit.pageNumber)}</strong>
                       <span>{hit.excerpt}</span>
                     </button>
                   ) : (
                     <a className="pdf-hit" href={hitHref?.(hit.pageNumber, query)}>
-                      <strong>第{hit.pageNumber}页</strong>
+                      <strong>{tr('第{0}页', hit.pageNumber)}</strong>
                       <span>{hit.excerpt}</span>
                     </a>
                   )}
@@ -291,7 +325,7 @@ export function PdfTextSearch({
             </ol>
           )}
           <Pagination
-            label="原文匹配页面"
+            label={tr('原文匹配页面')}
             page={page}
             pageSize={10}
             total={result.total}

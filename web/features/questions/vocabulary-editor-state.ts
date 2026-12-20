@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import type { QuestionInput, VocabularyData } from '../../../shared/models/types';
 import { normalizeVocabularyData, vocabularyIssues } from '../../../shared/questions/vocabulary';
 import { getObjectiveCorrect } from '../../../shared/questions/question-utils';
@@ -23,11 +24,11 @@ export function vocabularyTextPatch(
   value: VocabularyData,
 ): Pick<QuestionInput, 'title' | 'stemMarkdown'> {
   const headword = value.headword.trim();
-  const language = value.language === 'ja' ? '日语' : '英语';
-  const part = value.partOfSpeech?.trim() ? `（${value.partOfSpeech.trim()}）` : '';
+  const language = value.language === 'ja' ? tr('日语') : tr('英语');
+  const part = value.partOfSpeech?.trim() ? tr('（{0}）', value.partOfSpeech.trim()) : '';
   return {
     title: headword,
-    stemMarkdown: `请解释${language}词语「${headword}」${part}的常见含义。`,
+    stemMarkdown: tr('请解释{0}词语「{1}」{2}的常见含义。', language, headword, part),
   };
 }
 
@@ -66,7 +67,7 @@ export function previewVocabularyMatch(value: VocabularyData, answer: string): b
       blanks: [
         {
           id: 'word',
-          label: '词语',
+          label: tr('词语'),
           answers: vocabulary.acceptedAnswers,
           caseSensitive: vocabulary.caseSensitive === true,
           trim: vocabulary.trim !== false,

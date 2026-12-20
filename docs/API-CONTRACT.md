@@ -4,6 +4,7 @@
 
 - [交互式接口文档](http://127.0.0.1:4317/api/docs/)：Swagger UI，可查看参数并在本机试用。
 - [OpenAPI JSON](http://127.0.0.1:4317/api/openapi.json)：由当前注册路由及共用 Zod 校验器自动生成；Android 本地 API 也提供此 JSON。
+- 文档默认跟随当前数据库的界面语言。Swagger UI 顶部可以选择 Auto、English 或简体中文。直接访问 [English OpenAPI JSON](http://127.0.0.1:4317/api/openapi.json?lang=en) 或 [中文 OpenAPI JSON](http://127.0.0.1:4317/api/openapi.json?lang=zh-CN) 可以临时指定语言。切换文档不写入配置，字段、枚举、默认值和接口行为保持不变。
 - [数据类型](../shared/models/types.ts)、[系统配置](../shared/models/settings.ts)、[自适应复习](../shared/models/adaptive-review.ts)、[学习统计](../shared/models/analytics.ts)、[AI 类型](../shared/ai/ai.ts)、[分享封包](../shared/models/sharing.ts)。
 - [使用说明书](./使用说明书.md)、[README](../README.md)。
 
@@ -111,7 +112,7 @@ Question与QuestionPart支持可选`gradingRequirements`：仅short_answer／ess
 
 返回`query、type、sort、includeUnpublished、page、pageSize、total、totalAll、counts、items、scope`。counts按所有类型计算，不随所选type变化；total为当前类型命中量，totalAll为合计。items只含当前页的key/type/id/title/excerpt/href/description、matchIn、domainIds及可选状态、原题／小题、更新时间。matchIn为title/id/content/reference；reference可匹配答案解析，响应只提供安全题干摘要及匹配标识，不返回参考答案全文。组合小题归原题结果，笔记按整题和小题独立；领域、分类、标签href指向题库筛选。
 
-默认排除归档和未发布题目，显式includeUnpublished=true可加入pending/draft题及对应笔记，不加入archived。PDF仅元数据，Markdown可检索正文，scope说明覆盖范围；AI配置、密钥、历史作答、编辑草稿和附件字节不建索引。搜索使用独立可重建`search_read_model`和`search_projection_pending`，源变更触发脏标记，按现有投影规则更新派生数据；不修改源记录。完整JSON迁移从源内容重建，SQLite／Android恢复丢弃外来索引和触发器后重建，独立版本为`search_projection_version=2`，旧索引升级时自动从原文重建。接口遵守考试访问锁定和统一安全头。
+默认排除归档和未发布题目，显式includeUnpublished=true可加入pending/draft题及对应笔记，不加入archived。PDF 可检索元数据及已索引页面，Markdown 可检索正文，scope说明覆盖范围；AI配置、密钥、历史作答、编辑草稿和附件字节不建索引。搜索使用独立可重建`search_read_model`和`search_projection_pending`，源变更触发脏标记，按现有投影规则更新派生数据；不修改源记录。完整JSON迁移从源内容重建，SQLite／Android恢复丢弃外来索引和触发器后重建，独立版本为`search_projection_version=2`，旧索引升级时自动从原文重建。接口遵守考试访问锁定和统一安全头。
 
 ## 学习统计与周报
 
@@ -197,6 +198,7 @@ today及recent的每条记录包含`paperAvailable`和`progress`。progress的st
 - `GET /api/study`：`items`整题状态、`partItems`小题状态和复习记录；`GET /api/reviews` 可按 questionId、partId 与分页查询，`whole=true`仅查询整题旧记录。
 - `PUT /api/study/:id`：`{partId?,favorite?,mastery?,notes?,nextReviewAt?}`；`POST /api/study/:id/review`兼容`{partId?,mastery:0..3}`，也接收`rating、direction、requestId`，其中`mastery`与`rating`至少一个。显式 FSRS 评级须附`requestId`；旧掌握自评调用在 FSRS 下以0／1→Again、2／3→Good兼容，保留StudyState响应，不按四档一一映射。整组公共材料自评不广播为各小题记忆事件。指定partId时掌握、日期和笔记仅作用于该小题，收藏仍在整题记录操作。题目详情返回`partStudies`，旧整组状态不克隆为各小题状态。
 - `GET /api/learning/reset-preview`：读取影响数量及新鲜度指纹，含`reviewCards、reviewEvents`；`POST /api/learning/reset`接收`{confirmed:true,fingerprint}`，事务内重新核对。清除掌握、复习安排、错误状态、旧复习动作及 FSRS 卡片／事件，保留收藏、笔记、卷面历史成绩和草稿。过期返回`LEARNING_RESET_PREVIEW_STALE`，必须重新预览。
+- `PUT /api/settings/locale` 单独提交 `{"locale":"zh-CN"}` 或 `{"locale":"en"}`，返回最新 `SystemSettings`。旧配置未指定 `locale` 时按 `zh-CN` 读取。语言切换只修改语言与配置版本，不执行历史清理。
 - `GET /api/settings`：SystemSettings；`PUT /api/settings`：`{settings,confirmedRetention?,expectedRetention?}`。
 
 `SystemSettings.theme`为`green|dark|pink|sky|mint`，默认`green`；旧配置缺少该字段时补默认值。主题属于可迁移的外观偏好，SQLite迁移及Android本地持久化均保留，未知主题拒绝写入。设置界面的数据交换统一为迁移子页，不再提供独立配置导入导出；早期配置协议保留为底层接口。

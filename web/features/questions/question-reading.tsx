@@ -1,3 +1,5 @@
+import { tr } from '../../shared/i18n/locale';
+import { formattedAnswerKeys } from '../../shared/i18n/labels';
 import { DirectionalGradingRequirements } from './question-grading';
 import { BookOpen, ChevronDown, ChevronRight } from 'lucide-react';
 import type { ConceptData, VocabularyData } from '../../../shared/models/types';
@@ -39,13 +41,13 @@ export function QuestionReading({
     >
       <section className={className}>
         {reverse ? (
-          <span className="badge">{concept ? '概念逆向复习' : '词汇逆向复习'}</span>
+          <span className="badge">{concept ? tr('概念逆向复习') : tr('词汇逆向复习')}</span>
         ) : (
           <QuestionMeta question={question} />
         )}
         {title && (
           <h3 className="question-viewer-title">
-            {reverse ? (concept ? '看描述想概念' : '看释义想词') : question.title}
+            {reverse ? (concept ? tr('看描述想概念') : tr('看释义想词')) : question.title}
           </h3>
         )}
         {!reverse && (
@@ -67,7 +69,7 @@ export function QuestionReading({
         )}
         {question.groupStemMarkdown && (
           <section className="group-material">
-            <span className="section-label">共用材料 · {question.groupTitle}</span>
+            <span className="section-label">{tr('共用材料 · {0}', question.groupTitle)}</span>
             <QuestionContent mathEnabled={question.groupMathEnabled ?? question.mathEnabled}>
               {question.groupStemMarkdown}
             </QuestionContent>
@@ -92,7 +94,7 @@ export function QuestionReading({
           <>
             <QuestionStructuredBody question={{ ...question, vocabulary }} />
             {!question.vocabulary && vocabulary && (
-              <p className="muted">读音补充来自当前词卡；题目正文仍为题集快照。</p>
+              <p className="muted">{tr('读音补充来自当前词卡；题目正文仍为题集快照。')}</p>
             )}
             <Tags ids={question.tagIds} max={30} />
           </>
@@ -105,25 +107,24 @@ export function QuestionReading({
             onClick={onToggle}
           >
             <BookOpen size={17} />
-            {answerOpen ? '收起参考答案' : '展开答案与解析'}
+            {answerOpen ? tr('收起参考答案') : tr('展开答案与解析')}
             <ChevronDown size={15} className={answerOpen ? 'rotated' : ''} />
           </button>
         </div>
         {answerOpen && (
           <div className="answer-content" id="reference-answer">
             <div className="section-label">
-              参考答案
-              {question.correctAnswers.length
-                ? ' · ' +
-                  question.correctAnswers
-                    .map((v) => (v === 'true' ? '对' : v === 'false' ? '错' : v))
-                    .join('、')
-                : ''}
+              {tr(
+                '参考答案{0}',
+                question.correctAnswers.length
+                  ? ' · ' + formattedAnswerKeys(question.type, question.correctAnswers, true)
+                  : '',
+              )}
             </div>
             {reverse && (
               <>
                 <p>
-                  <strong>{concept ? '目标概念：' : '目标词语：'}</strong>
+                  <strong>{concept ? tr('目标概念：') : tr('目标词语：')}</strong>
                   {concept?.term || vocabulary?.headword || ''}
                 </p>
                 <QuestionStructuredBody question={{ ...question, vocabulary }} />
@@ -138,7 +139,7 @@ export function QuestionReading({
             />
             {question.explanationMarkdown && (
               <>
-                <div className="section-label">解析 · 追问 · 误区</div>
+                <div className="section-label">{tr('解析 · 追问 · 误区')}</div>
                 <QuestionContent>{question.explanationMarkdown}</QuestionContent>
               </>
             )}

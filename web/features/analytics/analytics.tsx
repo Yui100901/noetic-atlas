@@ -1,3 +1,4 @@
+import { systemText, locale, tr } from '../../shared/i18n/locale';
 import { LearningPlanMetrics } from '../daily-push/learning-plan-metrics';
 import { replaceCurrentHashLocation } from '../../shared/lib/route-location';
 import {
@@ -58,7 +59,7 @@ import './analytics.css';
 const localDay = (timeZone: string) => analyticsDateKey(new Date(), timeZone);
 const signed = (value: number) => `${value > 0 ? '+' : ''}${analyticsNumber(value)}`;
 const displayTime = (value: string, timeZone: string) =>
-  new Intl.DateTimeFormat('zh-CN', {
+  new Intl.DateTimeFormat(locale(), {
     timeZone,
     month: 'numeric',
     day: 'numeric',
@@ -75,75 +76,74 @@ function OverviewMetrics({
   comparison?: WeeklyReport['comparison'];
 }) {
   return (
-    <section className="analytics-metrics" aria-label="学习概览指标">
+    <section className="analytics-metrics" aria-label={tr('学习概览指标')}>
       <article className="card analytics-metric">
         <div className="analytics-metric-label">
-          <span>实际作答</span>
+          <span>{tr('实际作答')}</span>
           <CheckCheck size={18} />
         </div>
         <strong>
           {analyticsNumber(summary.answers)}
-          <small>次</small>
+          {locale() !== 'en' && <small>{tr('次')}</small>}
         </strong>
         <p>
-          {summary.sessions} 次提交 · {summary.answeredSessions} 次有实际回答
+          {tr('{0} 次提交 · {1} 次有实际回答', summary.sessions, summary.answeredSessions)}
         </p>
         {comparison && (
           <p className="analytics-change">
-            较{comparison.label} {signed(comparison.deltas.answers)} 次
+            {tr('较{0} {1} 次', systemText(comparison.label), signed(comparison.deltas.answers))}
           </p>
         )}
       </article>
       <article className="card analytics-metric">
         <div className="analytics-metric-label">
-          <span>去重作答项</span>
+          <span>{tr('去重作答项')}</span>
           <Target size={18} />
         </div>
         <strong>
           {analyticsNumber(summary.uniqueItems)}
-          <small>项</small>
+          {locale() !== 'en' && <small>{tr('项')}</small>}
         </strong>
-        <p>覆盖 {summary.uniqueQuestions} 道原题 · 小题独立计数</p>
+        <p>{tr('覆盖 {0} 道原题 · 小题独立计数', summary.uniqueQuestions)}</p>
         {comparison && (
           <p className="analytics-change">
-            {comparison.label} {comparison.summary.uniqueItems} 项
+            {tr('{0} {1} 项', systemText(comparison.label), comparison.summary.uniqueItems)}
           </p>
         )}
       </article>
       <article className="card analytics-metric">
         <div className="analytics-metric-label">
-          <span>严格正确率</span>
+          <span>{tr('严格正确率')}</span>
           <ChartNoAxesCombined size={18} />
         </div>
         <strong>{analyticsPercent(summary.accuracy)}</strong>
         <p>
-          {summary.graded} 次已判 · {summary.ungraded} 次待判
+          {tr('{0} 次已判 · {1} 次待判', summary.graded, summary.ungraded)}
         </p>
         {comparison && (
           <p className="analytics-change">
             {comparison.deltas.accuracyPoints == null
-              ? '对比期缺少可比较的已判作答'
-              : `较${comparison.label} ${signed(comparison.deltas.accuracyPoints)} 个百分点`}
+              ? tr('对比期缺少可比较的已判作答')
+              : tr('较{0} {1} 个百分点', systemText(comparison.label), signed(comparison.deltas.accuracyPoints))}
           </p>
         )}
       </article>
       <article className="card analytics-metric">
         <div className="analytics-metric-label">
-          <span>已知作答计时</span>
+          <span>{tr('已知作答计时')}</span>
           <Clock3 size={18} />
         </div>
         <strong>{analyticsMeasuredDuration(summary)}</strong>
         <p>
-          {summary.timedSessions} 次有计时
-          {summary.missingTimeSessions
-            ? ` · ${summary.missingTimeSessions} 次缺记录`
-            : ' · 按提交日期归属'}
+          {tr('{0} 次有计时{1}', summary.timedSessions, summary.missingTimeSessions
+            ? tr(' · {0} 次缺记录', summary.missingTimeSessions)
+            : tr(' · 按提交日期归属'))}
         </p>
         {comparison && (
           <p className="analytics-change">
             {summary.missingTimeSessions || comparison.summary.missingTimeSessions
-              ? '计时记录不全，暂不比较时长变化'
-              : `较${comparison.label} ${comparison.deltas.elapsedSeconds >= 0 ? '+' : '-'}${analyticsDuration(Math.abs(comparison.deltas.elapsedSeconds))}`}
+              ? tr('计时记录不全，暂不比较时长变化')
+              : tr('较{0} {1}{2}', systemText(comparison.label), comparison.deltas.elapsedSeconds >= 0 ? '+' : '-', analyticsDuration(Math.abs(comparison.deltas.elapsedSeconds)))}
           </p>
         )}
       </article>
@@ -169,69 +169,68 @@ function DailyTrend({ report, today }: { report: AnalyticsReport; today: string 
         end: item.date,
         answers: item.metrics.answers,
       }));
+  // Distribute date labels evenly, including the last day. A fixed stride can
+  // put the two final labels on adjacent bars in a month or a custom range.
+  const tickCount = Math.min(7, points.length);
+  const ticks = new Set(
+    Array.from({ length: tickCount }, (_, i) =>
+      Math.round((i * (points.length - 1)) / Math.max(1, tickCount - 1)),
+    ),
+  );
   const maximum = Math.max(1, ...points.map((item) => item.answers));
   const rows = report.daily.slice((page - 1) * pageSize, page * pageSize);
   return (
-    <section className="card analytics-section" aria-label="每日学习趋势">
+    <section className="card analytics-section" aria-label={tr('每日学习趋势')}>
       <div className="analytics-section-heading">
         <div>
-          <h2>每天的积累</h2>
+          <h2>{tr('每天的积累')}</h2>
           <p>
-            实际作答次数{grouped ? ' · 图中每7天合并，明细保留每日数据' : ' · 按提交日期记录'}
-            ，空白日显示为0。
+            {tr('实际作答次数{0}，空白日显示为0。', grouped ? tr(' · 图中每7天合并，明细保留每日数据') : tr(' · 按提交日期记录'))}
           </p>
         </div>
-        <span className="badge">{report.summary.activeDays} 天活跃</span>
+        <span className="badge">{tr('{0} 天活跃', report.summary.activeDays)}</span>
       </div>
       <div
         className={`analytics-chart ${points.length > 14 ? 'is-dense' : ''}`}
         role="img"
-        aria-label={`${report.range.from}至${report.range.to}实际作答次数趋势，下方可展开每日数据表。`}
+        aria-label={tr('{0}至{1}实际作答次数趋势，下方可展开每日数据表。', report.range.from, report.range.to)}
       >
         {points.map((item, index) => (
           <div
             key={item.date}
             className={`analytics-chart-column ${item.date === today ? 'is-today' : ''} ${item.date > today ? 'is-future' : ''}`}
-            title={`${item.date}${item.end !== item.date ? `至${item.end}` : ''}：${item.date > today ? '未到日期' : `${item.answers}次作答`}`}
+            title={tr('{0}{1}：{2}', item.date, item.end !== item.date ? tr('至{0}', item.end) : '', item.date > today ? tr('未到日期') : tr('{0}次作答', item.answers))}
           >
             <span>{item.date > today ? '—' : item.answers || ''}</span>
             <div className="analytics-chart-track">
               <i style={{ height: `${(item.answers / maximum) * 100}%` }} />
             </div>
-            <small>
-              {points.length <= 14 ||
-              index === 0 ||
-              index === points.length - 1 ||
-              index % Math.ceil(points.length / 7) === 0
-                ? item.date.slice(5)
-                : '\u00a0'}
-            </small>
+            <small>{ticks.has(index) ? item.date.slice(5) : '\u00a0'}</small>
           </div>
         ))}
       </div>
       <div className="analytics-chart-caption">
         <span>
-          峰值 {maximum === 1 && !points.some((item) => item.answers) ? 0 : maximum} 次
-          {grouped ? '／时段' : '／天'}
+          {tr('峰值 {0} 次{1}', maximum === 1 && !points.some((item) => item.answers) ? 0 : maximum, grouped ? tr('／时段') : tr('／天'))}
         </span>
         <span>
-          {points.some((item) => item.date > today) ? '未到日期显示“—”' : '草稿与漏答不计入'}
+          {points.some((item) => item.date > today) ? tr('未到日期显示“—”') : tr('草稿与漏答不计入')}
         </span>
       </div>
       <details className="analytics-table-details">
-        <summary>查看每日数据明细</summary>
+        <summary>{tr('查看每日数据明细')}</summary>
         <div className="analytics-table-scroll">
           <table className="analytics-table">
-            <caption className="sr-only">每日学习数据</caption>
+            <caption className="sr-only">{tr('每日学习数据')}</caption>
             <thead>
               <tr>
-                <th>日期</th>
-                <th>作答</th>
-                <th>去重项</th>
-                <th>正确率</th>
-                <th>待判</th>
-                <th>复习</th>
-                <th>已知计时</th>
+                <th>{tr('日期')}</th>
+                <th>{tr('作答')}</th>
+                <th>{tr('去重项')}</th>
+                <th>{tr('正确率')}</th>
+                <th>{tr('待判')}</th>
+                <th>{tr('复习')}</th>
+                <th>{tr('已知计时')}</th>
               </tr>
             </thead>
             <tbody>
@@ -239,7 +238,7 @@ function DailyTrend({ report, today }: { report: AnalyticsReport; today: string 
                 <tr key={date}>
                   <td>
                     {date}
-                    {date > today ? '（未到日期）' : ''}
+                    {date > today ? tr('（未到日期）') : ''}
                   </td>
                   <td>{date > today ? '—' : metrics.answers}</td>
                   <td>{date > today ? '—' : metrics.uniqueItems}</td>
@@ -262,7 +261,7 @@ function DailyTrend({ report, today }: { report: AnalyticsReport; today: string 
               setPageSize(size);
               setPage(1);
             }}
-            label="每日数据"
+            label={tr('每日数据')}
           />
         )}
       </details>
@@ -272,23 +271,23 @@ function DailyTrend({ report, today }: { report: AnalyticsReport; today: string 
 
 function ResultDistribution({ summary }: { summary: AnalyticsMetrics }) {
   const states = [
-    { key: 'correct', label: '完全正确', count: summary.correct },
-    { key: 'partial', label: '部分正确', count: summary.partial },
-    { key: 'incorrect', label: '回答错误', count: summary.incorrect },
-    { key: 'ungraded', label: '未判定', count: summary.ungraded },
+    { key: 'correct', label: tr('完全正确'), count: summary.correct },
+    { key: 'partial', label: tr('部分正确'), count: summary.partial },
+    { key: 'incorrect', label: tr('回答错误'), count: summary.incorrect },
+    { key: 'ungraded', label: tr('未判定'), count: summary.ungraded },
   ];
   return (
-    <section className="card analytics-section" aria-label="作答判定分布">
+    <section className="card analytics-section" aria-label={tr('作答判定分布')}>
       <div className="analytics-section-heading">
         <div>
-          <h2>作答后的反馈</h2>
-          <p>完全正确才计入正确率分子，未判题单独保留。</p>
+          <h2>{tr('作答后的反馈')}</h2>
+          <p>{tr('完全正确才计入正确率分子，未判题单独保留。')}</p>
         </div>
       </div>
       <div
         className="analytics-result-bar"
         role="img"
-        aria-label={states.map((item) => `${item.label}${item.count}次`).join('，')}
+        aria-label={states.map((item) => tr('{0}{1}次', item.label, item.count)).join(tr('，'))}
       >
         {states.map((item) => (
           <i
@@ -309,20 +308,20 @@ function ResultDistribution({ summary }: { summary: AnalyticsMetrics }) {
       </div>
       <div className="analytics-activity-summary">
         <span>
-          漏答 <strong>{summary.omitted}</strong> 项
+          {tr('漏答')} <strong>{summary.omitted}</strong>{locale() !== 'en' && tr('项')}
         </span>
         <span>
-          旧数据未知 <strong>{summary.unknown}</strong> 项
+          {tr('旧数据未知')} <strong>{summary.unknown}</strong>{locale() !== 'en' && tr('项')}
         </span>
         <span>
-          题集 <strong>{summary.paperSessions}</strong> 次
+          {tr('题集')} <strong>{summary.paperSessions}</strong>{locale() !== 'en' && tr('次')}
         </span>
         <span>
-          随机／单题 <strong>{summary.quickSessions}</strong> 次
+          {tr('随机／单题')} <strong>{summary.quickSessions}</strong>{locale() !== 'en' && tr('次')}
         </span>
       </div>
       <p className="analytics-help" style={{ marginTop: 14 }}>
-        漏答、未知与未判均不进入正确率分母。正确率无已判样本时显示“—”。
+        {tr('漏答、未知与未判均不进入正确率分母。正确率无已判样本时显示“—”。')}
       </p>
     </section>
   );
@@ -337,86 +336,86 @@ function AdaptiveReviewMetrics({
 }) {
   const previous = comparison?.adaptive;
   const ratings = [
-    { key: 'again', label: '重学 Again', color: 'incorrect' },
-    { key: 'hard', label: '困难 Hard', color: 'partial' },
-    { key: 'good', label: '良好 Good', color: 'correct' },
-    { key: 'easy', label: '轻松 Easy', color: 'easy' },
+    { key: 'again', label: tr('重学 Again'), color: 'incorrect' },
+    { key: 'hard', label: tr('困难 Hard'), color: 'partial' },
+    { key: 'good', label: tr('良好 Good'), color: 'correct' },
+    { key: 'easy', label: tr('轻松 Easy'), color: 'easy' },
   ] as const;
   const timing = [
-    { key: 'new', label: '首次反馈' },
-    { key: 'due', label: '已到期' },
-    { key: 'early', label: '提前复习' },
-    { key: 'overdue', label: '逾期复习' },
-    { key: 'unknown', label: '计划未知' },
+    { key: 'new', label: tr('首次反馈') },
+    { key: 'due', label: tr('已到期') },
+    { key: 'early', label: tr('提前复习') },
+    { key: 'overdue', label: tr('逾期复习') },
+    { key: 'unknown', label: tr('计划未知') },
   ] as const;
   return (
-    <section className="analytics-adaptive" aria-label="FSRS 自适应复习统计">
+    <section className="analytics-adaptive" aria-label={tr('FSRS 自适应复习统计')}>
       <div className="analytics-section-heading">
         <div>
-          <h2>复习如何转化为记忆</h2>
-          <p>FSRS 反馈按原始发生时刻归属；再次判分或修改反馈会更正原记录。</p>
+          <h2>{tr('复习如何转化为记忆')}</h2>
+          <p>{tr('FSRS 反馈按原始发生时刻归属；再次判分或修改反馈会更正原记录。')}</p>
         </div>
         <span className="badge">FSRS-6</span>
       </div>
       <div className="analytics-metrics">
         <article className="card analytics-metric">
           <div className="analytics-metric-label">
-            <span>FSRS 反馈</span>
+            <span>{tr('FSRS 反馈')}</span>
             <RefreshCw size={18} />
           </div>
           <strong>
             {analyticsNumber(adaptive.feedbackEvents)}
-            <small>次</small>
+            {locale() !== 'en' && <small>{tr('次')}</small>}
           </strong>
-          <p>覆盖 {adaptive.uniqueCards} 张去重卡 · 方向与小题独立</p>
+          <p>{tr('覆盖 {0} 张去重卡 · 方向与小题独立', adaptive.uniqueCards)}</p>
           {previous && (
             <p className="analytics-change">
-              {comparison.label} {previous.feedbackEvents} 次 · {previous.uniqueCards} 张卡
+              {tr('{0} {1} 次 · {2} 张卡', systemText(comparison.label), previous.feedbackEvents, previous.uniqueCards)}
             </p>
           )}
         </article>
         <article className="card analytics-metric">
           <div className="analytics-metric-label">
-            <span>回忆成功率</span>
+            <span>{tr('回忆成功率')}</span>
             <Target size={18} />
           </div>
           <strong>{analyticsPercent(adaptive.recallSuccessRate)}</strong>
-          <p>Hard／Good／Easy {adaptive.recallSuccesses} 次成功</p>
+          <p>{tr('Hard／Good／Easy {0} 次成功', adaptive.recallSuccesses)}</p>
           {previous && (
             <p className="analytics-change">
-              {comparison.label} {analyticsPercent(previous.recallSuccessRate)}
+              {systemText(comparison.label)} {analyticsPercent(previous.recallSuccessRate)}
             </p>
           )}
         </article>
         <article className="card analytics-metric">
           <div className="analytics-metric-label">
-            <span>本时段到期处理比例</span>
+            <span>{tr('本时段到期处理比例')}</span>
             <CheckCheck size={18} />
           </div>
           <strong>{analyticsPercent(adaptive.dueProcessing.rate)}</strong>
           <p>
             {adaptive.queue
-              ? `完成 ${adaptive.dueProcessing.completedDueCycles} 个到期周期 · 仍待处理 ${adaptive.queue.due} 项`
-              : '缺少截止时刻的可靠队列快照，暂不计算'}
+              ? tr('完成 {0} 个到期周期 · 仍待处理 {1} 项', adaptive.dueProcessing.completedDueCycles, adaptive.queue.due)
+              : tr('缺少截止时刻的可靠队列快照，暂不计算')}
           </p>
         </article>
         <article className="card analytics-metric">
           <div className="analytics-metric-label">
-            <span>当前队列积压</span>
+            <span>{tr('当前队列积压')}</span>
             <Clock3 size={18} />
           </div>
           <strong>
             {adaptive.queue ? analyticsNumber(adaptive.queue.due) : '—'}
-            <small>{adaptive.queue ? '项' : ''}</small>
+            {locale() !== 'en' && adaptive.queue && <small>{tr('项')}</small>}
           </strong>
           <p>
             {adaptive.queue
-              ? `逾期 ${adaptive.queue.overdue} · 短期重学 ${adaptive.queue.relearning} · 暂停 ${adaptive.queue.suspended}`
-              : '统计截止时刻无可靠队列快照'}
+              ? tr('逾期 {0} · 短期重学 {1} · 暂停 {2}', adaptive.queue.overdue, adaptive.queue.relearning, adaptive.queue.suspended)
+              : tr('统计截止时刻无可靠队列快照')}
           </p>
           {adaptive.queue && (
             <a className="analytics-queue-link" href="#/questions?due=true">
-              查看到期任务
+              {tr('查看到期任务')}
               <ArrowRight size={12} />
             </a>
           )}
@@ -426,16 +425,16 @@ function AdaptiveReviewMetrics({
         <article className="card analytics-section">
           <div className="analytics-section-heading">
             <div>
-              <h2>四档记忆反馈</h2>
-              <p>Again 表示未能回忆，其他三档计回忆成功；与答题严格正确率分别统计。</p>
+              <h2>{tr('四档记忆反馈')}</h2>
+              <p>{tr('Again 表示未能回忆，其他三档计回忆成功；与答题严格正确率分别统计。')}</p>
             </div>
           </div>
           <div
             className="analytics-result-bar"
             role="img"
             aria-label={ratings
-              .map((item) => `${item.label}${adaptive.ratings[item.key]}次`)
-              .join('，')}
+              .map((item) => tr('{0}{1}次', item.label, adaptive.ratings[item.key]))
+              .join(tr('，'))}
           >
             {ratings.map((item) => (
               <i
@@ -457,25 +456,25 @@ function AdaptiveReviewMetrics({
             ))}
           </div>
           <p className="analytics-help" style={{ marginTop: 18 }}>
-            首次接触也可产生反馈；同一张卡的重复复习会分别计次。无反馈样本时，回忆成功率显示“—”。
+            {tr('首次接触也可产生反馈；同一张卡的重复复习会分别计次。无反馈样本时，回忆成功率显示“—”。')}
           </p>
         </article>
         <article className="card analytics-section">
           <div className="analytics-section-heading">
             <div>
-              <h2>复习时机与回忆表现</h2>
-              <p>以事件前的 FSRS 记忆计划判定；到期后跨统计时区的日期计逾期。</p>
+              <h2>{tr('复习时机与回忆表现')}</h2>
+              <p>{tr('以事件前的 FSRS 记忆计划判定；到期后跨统计时区的日期计逾期。')}</p>
             </div>
           </div>
           <div className="analytics-table-scroll">
             <table className="analytics-table">
-              <caption className="sr-only">各复习时机的反馈和回忆成功率</caption>
+              <caption className="sr-only">{tr('各复习时机的反馈和回忆成功率')}</caption>
               <thead>
                 <tr>
-                  <th>时机</th>
-                  <th>反馈次数</th>
-                  <th>回忆成功</th>
-                  <th>成功率</th>
+                  <th>{tr('时机')}</th>
+                  <th>{tr('反馈次数')}</th>
+                  <th>{tr('回忆成功')}</th>
+                  <th>{tr('成功率')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -495,14 +494,13 @@ function AdaptiveReviewMetrics({
             </table>
           </div>
           <p className="analytics-help" style={{ marginTop: 14 }}>
-            首次反馈尚无 FSRS
-            复习周期。历史手工改期或旧固定计划未保留在事件记忆中，不据此推断准时率。
+            {tr('首次反馈尚无 FSRS 复习周期。历史手工改期或旧固定计划未保留在事件记忆中，不据此推断准时率。')}
           </p>
         </article>
       </div>
       <p className="analytics-help analytics-adaptive-method">
-        {adaptive.dueProcessing.reason}
-        {adaptive.queue ? '短期重学为当前已到期的学习／重学状态任务，可能同时属于逾期。' : ''}
+        {systemText(adaptive.dueProcessing.reason)}
+        {adaptive.queue ? tr('短期重学为当前已到期的学习／重学状态任务，可能同时属于逾期。') : ''}
       </p>
     </section>
   );
@@ -527,29 +525,28 @@ function Breakdown({
           <h2>{title}</h2>
           <p>
             {domain
-              ? '题目可以归属多个领域，领域作答数不能相加。'
-              : '按实际作答题型统计，组合题按小题展开。'}
+              ? tr('题目可以归属多个领域，领域作答数不能相加。')
+              : tr('按实际作答题型统计，组合题按小题展开。')}
           </p>
         </div>
       </div>
       {!items.length ? (
-        <p className="analytics-empty">这段时间还没有可分析的作答。</p>
+        <p className="analytics-empty">{tr('这段时间还没有可分析的作答。')}</p>
       ) : (
         <div className="analytics-breakdown">
           {items.slice((page - 1) * pageSize, page * pageSize).map((item) => (
             <div className="analytics-breakdown-row" key={item.id}>
               <div className="analytics-breakdown-title">
-                <strong>{item.label}</strong>
+                <strong>{domain && item.id !== '[unclassified]' ? item.label : systemText(item.label)}</strong>
                 <span>
-                  {item.answers} 次 · {item.uniqueItems} 项
+                  {tr('{0} 次 · {1} 项', item.answers, item.uniqueItems)}
                 </span>
               </div>
               <div className="analytics-breakdown-track">
                 <i style={{ width: `${(item.answers / maximum) * 100}%` }} />
               </div>
               <p>
-                严格正确率 {analyticsPercent(item.accuracy)} · {item.graded} 次已判
-                {item.ungraded ? ` · ${item.ungraded} 次待判` : ''}
+                {tr('严格正确率 {0} · {1} 次已判{2}', analyticsPercent(item.accuracy), item.graded, item.ungraded ? tr(' · {0} 次待判', item.ungraded) : '')}
               </p>
             </div>
           ))}
@@ -586,7 +583,7 @@ function AnalysisBody({
       {!!report.quality.warnings.length && (
         <div className="analytics-notice" role="note">
           <Info size={17} />
-          <p>{report.quality.warnings.join(' ')}</p>
+          <p>{report.quality.warnings.map(systemText).join(' ')}</p>
         </div>
       )}
       <OverviewMetrics summary={report.summary} comparison={comparison} />
@@ -596,11 +593,11 @@ function AnalysisBody({
         !report.adaptive?.feedbackEvents && (
           <div className="card" style={{ marginBottom: 18 }}>
             <Empty
-              title="这段时间还没有学习记录"
-              description="完成一次练习或记录一次复习后，这里会逐步形成你的学习画像。"
+              title={tr('这段时间还没有学习记录')}
+              description={tr('完成一次练习或记录一次复习后，这里会逐步形成你的学习画像。')}
               actions={
                 <a className="button primary" href="#/papers">
-                  去题集练习
+                  {tr('去题集练习')}
                   <ArrowRight size={16} />
                 </a>
               }
@@ -617,21 +614,21 @@ function AnalysisBody({
       <div className="analytics-layout equal">
         <Breakdown
           key={`domain:${report.range.from}:${report.range.to}`}
-          title="领域分布"
+          title={tr('领域分布')}
           items={report.domains}
           domain
         />
         <Breakdown
           key={`types:${report.range.from}:${report.range.to}`}
-          title="题型分布"
+          title={tr('题型分布')}
           items={report.types}
         />
       </div>
-      <section className="card analytics-section analytics-insights" aria-label="学习建议">
+      <section className="card analytics-section analytics-insights" aria-label={tr('学习建议')}>
         <div className="analytics-section-heading">
           <div>
-            <h2>下一步，练得更有方向</h2>
-            <p>根据当前保留记录生成的规则建议，可随学习和判分更新。</p>
+            <h2>{tr('下一步，练得更有方向')}</h2>
+            <p>{tr('根据当前保留记录生成的规则建议，可随学习和判分更新。')}</p>
           </div>
         </div>
         <div className="analytics-insight-list">
@@ -639,16 +636,16 @@ function AnalysisBody({
             <article className="analytics-insight" key={item.id}>
               <h3>
                 <Target size={14} />
-                {item.title}
+                {systemText(item.title)}
               </h3>
-              <p>{item.description}</p>
+              <p>{systemText(item.description)}</p>
               {item.href?.startsWith('#/') && (
                 <a
                   className="button feature-entry"
                   href={item.href}
-                  aria-label={`${item.title}：开始行动`}
+                  aria-label={tr('{0}：开始行动', systemText(item.title))}
                 >
-                  开始行动
+                  {tr('开始行动')}
                   <ArrowRight size={13} />
                 </a>
               )}
@@ -656,26 +653,26 @@ function AnalysisBody({
           ))}
         </div>
         {!report.recommendations.length && (
-          <p className="analytics-help">积累更多实际作答后，会在这里提供巩固建议。</p>
+          <p className="analytics-help">{tr('积累更多实际作答后，会在这里提供巩固建议。')}</p>
         )}
       </section>
-      <details className="card analytics-methods" aria-label="统计口径说明">
-        <summary>统计口径与数据完整性</summary>
+      <details className="card analytics-methods" aria-label={tr('统计口径说明')}>
+        <summary>{tr('统计口径与数据完整性')}</summary>
         <ul>
-          <li>仅统计已提交的实际非空回答，草稿和漏答不计作答次数。组合题按小题统计。</li>
+          <li>{tr('仅统计已提交的实际非空回答，草稿和漏答不计作答次数。组合题按小题统计。')}</li>
           <li>
-            重复练习计入作答次数，去重作答项按原题与小题身份去重；同一道题跨题集作答也只计一个去重项。
+            {tr('重复练习计入作答次数，去重作答项按原题与小题身份去重；同一道题跨题集作答也只计一个去重项。')}
           </li>
-          <li>严格正确率＝完全正确÷（完全正确＋部分正确＋错误）；未判、漏答与未知项不进入分母。</li>
+          <li>{tr('严格正确率＝完全正确÷（完全正确＋部分正确＋错误）；未判、漏答与未知项不进入分母。')}</li>
           <li>
-            活跃天数包含实际答题或复习记录的日期；作答计时归于提交日期，可能包含停留时间，不等同专注学习时长。缺少的历史计时不补零。
+            {tr('活跃天数包含实际答题或复习记录的日期；作答计时归于提交日期，可能包含停留时间，不等同专注学习时长。缺少的历史计时不补零。')}
           </li>
-          <li>领域分布可能存在多重归属，不能直接相加；题型或领域缺失的旧记录单独说明。</li>
+          <li>{tr('领域分布可能存在多重归属，不能直接相加；题型或领域缺失的旧记录单独说明。')}</li>
           <li>
-            周报依据当前保留记录实时生成，后续判分会更新历史周报。清理历史卷面仍可保留学习摘要；主动重置学习进度会影响统计。
+            {tr('周报依据当前保留记录实时生成，后续判分会更新历史周报。清理历史卷面仍可保留学习摘要；主动重置学习进度会影响统计。')}
           </li>
           {report.quality.warnings.map((warning, index) => (
-            <li key={index}>{warning}</li>
+            <li key={index}>{systemText(warning)}</li>
           ))}
         </ul>
       </details>
@@ -734,11 +731,11 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
       draftFrom > draftTo ||
       draftTo > today
     ) {
-      setRangeError('请选择有效日期，开始日期不能晚于结束日期，结束日期不能晚于今天。');
+      setRangeError(tr('请选择有效日期，开始日期不能晚于结束日期，结束日期不能晚于今天。'));
       return;
     }
     if ((Date.parse(draftTo) - Date.parse(draftFrom)) / 86400000 >= 366) {
-      setRangeError('一次最多查看366天，请缩小日期范围。');
+      setRangeError(tr('一次最多查看366天，请缩小日期范围。'));
       return;
     }
     setCustom({ from: draftFrom, to: draftTo });
@@ -749,23 +746,23 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
     setExporting(true);
     try {
       await downloadWeeklyReport(weekly.data);
-      toast('学习周报已导出');
+      toast(tr('学习周报已导出'));
     } catch (reason) {
-      toast((reason as Error).message || '周报导出失败', true);
+      toast((reason as Error).message || tr('周报导出失败'), true);
     } finally {
       setExporting(false);
     }
   }
-  const modes = { day: '日', week: '周', month: '月', year: '近一年', custom: '自定义' } as const,
-    label = mode === 'day' ? '日' : mode === 'month' ? '月' : '周',
+  const modes = { day: tr('日'), week: tr('周'), month: tr('月'), year: tr('近一年'), custom: tr('自定义') } as const,
+    label = (mode === 'day' ? tr('日') : mode === 'month' ? tr('月') : tr('周')).toLowerCase(),
     next = moveAnalyticsPeriod(mode, anchor, 1),
     canNext = periodRange(mode, next, today).from <= today;
   return (
     <div className="analytics-page">
       <PageHeader
         eyebrow="LEARNING & AI STATISTICS"
-        title="综合统计"
-        description="集中查看学习进度、复习表现和 AI 实际用量；默认展示本周学习周报。"
+        title={tr('综合统计')}
+        description={tr('集中查看学习进度、复习表现和 AI 实际用量；默认展示本周学习周报。')}
         actions={
           tab === 'learning' ? (
             <>
@@ -776,7 +773,7 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
                 disabled={active.loading}
               >
                 <RefreshCw size={16} />
-                刷新统计
+                {tr('刷新统计')}
               </button>
               {mode === 'week' && (
                 <button
@@ -786,18 +783,18 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
                   onClick={() => void exportReport()}
                 >
                   <Download size={16} />
-                  {exporting ? '正在导出…' : '导出周报 Markdown'}
+                  {exporting ? tr('正在导出…') : tr('导出周报 Markdown')}
                 </button>
               )}
             </>
           ) : undefined
         }
       />
-      <nav className="analytics-tabs statistics-tabs" role="tablist" aria-label="综合统计分类">
+      <nav className="analytics-tabs statistics-tabs" role="tablist" aria-label={tr('综合统计分类')}>
         {(
           [
-            ['learning', '学习统计'],
-            ['ai', 'AI 用量与处理记录'],
+            ['learning', tr('学习统计')],
+            ['ai', tr('AI 用量与处理记录')],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -817,8 +814,8 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
           </button>
         ))}
       </nav>
-      <section className="card analytics-period-controls" aria-label="统计范围选择">
-        <div className="analytics-period-modes" role="group" aria-label="统计周期">
+      <section className="card analytics-period-controls" aria-label={tr('统计范围选择')}>
+        <div className="analytics-period-modes" role="group" aria-label={tr('统计周期')}>
           {Object.entries(modes).map(([key, title]) => (
             <button
               className={`button ${mode === key ? 'primary' : ''}`}
@@ -840,7 +837,7 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
                 setRangeError('');
               }}
             >
-              全部记录
+              {tr('全部记录')}
             </button>
           )}
         </div>
@@ -849,14 +846,14 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
             <button
               className="button"
               type="button"
-              aria-label={'上一' + label}
+              aria-label={tr('上一{0}', label)}
               onClick={() => setAnchor(moveAnalyticsPeriod(mode, anchor, -1))}
             >
               <ChevronLeft size={17} />
-              上一{label}
+              {tr('上一{0}', label)}
             </button>
             <Field
-              label={mode === 'month' ? '统计月份' : mode === 'week' ? '周报所在日期' : '统计日期'}
+              label={mode === 'month' ? tr('统计月份') : mode === 'week' ? tr('周报所在日期') : tr('统计日期')}
             >
               <input
                 type={mode === 'month' ? 'month' : 'date'}
@@ -872,14 +869,14 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
               className="button"
               type="button"
               disabled={!canNext}
-              aria-label={'下一' + label}
+              aria-label={tr('下一{0}', label)}
               onClick={() => setAnchor(next)}
             >
-              下一{label}
+              {tr('下一{0}', label)}
               <ChevronRight size={17} />
             </button>
             <button className="button" type="button" onClick={() => setAnchor(today)}>
-              {mode === 'day' ? '今天' : mode === 'week' ? '本周' : '本月'}
+              {mode === 'day' ? tr('今天') : mode === 'week' ? tr('本周') : tr('本月')}
             </button>
           </div>
         )}
@@ -891,7 +888,7 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
               applyRange();
             }}
           >
-            <Field label="开始日期">
+            <Field label={tr('开始日期')}>
               <input
                 type="date"
                 required
@@ -900,7 +897,7 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
                 onChange={(event) => setDraftFrom(event.target.value)}
               />
             </Field>
-            <Field label="结束日期">
+            <Field label={tr('结束日期')}>
               <input
                 type="date"
                 required
@@ -911,26 +908,26 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
               />
             </Field>
             <button className="button primary" type="submit">
-              应用日期范围
+              {tr('应用日期范围')}
             </button>
           </form>
         )}
         <div className="analytics-period-note">
           <p className="muted">
-            {allAi ? '当前显示全部 AI 处理记录。' : `按${timeZone}的日期统计。`}
+            {allAi ? tr('当前显示全部 AI 处理记录。') : tr('按{0}的日期统计。', timeZone)}{' '}
             {!allAi &&
               (tab === 'learning' && mode === 'week'
-                ? '每周一至周日；本周与上周相同已过时段比较。'
+                ? tr('每周一至周日；本周与上周相同已过时段比较。')
                 : mode === 'year'
-                  ? '近365天，包含今天。'
+                  ? tr('近365天，包含今天。')
                   : tab === 'ai'
-                    ? 'AI 调用按发起日期归属，当前日期范围截至此刻。'
-                    : '进行中的当前日期范围截至此刻。')}
+                    ? tr('AI 调用按发起日期归属，当前日期范围截至此刻。')
+                    : tr('进行中的当前日期范围截至此刻。'))}
           </p>
           {(mode !== 'week' || allAi) && (
             <button className="button" type="button" onClick={currentWeek}>
               <CalendarDays size={16} />
-              查看本周周报
+              {tr('查看本周周报')}
             </button>
           )}
         </div>
@@ -950,7 +947,7 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
           aria-labelledby="statistics-tab-learning"
         >
           {active.loading ? (
-            <Loading text="正在汇总学习统计…" />
+            <Loading text={tr('正在汇总学习统计…')} />
           ) : active.error ? (
             <ErrorNotice message={active.error} retry={active.refresh} />
           ) : report ? (
@@ -958,18 +955,17 @@ export function AnalyticsPage({ initialTab }: { initialTab?: string }) {
               <div className="analytics-range-label">
                 <h2>
                   {mode === 'week' && weekly.data
-                    ? weekly.data.weekStart + ' — ' + weekly.data.weekEnd + ' 学习周报'
+                    ? weekly.data.weekStart + ' — ' + weekly.data.weekEnd + tr(' 学习周报')
                     : report.range.from + ' — ' + report.range.to}
                 </h2>
                 <span>
-                  {mode === 'week' && weekly.data
-                    ? weekly.data.isCurrentWeek
-                      ? '本周进行中'
-                      : '完整自然周'
-                    : report.range.partial
-                      ? '包含进行中的今天'
-                      : '完整日期范围'}{' '}
-                  · 截至{displayTime(report.range.asOf, timeZone)}
+                  {tr('{0} \u00B7 截至{1}', mode === 'week' && weekly.data
+    ? weekly.data.isCurrentWeek
+        ? tr('本周进行中')
+        : tr('完整自然周')
+    : report.range.partial
+        ? tr('包含进行中的今天')
+        : tr('完整日期范围'), displayTime(report.range.asOf, timeZone))}
                 </span>
               </div>
               <AnalysisBody

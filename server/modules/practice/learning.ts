@@ -127,7 +127,7 @@ function hydrateQuestions(store:Store,resolved:ResolvedContext,candidates:Candid
 /** Export selection reads compact learning identities before any snapshot body. */
 export function contextLearningShareSource(store:Store,input:LearningContext & {kind:'wrong'|'favorite'|'due'}) {
   const resolved=resolveContext(store,input), candidates=contextQuestions(store,resolved)[input.kind];
-  return {title:`${resolved.title} · ${{wrong:'错题集',favorite:'收藏集',due:'待复习'}[input.kind]}`,items:candidates.map(item=>({id:item.id,sourceId:item.sourceId,attemptId:item.attemptId})),paperIds:input.source==='paper'?[input.paperId!]:[],load:()=>hydrateQuestions(store,resolved,candidates,false).map(item=>item.question)};
+  return {title:resolved.title,items:candidates.map(item=>({id:item.id,sourceId:item.sourceId,attemptId:item.attemptId})),paperIds:input.source==='paper'?[input.paperId!]:[],load:()=>hydrateQuestions(store,resolved,candidates,false).map(item=>item.question)};
 }
 
 export function registerContextLearningRoutes(app:FastifyInstance,store:Store) {

@@ -1,3 +1,4 @@
+import { publicationText } from '../../../shared/i18n/publications';
 import { PDFDocument, rgb, type PDFPage } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { unified } from 'unified';
@@ -25,17 +26,7 @@ const ink = rgb(0.15, 0.2, 0.23),
 const shade = rgb(0.95, 0.97, 0.97),
   lineColor = rgb(0.8, 0.85, 0.85);
 
-function nodeText(node: Node): string {
-  if (node.type === 'image') return `[图片：${node.alt || '无文字说明'}]`;
-  if (node.type === 'break') return '\n';
-  if (node.type === 'link') {
-    const label = (node.children || []).map(nodeText).join('');
-    return node.url && node.url !== label ? `${label} (${node.url})` : label;
-  }
-  return node.value ?? (node.children || []).map(nodeText).join('');
-}
-
-/** Selectable Chinese text and managed raster images, with no remote requests. */
+/** Selectable multilingual text and managed raster images, with no remote requests. */
 export async function renderExportPdf(
   document: ExportDocument,
   fontBytes: Uint8Array | ArrayBuffer,
@@ -43,14 +34,28 @@ export async function renderExportPdf(
   resolveImage?: PdfImageResolver,
   resolveFormula?: PdfFormulaResolver,
 ): Promise<Uint8Array> {
+  const t = publicationText(document.locale);
+  function nodeText(node: Node): string {
+    if (node.type === 'image') return t('[图片：{0}]', node.alt || t('无文字说明'));
+    if (node.type === 'break') return '\n';
+    if (node.type === 'link') {
+      const label = (node.children || []).map(nodeText).join('');
+      return node.url && node.url !== label ? `${label} (${node.url})` : label;
+    }
+    return node.value ?? (node.children || []).map(nodeText).join('');
+  }
+
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   // Keep the full TrueType font: fontkit's CJK subset output can map to missing
   // glyphs in standard PDF readers even when text extraction succeeds.
-  const font = await pdf.embedFont(fontBytes, { subset: false });
-  pdf.setTitle(`${document.title} - ${exportModeLabels[document.mode]}`);
-  pdf.setAuthor('认知星图');
-  pdf.setCreator('认知星图 · 离线 PDF 导出');
+  // Noto Sans SC substitutes Latin digits with alternate glyphs via locl.
+  // pdf-lib's ToUnicode table only maps the original glyphs, so keep these
+  // digits searchable and copyable in mixed-language documents.
+  const font = await pdf.embedFont(fontBytes, { subset: false, features: { locl: false } });
+  pdf.setTitle(`${document.title} - ${t(exportModeLabels[document.mode])}`);
+  pdf.setAuthor(t('认知星图'));
+  pdf.setCreator(t('认知星图 · 离线 PDF 导出'));
   const supported = new Set(font.getCharacterSet());
   const clean = (text: string) =>
     Array.from(text.replace(/\t/g, '    ').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''))
@@ -106,14 +111,14 @@ export async function renderExportPdf(
   const newPage = () => {
     page = pdf.addPage([PAGE[0], PAGE[1]]);
     y = PAGE[1] - TOP;
-    page.drawText('认知星图 / PRACTICE', {
+    page.drawText(t('认知星图 / PRACTICE'), {
       x: MARGIN,
       y: PAGE[1] - 32,
       font,
       size: 8,
       color: accent,
     });
-    const mode = exportModeLabels[document.mode];
+    const mode = t(exportModeLabels[document.mode]);
     page.drawText(mode, {
       x: PAGE[0] - MARGIN - font.widthOfTextAtSize(mode, 8),
       y: PAGE[1] - 32,
@@ -176,7 +181,7 @@ export async function renderExportPdf(
       const headers = rows[0]!;
       for (const row of rows.slice(1)) {
         for (let index = 0; index < row.length; index++)
-          paragraph(`${headers[index] || `列 ${index + 1}`}：${row[index]}`, {
+          paragraph(t('{0}：{1}', headers[index] || t('列 {0}', index + 1), row[index]), {
             indent: indent + 8,
             size: 9.5,
           });
@@ -253,7 +258,7 @@ export async function renderExportPdf(
   const renderImage = async (node: Node, indent = 0) => {
     const url = node.url || '';
     let image: Awaited<ReturnType<PDFDocument['embedPng']>> | null = null;
-    let reason = '该图片不是可导出的本地图片';
+    let reason = t('该图片不是可导出的本地图片');
     try {
       if (resolveImage) {
         let request = imageCache.get(url);
@@ -267,13 +272,13 @@ export async function renderExportPdf(
           imageCache.set(url, request);
         }
         image = await request;
-        if (!image) reason = '此格式无法转换为 PNG 或 JPEG';
+        if (!image) reason = t('此格式无法转换为 PNG 或 JPEG');
       }
     } catch {
-      reason = '图片读取或转换失败';
+      reason = t('图片读取或转换失败');
     }
     if (!image) {
-      paragraph(`[图片未嵌入：${node.alt || '无文字说明'}；${reason}]`, {
+      paragraph(t('[图片未嵌入：{0}；{1}]', node.alt || t('无文字说明'), reason), {
         indent,
         color: muted,
         size: 9,
@@ -299,6 +304,7 @@ export async function renderExportPdf(
   };
   const { isMath, containsMath, renderDisplayFormula, renderRichInline, reserveFormulaHeading } =
     createMathPdfRenderer({
+      t,
       pdf,
       font,
       enabled: !!document.mathEnabled,
@@ -403,8 +409,10 @@ export async function renderExportPdf(
               {
                 type: 'paragraph',
                 children: [
-                  ...(headers[index]?.children || [{ type: 'text', value: `列 ${index + 1}` }]),
-                  { type: 'text', value: '：' },
+                  ...(headers[index]?.children || [
+                    { type: 'text', value: t('列 {0}', index + 1) },
+                  ]),
+                  { type: 'text', value: t('：') },
                   ...(cell.children || []),
                 ],
               },

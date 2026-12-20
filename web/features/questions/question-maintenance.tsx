@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 import { FileClock, History, Save, Trash2 } from 'lucide-react';
 import type { Question, QuestionInput } from '../../../shared/models/types';
@@ -141,7 +142,7 @@ export function useQuestionMaintenance(props: Props) {
       setBaseUpdatedAt(result.baseUpdatedAt);
       setSavedDraftSignature(questionDraftSignature(captured.form, captured.sources, reason));
       drafts.refresh();
-      toast(asNew ? '已另存一份编辑草稿' : '编辑草稿已保存，可稍后继续');
+      toast(asNew ? tr('已另存一份编辑草稿') : tr('编辑草稿已保存，可稍后继续'));
     });
   }
 
@@ -149,7 +150,7 @@ export function useQuestionMaintenance(props: Props) {
     if (
       (latest.current.dirty || reason.trim()) &&
       !coveredByDraft &&
-      !confirm('当前编辑尚未保存。载入草稿将替换当前表单；取消后可先保存一份草稿。继续载入？')
+      !confirm(tr('当前编辑尚未保存。载入草稿将替换当前表单；取消后可先保存一份草稿。继续载入？'))
     )
       return;
     const before = currentSignature;
@@ -162,7 +163,7 @@ export function useQuestionMaintenance(props: Props) {
       ]);
       if (!activeNow()) return;
       if (before !== questionDraftSignature(latest.current.form, latest.current.sources, reason))
-        throw Error('读取草稿期间编辑内容已变化，请保留当前内容并重新选择草稿。');
+        throw Error(tr('读取草稿期间编辑内容已变化，请保留当前内容并重新选择草稿。'));
       const value = {
         ...structuredClone(draft.state.form),
         ...(latest.current.questionId ? { id: latest.current.questionId } : {}),
@@ -180,14 +181,14 @@ export function useQuestionMaintenance(props: Props) {
       setDraftChoiceOpen(false);
       toast(
         changed
-          ? '草稿已载入，请先对照当前原题并确认编辑基础'
-          : '已继续此编辑草稿，再保存会覆盖本份草稿',
+          ? tr('草稿已载入，请先对照当前原题并确认编辑基础')
+          : tr('已继续此编辑草稿，再保存会覆盖本份草稿'),
       );
     });
   }
 
   async function removeDraft(draft: QuestionDraftSummary) {
-    if (!confirm('删除这份编辑草稿？已经正式保存的原题不受影响。')) return;
+    if (!confirm(tr('删除这份编辑草稿？已经正式保存的原题不受影响。'))) return;
     await run(async () => {
       await send(`/api/question-drafts/${idPath(draft.id)}`, 'DELETE', {
         expectedUpdatedAt: draft.updatedAt,
@@ -198,12 +199,12 @@ export function useQuestionMaintenance(props: Props) {
         setSavedDraftSignature('');
       }
       drafts.refresh();
-      toast('编辑草稿已删除，当前表单内容仍保留');
+      toast(tr('编辑草稿已删除，当前表单内容仍保留'));
     });
   }
 
   function currentSource() {
-    if (pending && !confirm('放弃当前未保存编辑，重新使用已保存原题？取消后可以先保存草稿。'))
+    if (pending && !confirm(tr('放弃当前未保存编辑，重新使用已保存原题？取消后可以先保存草稿。')))
       return;
     if (disabled) return;
     const value = latest.current.source
@@ -223,21 +224,25 @@ export function useQuestionMaintenance(props: Props) {
   function loadRevision(revision: QuestionRevisionDetail) {
     if (
       disabled ||
-      (pending && !confirm('载入修订会替换当前未保存编辑。取消后可先保存草稿。继续？'))
+      (pending && !confirm(tr('载入修订会替换当前未保存编辑。取消后可先保存草稿。继续？')))
     )
       return;
     const value = questionRevisionForm(revision.content, latest.current.form);
     latest.current.onLoad(value, questionEditorSources(value.sourceRefs));
-    setReason(`基于修订 #${revision.sequence} 调整`);
+    setReason(tr('基于修订 #{0} 调整', revision.sequence));
     setSavedDraftSignature('');
     setHistoryOpen(false);
-    toast('历史内容已载入编辑器，核对后保存才会更新原题');
+    toast(tr('历史内容已载入编辑器，核对后保存才会更新原题'));
   }
 
   async function restoreRevision(revision: QuestionRevisionDetail) {
     if (
       !confirm(
-        `将修订 #${revision.sequence} 恢复并保存为新修订？${pending ? '当前未保存表单将被替换，可取消后先保存草稿。' : ''}已保存的编辑草稿仍保留。`,
+        tr(
+          '将修订 #{0} 恢复并保存为新修订？{1}已保存的编辑草稿仍保留。',
+          revision.sequence,
+          pending ? tr('当前未保存表单将被替换，可取消后先保存草稿。') : '',
+        ),
       )
     )
       return;
@@ -250,7 +255,7 @@ export function useQuestionMaintenance(props: Props) {
         {
           expectedUpdatedAt: latest.current.source?.updatedAt,
           confirmed: true,
-          reason: reason.trim() || `恢复至修订 #${revision.sequence}`,
+          reason: reason.trim() || tr('恢复至修订 #{0}', revision.sequence),
         },
       );
       if (!activeNow()) return;
@@ -261,14 +266,14 @@ export function useQuestionMaintenance(props: Props) {
       setHistoryRefresh((value) => value + 1);
       drafts.refresh();
       latest.current.onRestored(question);
-      toast('已恢复并保存为新修订');
+      toast(tr('已恢复并保存为新修订'));
     });
   }
 
   function saveMetadata() {
-    if (locked.current) throw Error('编辑草稿或修订正在处理，请稍后保存原题。');
+    if (locked.current) throw Error(tr('编辑草稿或修订正在处理，请稍后保存原题。'));
     if (conflict)
-      throw Error('当前编辑基于较早版本，请先对照当前原题并明确确认编辑基础，再保存原题。');
+      throw Error(tr('当前编辑基于较早版本，请先对照当前原题并明确确认编辑基础，再保存原题。'));
     return {
       revisionReason: reason.trim(),
       ...(props.questionId
@@ -313,22 +318,22 @@ export function useQuestionMaintenance(props: Props) {
   const draftLimit = bootstrap.settings?.maxQuestionDrafts ?? 3;
   const draftList =
     drafts.loading || (drafts.dataUrl !== draftUrl && !drafts.error) ? (
-      <Loading text="正在读取编辑草稿…" />
+      <Loading text={tr('正在读取编辑草稿…')} />
     ) : drafts.error ? (
       <ErrorNotice message={drafts.error} retry={drafts.refresh} />
     ) : !drafts.data?.total ? (
-      <p className="muted">暂无编辑草稿。未填完整的题目也可以保存草稿。</p>
+      <p className="muted">{tr('暂无编辑草稿。未填完整的题目也可以保存草稿。')}</p>
     ) : (
       <>
         <div className="question-maintenance-list">
           {drafts.data.items.map((draft) => (
             <article className="question-maintenance-item" key={draft.id}>
               <div>
-                <strong>{draft.title || '未命名题目'}</strong>
+                <strong>{draft.title || tr('未命名题目')}</strong>
                 <small>
                   {localDate(draft.updatedAt)}
-                  {draft.conflict ? ' · 原题已更新' : ''}
-                  {active?.id === draft.id ? ' · 正在编辑' : ''}
+                  {draft.conflict ? tr(' · 原题已更新') : ''}
+                  {active?.id === draft.id ? tr(' · 正在编辑') : ''}
                 </small>
               </div>
               <div className="question-maintenance-actions">
@@ -338,17 +343,17 @@ export function useQuestionMaintenance(props: Props) {
                   disabled={disabled}
                   onClick={() => void loadDraft(draft.id)}
                 >
-                  继续此草稿
+                  {tr('继续此草稿')}
                 </button>
                 <button
                   className="button danger"
                   type="button"
-                  aria-label={`删除编辑草稿 ${draft.id}`}
+                  aria-label={tr('删除编辑草稿 {0}', draft.id)}
                   disabled={disabled}
                   onClick={() => void removeDraft(draft)}
                 >
                   <Trash2 size={15} />
-                  删除
+                  {tr('删除')}
                 </button>
               </div>
             </article>
@@ -363,21 +368,26 @@ export function useQuestionMaintenance(props: Props) {
             setPageSize(size);
             setPage(1);
           }}
-          label="编辑草稿"
+          label={tr('编辑草稿')}
         />
       </>
     );
   const panel = (
-    <section className="question-maintenance card form-stack" aria-label="题目内容维护">
+    <section className="question-maintenance card form-stack" aria-label={tr('题目内容维护')}>
       {draftChoiceOpen && (
         <Modal
-          title="继续新题草稿或新建题目"
+          title={tr('继续新题草稿或新建题目')}
           onClose={() => {
             if (!busy) setDraftChoiceOpen(false);
           }}
         >
           <div className="form-stack">
-            <p>有{drafts.data?.total ?? 0}份未完成的新题草稿。请选择一份继续，或从空白题目开始。</p>
+            <p>
+              {tr(
+                '有{0}份未完成的新题草稿。请选择一份继续，或从空白题目开始。',
+                drafts.data?.total ?? 0,
+              )}
+            </p>
             {error && <ErrorNotice message={error} />}
             {draftList}
             <button
@@ -386,7 +396,7 @@ export function useQuestionMaintenance(props: Props) {
               disabled={disabled}
               onClick={() => setDraftChoiceOpen(false)}
             >
-              新建空白题目
+              {tr('新建空白题目')}
             </button>
           </div>
         </Modal>
@@ -401,7 +411,7 @@ export function useQuestionMaintenance(props: Props) {
             onClick={() => setDraftsOpen(!draftsOpen)}
           >
             <FileClock size={16} />
-            编辑草稿{drafts.data?.total ? `（${drafts.data.total}）` : ''}
+            {tr('编辑草稿{0}', drafts.data?.total ? tr('（{0}）', drafts.data.total) : '')}
           </button>
           {props.questionId && (
             <button
@@ -412,22 +422,26 @@ export function useQuestionMaintenance(props: Props) {
               onClick={() => setHistoryOpen(!historyOpen)}
             >
               <History size={16} />
-              修订历史
+              {tr('修订历史')}
             </button>
           )}
         </div>
-        <span className="muted">编辑草稿需点击保存，每题最多保留最近{draftLimit}份。</span>
+        <span className="muted">
+          {tr('编辑草稿需点击保存，每题最多保留最近{0}份。', draftLimit)}
+        </span>
       </div>
       {error && <ErrorNotice message={error} />}
       {active && (
         <div className={`notice ${conflict ? 'error' : 'info'} question-draft-state`}>
           <div>
-            <strong>{conflict ? '原题已在草稿保存后更新' : '正在继续编辑草稿'}</strong>
+            <strong>{conflict ? tr('原题已在草稿保存后更新') : tr('正在继续编辑草稿')}</strong>
             <p>
-              {coveredByDraft
-                ? '当前编辑已保存为草稿，可安全离开；尚未更新正式原题。'
-                : '当前还有未存入草稿的编辑。'}{' '}
-              保存草稿将覆盖本份，另存可创建新份。
+              {tr(
+                '{0} 保存草稿将覆盖本份，另存可创建新份。',
+                coveredByDraft
+                  ? tr('当前编辑已保存为草稿，可安全离开；尚未更新正式原题。')
+                  : tr('当前还有未存入草稿的编辑。'),
+              )}
             </p>
           </div>
           <button
@@ -436,22 +450,24 @@ export function useQuestionMaintenance(props: Props) {
             disabled={disabled}
             onClick={() => void saveDraft(true)}
           >
-            另存一份草稿
+            {tr('另存一份草稿')}
           </button>
         </div>
       )}
       {!active && !!drafts.data?.total && !draftsOpen && (
         <div className="question-draft-offer">
-          <span>有{drafts.data.total}份编辑草稿，可选择继续。</span>
+          <span>{tr('有{0}份编辑草稿，可选择继续。', drafts.data.total)}</span>
           <button type="button" className="text-button" onClick={() => setDraftsOpen(true)}>
-            查看草稿
+            {tr('查看草稿')}
           </button>
         </div>
       )}
       {conflict && (
-        <div className="question-draft-conflict form-stack" aria-label="草稿版本冲突">
+        <div className="question-draft-conflict form-stack" aria-label={tr('草稿版本冲突')}>
           <p>
-            当前编辑内容已保留。保存原题前，请对照当前已保存内容；也可以继续保存草稿或重新使用当前原题。
+            {tr(
+              '当前编辑内容已保留。保存原题前，请对照当前已保存内容；也可以继续保存草稿或重新使用当前原题。',
+            )}
           </p>
           <div className="question-maintenance-actions">
             <button
@@ -460,10 +476,10 @@ export function useQuestionMaintenance(props: Props) {
               disabled={disabled}
               onClick={() => setConflictOpen(!conflictOpen)}
             >
-              {conflictOpen ? '收起版本对照' : '对照当前原题'}
+              {conflictOpen ? tr('收起版本对照') : tr('对照当前原题')}
             </button>
             <button className="button" type="button" disabled={disabled} onClick={currentSource}>
-              重新使用当前原题
+              {tr('重新使用当前原题')}
             </button>
           </div>
           {conflictOpen && (
@@ -474,13 +490,13 @@ export function useQuestionMaintenance(props: Props) {
                     <summary>{questionRevisionFieldLabel(item.field)}</summary>
                     <div className="question-revision-diff">
                       <div>
-                        <span>当前编辑草稿</span>
+                        <span>{tr('当前编辑草稿')}</span>
                         <pre>
                           {questionRevisionFieldText(item.field, item.before).slice(0, 12000)}
                         </pre>
                       </div>
                       <div>
-                        <span>当前已保存原题</span>
+                        <span>{tr('当前已保存原题')}</span>
                         <pre>
                           {questionRevisionFieldText(item.field, item.after).slice(0, 12000)}
                         </pre>
@@ -489,8 +505,8 @@ export function useQuestionMaintenance(props: Props) {
                   </details>
                 ))}
                 <details>
-                  <summary>参考来源原始编辑文本</summary>
-                  <pre>{props.sources || '空'}</pre>
+                  <summary>{tr('参考来源原始编辑文本')}</summary>
+                  <pre>{props.sources || tr('空')}</pre>
                 </details>
               </div>
               <button
@@ -500,7 +516,7 @@ export function useQuestionMaintenance(props: Props) {
                 onClick={() => {
                   if (
                     confirm(
-                      '已核对版本差异，确认以当前原题版本为基础继续编辑？现有表单内容将保留。',
+                      tr('已核对版本差异，确认以当前原题版本为基础继续编辑？现有表单内容将保留。'),
                     )
                   ) {
                     setBaseUpdatedAt(version);
@@ -509,19 +525,19 @@ export function useQuestionMaintenance(props: Props) {
                   }
                 }}
               >
-                已核对，以当前原题为基础
+                {tr('已核对，以当前原题为基础')}
               </button>
             </>
           )}
         </div>
       )}
       {draftsOpen && (
-        <div className="question-drafts-manager form-stack" aria-label="题目编辑草稿列表">
+        <div className="question-drafts-manager form-stack" aria-label={tr('题目编辑草稿列表')}>
           <div className="question-maintenance-heading">
-            <h2>编辑草稿</h2>
+            <h2>{tr('编辑草稿')}</h2>
             {active && (
               <button type="button" className="button" disabled={disabled} onClick={currentSource}>
-                {props.questionId ? '从当前原题继续' : '重新开始编辑'}
+                {props.questionId ? tr('从当前原题继续') : tr('重新开始编辑')}
               </button>
             )}
           </div>
@@ -529,14 +545,17 @@ export function useQuestionMaintenance(props: Props) {
         </div>
       )}
       <details className="question-revision-reason">
-        <summary>修改原因（可选）{reason.trim() ? ' · 已填写' : ''}</summary>
-        <Field label="本次修改原因" hint="与编辑草稿或本次修订一起保存，用于之后核对变更。">
+        <summary>{tr('修改原因（可选）{0}', reason.trim() ? tr(' · 已填写') : '')}</summary>
+        <Field
+          label={tr('本次修改原因')}
+          hint={tr('与编辑草稿或本次修订一起保存，用于之后核对变更。')}
+        >
           <input
             value={reason}
             maxLength={1000}
             disabled={disabled}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="例如：修正参考答案，补全判题条件"
+            placeholder={tr('例如：修正参考答案，补全判题条件')}
           />
         </Field>
       </details>
@@ -555,7 +574,7 @@ export function useQuestionMaintenance(props: Props) {
   const draftButton = (
     <button type="button" className="button" disabled={disabled} onClick={() => void saveDraft()}>
       <Save size={16} />
-      保存编辑草稿
+      {tr('保存编辑草稿')}
     </button>
   );
   return {

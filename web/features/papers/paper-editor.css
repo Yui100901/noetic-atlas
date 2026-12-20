@@ -1,3 +1,6 @@
+html[lang='en'] .paper-meta-form > .form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 248px), 1fr));
+}
 .selection-basket > .pagination {flex-wrap:wrap;gap:10px;margin-top:18px; }
 .selection-basket > .pagination > div {display:flex;flex-wrap:wrap;gap:7px; }
 .selection-basket > .pagination .page-size-label {flex-wrap:wrap; }

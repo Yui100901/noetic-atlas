@@ -24,6 +24,8 @@ export type AiTelemetryEvent =
     }
   | { type: 'provider_end'; ok: boolean; code?: string };
 export interface AiExecutionContext {
+  /** Snapshot at task start, including background work. */
+  locale?: import('../models/settings.js').Locale;
   /** Actual model used by the most recent provider attempt in this operation. */
   readonly activeModel?: string;
   emit(event: AiProgressUpdate): void;

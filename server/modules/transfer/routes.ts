@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { getSettings } from '../settings/service.js';
 import type { Store } from '../../core/store.js';
 import { fail, parse } from '../../core/validation.js';
 import { importData, exportData } from './migration.js';
@@ -17,7 +18,7 @@ export function registerTransferRoutes(app: FastifyInstance, store: Store) {
         fail(422, 'MIGRATION_PACKAGE_LIMIT', '数据库超过迁移包容量上限，请选 SQLite 数据库格式或缩小领域范围。');
       const bytes = await buildDataPackage({
         kind: 'sqlite-backup',
-        title: '认知星图数据迁移',
+        title: getSettings(store).locale === 'en' ? 'Noetic Atlas database migration' : '认知星图数据迁移',
         payloads: [],
         files: [
           { path: 'database/migration.sqlite', bytes: exported.bytes, mediaType: 'application/vnd.sqlite3' },

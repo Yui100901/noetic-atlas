@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Star } from 'lucide-react';
 import type { Question } from '../../../shared/models/types';
@@ -33,7 +34,11 @@ export function QuestionRow({
         {selectable && (
           <input
             className="question-checkbox"
-            aria-label={`选择 ${question.id}${question.status !== 'published' ? '（未发布，不可用于组卷）' : ''}`}
+            aria-label={tr(
+              '选择 {0}{1}',
+              question.id,
+              question.status !== 'published' ? tr('（未发布，不可用于组卷）') : '',
+            )}
             type="checkbox"
             checked={checked}
             disabled={question.status !== 'published'}
@@ -46,11 +51,11 @@ export function QuestionRow({
           {question.status !== 'published' && (
             <span className="badge status-muted">
               {question.status === 'pending'
-                ? '待审核'
+                ? tr('待审核')
                 : question.status === 'draft'
-                  ? '草稿'
-                  : '已归档'}
-              {selectable ? ' · 不可用于组卷' : ''}
+                  ? tr('草稿')
+                  : tr('已归档')}
+              {selectable ? tr(' · 不可用于组卷') : ''}
             </span>
           )}
           {selectable ? (
@@ -75,21 +80,23 @@ export function QuestionRow({
           )}
           {question.type === 'group' ? (
             <span className="mastery-mini">
-              小题已自评{' '}
-              {question.partStudies?.filter((state) => state.mastery != null).length || 0}/
-              {question.parts?.length || 0}
+              {tr(
+                '小题已自评 {0}/{1}',
+                question.partStudies?.filter((state) => state.mastery != null).length || 0,
+                question.parts?.length || 0,
+              )}
             </span>
           ) : (
             question.study?.mastery !== null &&
             question.study?.mastery !== undefined && (
-              <span className="mastery-mini">掌握 {question.study.mastery}/3</span>
+              <span className="mastery-mini">{tr('掌握 {0}/3', question.study.mastery)}</span>
             )
           )}
           {selectable ? (
             <button
               type="button"
               className="icon-link"
-              aria-label={`${expanded ? '收起' : '展开'} ${question.title}`}
+              aria-label={`${expanded ? tr('收起') : tr('展开')} ${question.title}`}
               aria-expanded={expanded}
               onClick={() => setExpanded((value) => !value)}
             >
@@ -99,7 +106,7 @@ export function QuestionRow({
             <a
               className="icon-link"
               href={libraryQuestionHref(question.id, returnTo)}
-              aria-label={`查看 ${question.title}`}
+              aria-label={tr('查看 {0}', question.title)}
             >
               <ChevronRight size={18} />
             </a>

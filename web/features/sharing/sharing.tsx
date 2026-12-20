@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { lazy, Suspense } from 'react';
 import { PageHeader, Loading } from '../../shared/ui/components';
 import { DataPackageImport } from '../../shared/ui/data-package-import';
@@ -17,11 +18,11 @@ const PaperSharing = lazy(() =>
   import('./paper-sharing').then((module) => ({ default: module.PaperSharing })),
 );
 const importTabs = [
-  { id: 'package', label: '数据包导入' },
-  { id: 'export', label: '按领域分享' },
-  { id: 'papers', label: '题集分享' },
-  { id: 'template', label: '模板与批量新增' },
-  { id: 'import', label: 'AI整理题目' },
+  { id: 'package', get label() { return tr('数据包导入'); } },
+  { id: 'export', get label() { return tr('按领域分享'); } },
+  { id: 'papers', get label() { return tr('题集分享'); } },
+  { id: 'template', get label() { return tr('模板与批量新增'); } },
+  { id: 'import', get label() { return tr('AI整理题目'); } },
 ] as const;
 
 export { ShareButton } from './share-button';
@@ -49,15 +50,15 @@ function SharingContent({ initialTab }: { initialTab: string }) {
     <div className={tab === 'import' ? 'ai-workspace-import' : undefined}>
       <PageHeader
         eyebrow="SHARE & IMPORT"
-        title="接收内容，整理成自己的知识。"
-        description="数据包直接导入；原始文件可用 AI 整理并按需分批出题，核对后再入库。"
+        title={tr('接收内容，整理成自己的知识。')}
+        description={tr('数据包直接导入；原始文件可用 AI 整理并按需分批出题，核对后再入库。')}
         actions={
           <a className="button" href="#/questions/review">
-            查看待审核题目
+            {tr('查看待审核题目')}
           </a>
         }
       />
-      <nav className="section-tabs sharing-import-tabs" aria-label="内容导入方式">
+      <nav className="section-tabs sharing-import-tabs" aria-label={tr('内容导入方式')}>
         {importTabs.map((item) => (
           <button
             type="button"
@@ -72,30 +73,28 @@ function SharingContent({ initialTab }: { initialTab: string }) {
       </nav>
       {tab === 'package' ? (
         <div className="ui-stack">
-          <DataPackageImport purpose="content" title="导入内容数据包" />
+          <DataPackageImport purpose="content" title={tr('导入内容数据包')} />
           <details className="card help-disclosure">
-            <summary>选择哪种导入方式？</summary>
+            <summary>{tr('选择哪种导入方式？')}</summary>
             <p>
-              已有认知星图 ZIP：在此整包校验、查重并确认。未经整理的题目文件或教材：切到 AI
-              整理题目。自己编写的批量题目：使用模板与批量新增。
+              {tr('已有认知星图 ZIP：在此整包校验、查重并确认。未经整理的题目文件或教材：切到 AI 整理题目。自己编写的批量题目：使用模板与批量新增。')}
             </p>
             <p>
-              新增内容仍需审核；可信备份合并保留原状态。SQLite整体或领域迁移与完整恢复位于系统配置。内容分享不包含学习记录。
+              {tr('新增内容仍需审核；可信备份合并保留原状态。SQLite整体或领域迁移与完整恢复位于系统配置。内容分享不包含学习记录。')}
             </p>
             <p>
-              数据包的清单、文件与校验规则见{' '}
+              {tr('数据包的清单、文件与校验规则见')}{' '}
               <a href={`#/help?${new URLSearchParams({ doc: 'docs/数据包格式.md' })}`}>
-                数据包格式与导入说明
-              </a>{' '}
-              。
+                {tr('数据包格式与导入说明')}
+              </a>{tr('。')}
             </p>
             <a className="button" href="#/settings?tab=backup">
-              SQLite 迁移与恢复
+              {tr('SQLite 迁移与恢复')}
             </a>
           </details>
         </div>
       ) : (
-        <Suspense fallback={<Loading text="正在加载内容整理工具…" />}>
+        <Suspense fallback={<Loading text={tr('正在加载内容整理工具…')} />}>
           {tab === 'export' ? (
             <DomainExport />
           ) : tab === 'papers' ? (

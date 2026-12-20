@@ -1,3 +1,4 @@
+import { systemText, tr } from '../i18n/locale';
 import { useState, useEffect, useRef } from 'react';
 import { copyText } from '../lib/clipboard';
 import { Copy, Check } from 'lucide-react';
@@ -32,22 +33,22 @@ export function Formula({ source, display = false }: { source: string; display?:
         ) : (
           <span className="formula-error" role="note">
             <code>{source}</code>
-            <span>公式未能排版：{result.message}</span>
+            <span>{tr('公式未能排版：{0}', systemText(result.message))}</span>
           </span>
         )}
       </span>
       <button
         type="button"
         className="formula-copy"
-        title="复制LaTeX源码"
-        aria-label="复制公式源码"
+        title={tr('复制LaTeX源码')}
+        aria-label={tr('复制公式源码')}
         onClick={() => void copy()}
       >
         {copied ? <Check size={13} /> : <Copy size={13} />}
       </button>
       {copyError && (
         <span className="formula-copy-error" role="status">
-          复制不可用，可从编辑模式复制源码
+          {tr('复制不可用，可从编辑模式复制源码')}
         </span>
       )}
     </>

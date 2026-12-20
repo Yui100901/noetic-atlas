@@ -181,7 +181,7 @@ export async function recommendPaper(store:Store,settings:PrivateAiSettings,inpu
   const questionVersions=Object.fromEntries(selected.map(item=>[item.questionId,candidateVersions[item.questionId]!]));
   const coverage = input.coverage?.rules.length ? paperCoverageReport(selected.map(item=>seen.get(item.questionId)!),input.coverage,taxonomy,pool) : undefined;
   if(coverage?.requirements.enforcement==='required'&&!coverage.satisfied)fail(502,'AI_PAPER_COVERAGE_NOT_MET','推荐题目未满足覆盖要求，未生成题集',{coverage});
-  const metadata = paperMetadataForCount({title,description},selected.length,{providerBatch:true});
+  const metadata = paperMetadataForCount({title,description},selected.length,{providerBatch:true,locale:execution?.locale});
   const output:AiPaperPlanResult={title:metadata.title,description:metadata.description,items:selected,requestedCount,candidateCount:pool.length,candidates:reviewedCandidates.map(({id,title,type,difficulty,categoryIds,tagIds})=>({id,title,type,difficulty,categoryIds,tagIds})),...(coverage?{coverage}:{}),retrieval:{availableCount,matchedCount:pool.length,reviewedCount:reviewed.size,batches,interpreted,summary:intent.summary||'根据本次提示词与可选手动范围推荐'}};
   const warnings=[...(coverage&&!coverage.satisfied?['部分建议覆盖目标未达到，请查看客观覆盖摘要；建议模式允许继续调整和保存。']:[]),...(metadata.adjusted?['模型说明使用了单批数量或单批语义，已按实际全卷题量生成说明；请核对全卷预览。']:[]),'本次仅推荐已有题目，未发送参考答案、学习记录或图片。保存前可调整题目和分值。',...(pool.length>reviewed.size?[`已从${pool.length}道匹配题中检索并比较${reviewed.size}道候选；没有将全库正文一次性发送给模型。`]:[]),...(batches>1?[`本次分${batches}批生成，已校验跨批题号不重复。`]:[])];
   return {output,context:{questionVersions,candidateVersions,sourceByItem:{}},warnings};

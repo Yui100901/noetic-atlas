@@ -1,3 +1,4 @@
+import { systemText, locale, tr } from '../i18n/locale';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, CopyCheck, SearchCheck } from 'lucide-react';
 import type {
@@ -7,7 +8,7 @@ import type {
   ImportDedupPreview,
 } from '../../../shared/models/import-dedup';
 import type { QuestionInput } from '../../../shared/models/types';
-import { typeLabels } from '../../../shared/models/types';
+import { typeLabels } from '../i18n/labels';
 import {
   questionRevisionContent,
   questionRevisionDifferences,
@@ -27,7 +28,17 @@ import {
 } from '../../features/questions/question-maintenance-state';
 import './import-dedup-review.css';
 
-const actionLabels = { replace: '采用导入内容覆盖', keep: '保留原题', both: '保留两者' };
+const actionLabels = {
+  get replace() {
+    return tr('采用导入内容覆盖');
+  },
+  get keep() {
+    return tr('保留原题');
+  },
+  get both() {
+    return tr('保留两者');
+  },
+};
 type IncomingReader = (index: number, signal?: AbortSignal) => Promise<QuestionInput>;
 
 function ImportComparison({
@@ -66,7 +77,7 @@ function ImportComparison({
     return () => controller.abort();
   }, [item.index, candidate?.id, readIncoming]);
   if (error) return <ErrorNotice message={error} />;
-  if (!detail) return <Loading text="正在加载题目差异…" />;
+  if (!detail) return <Loading text={tr('正在加载题目差异…')} />;
   const differences = detail.existing
     ? questionRevisionDifferences(
         questionRevisionContent(detail.existing),
@@ -77,25 +88,25 @@ function ImportComparison({
     <div className="import-comparison">
       {detail.existing && (
         <details className="import-field-differences" open>
-          <summary>字段差异（{differences.length}项）</summary>
+          <summary>{tr('字段差异（{0}项）', differences.length)}</summary>
           {differences.length ? (
             differences.map((diff) => (
               <details key={diff.field}>
                 <summary>{questionRevisionFieldLabel(diff.field)}</summary>
                 <div className="import-compare-grid">
                   <div>
-                    <strong>原题</strong>
-                    <pre>{questionRevisionFieldText(diff.field, diff.before) || '空'}</pre>
+                    <strong>{tr('原题')}</strong>
+                    <pre>{questionRevisionFieldText(diff.field, diff.before) || tr('空')}</pre>
                   </div>
                   <div>
-                    <strong>导入题</strong>
-                    <pre>{questionRevisionFieldText(diff.field, diff.after) || '空'}</pre>
+                    <strong>{tr('导入题')}</strong>
+                    <pre>{questionRevisionFieldText(diff.field, diff.after) || tr('空')}</pre>
                   </div>
                 </div>
               </details>
             ))
           ) : (
-            <p className="muted">题目内容一致，请结合来源和结构核对。</p>
+            <p className="muted">{tr('题目内容一致，请结合来源和结构核对。')}</p>
           )}
         </details>
       )}
@@ -103,14 +114,14 @@ function ImportComparison({
         {detail.existing && (
           <section className="import-compare-pane">
             <h4>
-              {candidate?.incomingIndex !== undefined ? '本批另一题' : '原题'} ·{' '}
+              {candidate?.incomingIndex !== undefined ? tr('本批另一题') : tr('原题')} ·{' '}
               {detail.existing.title}
             </h4>
             <QuestionContentPreview question={detail.existing} />
           </section>
         )}
         <section className="import-compare-pane">
-          <h4>导入题 · {detail.incoming.title}</h4>
+          <h4>{tr('导入题 · {0}', detail.incoming.title)}</h4>
           <QuestionContentPreview question={detail.incoming} />
         </section>
       </div>
@@ -169,17 +180,20 @@ export function ImportDedupReview({
   );
   const paging = usePagination(items, `${preview.fingerprint}:${kind}:${onlyPending}:${search}`);
   return (
-    <section className="import-dedup-review form-stack" aria-label="导入查重结果">
+    <section className="import-dedup-review form-stack" aria-label={tr('导入查重结果')}>
       <header className="import-dedup-heading">
         <SearchCheck size={21} />
         <div>
-          <h3>题目查重</h3>
+          <h3>{tr('题目查重')}</h3>
           <p className="muted">
-            共{preview.total.toLocaleString()}题；完全重复自动复用，相似题由你决定。
+            {tr(
+              '共{0}题；完全重复自动复用，相似题由你决定。',
+              preview.total.toLocaleString(locale()),
+            )}
           </p>
         </div>
       </header>
-      <div className="import-dedup-tabs" role="tablist" aria-label="查重结果分类">
+      <div className="import-dedup-tabs" role="tablist" aria-label={tr('查重结果分类')}>
         {(['similar', 'exact', 'new'] as const).map((value) => (
           <button
             type="button"
@@ -192,21 +206,23 @@ export function ImportDedupReview({
               setExpanded('');
             }}
           >
-            {{ similar: '相似待核对', exact: '完全重复', new: '新增题目' }[value]}
-            <span>{preview.counts[value].toLocaleString()}</span>
+            {{ similar: tr('相似待核对'), exact: tr('完全重复'), new: tr('新增题目') }[value]}
+            <span>{preview.counts[value].toLocaleString(locale())}</span>
           </button>
         ))}
       </div>
       {preview.counts.similar > 0 && (
         <p className={`notice ${pending.length ? 'warning' : 'success'}`} role="status">
-          {pending.length
-            ? `还有${pending.length}道相似题未选择处理方式。`
-            : '相似题已全部选择处理方式。'}
-          覆盖保留原题号、学习情况及旧答卷，并保存内容修订。
+          {tr(
+            '{0}覆盖保留原题号、学习情况及旧答卷，并保存内容修订。',
+            pending.length
+              ? tr('还有{0}道相似题未选择处理方式。', pending.length)
+              : tr('相似题已全部选择处理方式。'),
+          )}
         </p>
       )}
       <div className="import-dedup-toolbar">
-        <SearchBox value={search} onChange={setSearch} placeholder="搜索本次导入题目" />
+        <SearchBox value={search} onChange={setSearch} placeholder={tr('搜索本次导入题目')} />
         {kind === 'similar' && (
           <label className="check-row">
             <input
@@ -214,7 +230,7 @@ export function ImportDedupReview({
               checked={onlyPending}
               onChange={(event) => setOnlyPending(event.target.checked)}
             />
-            只看未处理
+            {tr('只看未处理')}
           </label>
         )}
       </div>
@@ -226,7 +242,7 @@ export function ImportDedupReview({
             disabled={disabled}
             onClick={() => onChange(bulkImportDecision(preview, decisions, 'both'))}
           >
-            未处理项全部保留两者
+            {tr('未处理项全部保留两者')}
           </button>
           <button
             type="button"
@@ -243,13 +259,15 @@ export function ImportDedupReview({
               )
             }
           >
-            本页未处理项保留最相近原题
+            {tr('本页未处理项保留最相近原题')}
           </button>
         </div>
       )}
       {kind === 'exact' && (
         <p className="muted">
-          完全重复只保留一个对象，题集和题目链接将引用保留题号；原题的审核、归档和学习状态保持。
+          {tr(
+            '完全重复只保留一个对象，题集和题目链接将引用保留题号；原题的审核、归档和学习状态保持。',
+          )}
         </p>
       )}
       {paging.items.length ? (
@@ -264,19 +282,21 @@ export function ImportDedupReview({
                 <div className="import-dedup-row">
                   <div>
                     <span className="muted">
-                      第{item.index + 1}题 · {typeLabels[item.type]}
+                      {tr('第{0}题 · {1}', item.index + 1, typeLabels[item.type])}
                     </span>
                     <h4>{item.title}</h4>
                     {item.kind === 'exact' && (
                       <p className="muted">
                         <CopyCheck size={14} />
                         {item.duplicateOf
-                          ? '与本批另一题完全重复'
-                          : `复用题号：${item.targetId || '已有题目'}`}
+                          ? tr('与本批另一题完全重复')
+                          : tr('复用题号：{0}', item.targetId || tr('已有题目'))}
                       </p>
                     )}
                     {decision && (
-                      <span className="badge">已选：{actionLabels[decision.action]}</span>
+                      <span className="badge">
+                        {tr('已选：{0}', actionLabels[decision.action])}
+                      </span>
                     )}
                   </div>
                   <button
@@ -285,14 +305,14 @@ export function ImportDedupReview({
                     aria-expanded={open}
                     onClick={() => setExpanded(open ? '' : item.key)}
                   >
-                    {open ? '收起' : item.kind === 'similar' ? '查看差异' : '查看题目'}
+                    {open ? tr('收起') : item.kind === 'similar' ? tr('查看差异') : tr('查看题目')}
                     {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </button>
                 </div>
                 {item.kind === 'similar' && (
                   <div className="import-dedup-choices">
                     <label>
-                      对比对象
+                      {tr('对比对象')}
                       <select
                         disabled={disabled}
                         value={selectedId || ''}
@@ -305,14 +325,14 @@ export function ImportDedupReview({
                         {item.candidates.map((value) => (
                           <option key={value.id} value={value.id}>
                             {value.incomingIndex !== undefined
-                              ? `本批第${value.incomingIndex + 1}题`
+                              ? tr('本批第{0}题', value.incomingIndex + 1)
                               : value.id}{' '}
                             · {value.title}
                           </option>
                         ))}
                       </select>
                     </label>
-                    {candidate && <p className="muted">{candidate.reason}</p>}
+                    {candidate && <p className="muted">{systemText(candidate.reason)}</p>}
                     <div className="action-row">
                       {(['keep', 'both', 'replace'] as const).map((action) => (
                         <button
@@ -335,7 +355,7 @@ export function ImportDedupReview({
                           disabled={disabled}
                           onClick={() => onChange(selectImportDecision(decisions, item, null))}
                         >
-                          撤回选择
+                          {tr('撤回选择')}
                         </button>
                       )}
                     </div>
@@ -354,18 +374,23 @@ export function ImportDedupReview({
           })}
         </div>
       ) : (
-        <p className="muted">没有符合条件的题目。</p>
+        <p className="muted">{tr('没有符合条件的题目。')}</p>
       )}
-      <Pagination {...paging} label="导入查重题目" />
+      <Pagination {...paging} label={tr('导入查重题目')} />
       <details className="import-dedup-scope">
-        <summary>查重范围与处理说明</summary>
+        <summary>{tr('查重范围与处理说明')}</summary>
         <p>
-          完全重复按学习内容比较，ID、时间和分类来源差异不单独产生一张新题；答案、判题要求或结构不同会留给你核对。近似匹配提供有限候选，不代表覆盖所有语义近似题。
+          {tr(
+            '完全重复按学习内容比较，ID、时间和分类来源差异不单独产生一张新题；答案、判题要求或结构不同会留给你核对。近似匹配提供有限候选，不代表覆盖所有语义近似题。',
+          )}
         </p>
         <p>
-          已检查索引{preview.metrics.indexed.toLocaleString()}项，详细比较
-          {preview.metrics.compared.toLocaleString()}次；每题近似候选上限
-          {preview.metrics.candidateLimit}。新增题进入待审核，覆盖操作须由你明确选择。
+          {tr(
+            '已检查索引{0}项，详细比较{1}次；每题近似候选上限{2}。新增题进入待审核，覆盖操作须由你明确选择。',
+            preview.metrics.indexed.toLocaleString(locale()),
+            preview.metrics.compared.toLocaleString(locale()),
+            preview.metrics.candidateLimit,
+          )}
         </p>
       </details>
     </section>

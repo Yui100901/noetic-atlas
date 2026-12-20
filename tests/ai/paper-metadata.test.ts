@@ -30,6 +30,23 @@ test('selected question changes update only explicit count phrases in preview me
   assert.equal(result.description, '包含175道题目；参考第50章。');
 });
 
+test('English study set counts agree with the selection without changing subset sizes or levels', () => {
+  const one = paperMetadataForCount(
+    { title: 'N1 review (10 questions)', description: '10 questions from chapter 3.' },
+    1,
+    { previousCount: 10, locale: 'en' },
+  );
+  assert.equal(one.title, 'N1 review (1 question)');
+  assert.equal(one.description, '1 question from chapter 3.');
+  const many = paperMetadataForCount(
+    { title: '1 Question', description: '1 question from 20 questions.' },
+    8,
+    { previousCount: 1, locale: 'en' },
+  );
+  assert.equal(many.title, '8 Questions');
+  assert.equal(many.description, '8 questions from 20 questions.');
+});
+
 test('changing a selection total preserves a different subset count in the description', () => {
   const result = paperMetadataForCount(
     { title: '共200题（其中50题阶段复习）', description: '本题集200题，其中50题用于阶段复习。' },

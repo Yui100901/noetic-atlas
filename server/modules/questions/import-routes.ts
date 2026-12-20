@@ -10,6 +10,7 @@ import { importDedupOptionsSchema } from '../question-imports/schema.js';
 import { previewQuestionImport } from '../question-imports/service.js';
 import { readOnlyOperation } from '../../http/operation.js';
 import { importNewQuestionData, normalizeNewQuestion } from './import-export.js';
+import { getSettings } from '../settings/service.js';
 import { questionImportTemplate } from './import-template.js';
 
 export function registerQuestionImportRoutes(app: FastifyInstance, store: Store) {
@@ -26,7 +27,7 @@ export function registerQuestionImportRoutes(app: FastifyInstance, store: Store)
   app.get('/api/questions/import-template', async (_request, reply) =>
     reply
       .header('Content-Disposition', 'attachment; filename="new-questions-template.json"')
-      .send(questionImportTemplate()),
+      .send(questionImportTemplate(getSettings(store).locale)),
   );
   app.post('/api/questions/bulk-import', async (request, reply) => {
     const { data, dedup } = parse(

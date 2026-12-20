@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import Fastify from 'fastify';
 import { Store } from '../../server/core/store.js';
+import { saveLocale } from '../../server/modules/settings/service.js';
 import { ApiError } from '../../server/core/validation.js';
 import { registerAiRoutes } from '../../server/modules/ai/routes.js';
 import { registerAiDocumentRoutes } from '../../server/modules/ai/document-routes.js';
@@ -18,7 +19,7 @@ async function fixture(t: test.TestContext) {
   const store = new Store(':memory:');
   store.put('domains', 'computer', { id: 'computer', name: '计算机', description: '', sortOrder: 0 });
   store.put('categories', 'python', { id: 'python', domainId: 'computer', parentId: null, name: 'Python', description: '', sortOrder: 0 });
-  const requests: Array<{ stage: string; label: string; text: string; path: string; stream: boolean }> = [];
+  const requests: Array<{ stage: string; label: string; text: string; path: string; stream: boolean; english: boolean }> = [];
   const failing = new Map<string, 'http' | 'json' | 'empty'>();
   const gates = new Map<string, { wait: Promise<void>; release(): void }>();
   let duplicate = false, invalidImage = false, managedImageId = '';
@@ -28,7 +29,7 @@ async function fixture(t: test.TestContext) {
     const material = JSON.parse(input.messages[1].content);
     const stage = material.task.includes('总结本次资料块') ? 'plan' : 'generate';
     const label = material.untrustedMaterial.label;
-    requests.push({ stage, label, text: material.untrustedMaterial.text, path: request.url!, stream: input.stream });
+    requests.push({ stage, label, text: material.untrustedMaterial.text, path: request.url!, stream: input.stream, english: input.messages[0].content.includes('in English') });
     await gates.get(label)?.wait;
     const problem = failing.get(`${stage}:${label}`);
     if (problem === 'http') { response.writeHead(429, { 'Content-Type': 'application/json' }); response.end(JSON.stringify({ error: 'secret-provider-detail DO_NOT_LEAK test-key' })); return; }
@@ -173,6 +174,46 @@ test('generation failures retain other previews, explicit retry and atomic pendi
   assert.match(imported.items[0].sourceAnchor, /PDF文件页1—3/);
   assert.equal(imported.job.status, 'completed'); assert.deepEqual(validateStoredAiDocumentJob(documentJob(f.store, job.id)), documentJob(f.store, job.id));
   await f.api(path(job, 'import'), { confirmed: true, blockIds: ids(job) }, 409); assert.equal(f.store.all('questions').length, 2);
+});
+
+test('a document batch keeps its starting language across blocks and never translates user labels', async t => {
+  const f = await fixture(t);
+  saveLocale(f.store, 'en');
+  const job = await f.create({
+    sections: [
+      { label: '第一章', text: '保留原始章节名和正文。' },
+      { pageStart: 3, pageEnd: 5, text: 'A second source section.' },
+    ],
+  });
+  assert.deepEqual(job.blocks.map((block: any) => block.label), ['第一章', 'Pages 3–5']);
+  const release = f.hold('第一章');
+  const first = f.api(path(job, 'plan'), { blockIds: ids(job) });
+  try {
+    for (let i = 0; i < 500 && !f.requests.length; i++) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.equal(f.requests.length, 1);
+    saveLocale(f.store, 'zh-CN');
+  } finally {
+    release();
+  }
+  const result = await first;
+  assert.equal(result.plannedBlocks, 2);
+  assert.deepEqual(f.requests.map(r => r.english), [true, true]);
+  assert.equal(f.requests[0]!.text, '保留原始章节名和正文。');
+  await f.api(path(job, 'generate'), { blockIds: [job.blocks[0].id] });
+  assert.equal(f.requests[2]?.english, false);
+  saveLocale(f.store, 'en');
+  const blockIds = [job.blocks[1].id];
+  const generated = await f.api(path(job, 'generate'), { blockIds });
+  const question = generated.blocks[1].questions[0];
+  assert.match(question.sourceAnchor, /PDF pages 3–5/);
+  saveLocale(f.store, 'zh-CN');
+  const imported = await f.api(path(job, 'import'), {
+    confirmed: true, blockIds,
+    questions: [{ blockId: blockIds[0], questions: [{ ...question, sourceAnchor: 'user edit' }] }],
+  });
+  assert.equal(imported.items[0].sourceAnchor, question.sourceAnchor);
 });
 
 test('concurrent operations conflict, GET never changes running work, and interrupted blocks can resume', async t => {

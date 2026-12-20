@@ -2,6 +2,10 @@ import type { QuestionType } from './types.js';
 import { DEFAULT_DAILY_PUSH, type DailyPushSettings } from './daily-push.js';
 import { DEFAULT_AI_IMPORT_LIMITS, type AiImportLimits } from '../ai/import-limits.js';
 
+export const LOCALES = ['zh-CN', 'en'] as const;
+export type Locale = (typeof LOCALES)[number];
+export const DEFAULT_LOCALE: Locale = 'zh-CN';
+
 export const THEMES = ['green', 'dark', 'pink', 'sky', 'mint'] as const;
 export type Theme = (typeof THEMES)[number];
 export const THEME_LABELS: Record<Theme, string> = {
@@ -38,6 +42,7 @@ export const DEFAULT_REVIEW_SCHEDULING: ReviewSchedulingSettings = {
 export interface SystemSettings {
   id: 'system';
   updatedAt: string;
+  locale: Locale;
   theme: Theme;
   maxDraftsPerPaper: number;
   maxQuickDrafts: number;
@@ -68,6 +73,7 @@ export interface SystemSettings {
 export const DEFAULT_SETTINGS: SystemSettings = {
   id: 'system',
   updatedAt: '1970-01-01T00:00:00.000Z',
+  locale: DEFAULT_LOCALE,
   theme: 'green',
   maxDraftsPerPaper: 3,
   maxQuickDrafts: 3,

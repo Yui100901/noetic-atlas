@@ -23,6 +23,7 @@ import {
 } from '../../../shared/packages/question-hashes.js';
 import type { QuestionInput } from '../../../shared/models/types.js';
 import { readOnlyOperation } from '../../http/operation.js';
+import { getSettings } from '../settings/service.js';
 import { questionImportTemplate } from '../questions/import-template.js';
 import {
   exportPendingQuestions,
@@ -337,6 +338,8 @@ function migrationParts(data: ReturnType<typeof exportData>) {
 export async function exportDataPackage(store: Store, raw: unknown): Promise<DataPackageFile> {
   const input = parse(packageExportSchema, raw);
   assertExportAllowed(previewPackageExport(store, input));
+  const { locale } = getSettings(store);
+  const english = locale === 'en';
   let data: unknown, title: string;
   if (input.kind === 'share') {
     if (!input.selection) fail(400, 'PACKAGE_SELECTION_REQUIRED', '请选择需要分享的题目或题集');
@@ -345,19 +348,19 @@ export async function exportDataPackage(store: Store, raw: unknown): Promise<Dat
     title = share.title;
   } else if (input.kind === 'migration') {
     data = exportData(store);
-    title = '认知星图完整备份';
+    title = english ? 'Noetic Atlas full backup' : '认知星图完整备份';
   } else if (input.kind === 'configuration') {
     data = exportConfiguration(store, input.includeAi ?? true);
-    title = '认知星图配置';
+    title = english ? 'Noetic Atlas settings' : '认知星图配置';
   } else if (input.kind === 'question-template') {
-    data = questionImportTemplate();
-    title = '认知星图新增题目模板';
+    data = questionImportTemplate(locale);
+    title = english ? 'Noetic Atlas question template' : '认知星图新增题目模板';
   } else {
     data = exportPendingQuestions(
       store,
       input.ids || fail(400, 'PACKAGE_SELECTION_REQUIRED', '请选择待审核题目'),
     );
-    title = '认知星图待审核题目';
+    title = english ? 'Noetic Atlas pending questions' : '认知星图待审核题目';
   }
   try {
     const files =
@@ -369,8 +372,9 @@ export async function exportDataPackage(store: Store, raw: unknown): Promise<Dat
               bytes: new TextEncoder().encode(
                 JSON.stringify(
                   {
-                    usage:
-                      '此文件仅供填写题目categoryIds/tagIds参考，不作为导入内容；新增领域与标签请先在分类与标签中建立。',
+                    usage: english
+                      ? 'Use this file as a reference for categoryIds and tagIds. It will not be imported. Create new subjects and tags in Categories & tags first.'
+                      : '此文件仅供填写题目categoryIds/tagIds参考，不作为导入内容；新增领域与标签请先在分类与标签中建立。',
                     ...store.taxonomy(),
                   },
                   null,

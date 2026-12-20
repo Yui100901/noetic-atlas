@@ -1,3 +1,4 @@
+import { planText } from '../../../shared/i18n/plans.js';
 import { randomInt } from 'node:crypto';
 import type { Store } from '../../core/store.js';
 import type { LearningGoal, LearningTask } from '../../../shared/models/learning-plan.js';
@@ -54,6 +55,8 @@ export function selectPlanTasks(
   dateKey: string,
   at: Date,
 ) {
+  const t = planText(settings.locale),
+    space = settings.locale === 'en' ? ' ' : '';
   const day = new Date(dateKey + 'T12:00:00Z').getUTCDay() || 7;
   const goals = configuredGoals(config)
     .filter((g) => g.enabled && g.weekdays.includes(day))
@@ -230,7 +233,10 @@ export function selectPlanTasks(
     for (const q of rows) {
       const parts =
         q.type === 'group'
-          ? (q.parts || []).map((p, i) => ({ ...p, title: `${q.title} · 小题${i + 1}` }))
+          ? (q.parts || []).map((p, i) => ({
+              ...p,
+              title: t('{0} · 小题{1}', q.title, i + 1),
+            }))
           : [{ id: '', type: q.type as Exclude<QuestionType, 'group'>, title: q.title }];
       for (const part of parts) {
         const partId = part.id || undefined,
@@ -289,7 +295,9 @@ export function selectPlanTasks(
             ...identity,
             key,
             title:
-              direction === 'meaning_to_word' ? '看描述或释义回忆名称' : part.title.slice(0, 300),
+              direction === 'meaning_to_word'
+                ? t('看描述或释义回忆名称')
+                : part.title.slice(0, 300),
             type: direction === 'meaning_to_word' ? 'fill_blank' : part.type,
             points,
             kind: learned ? 'review' : 'new',
@@ -377,8 +385,9 @@ export function selectPlanTasks(
     selected.forEach((goal) => {
       goal.targetReviewPoints = goal.reviewPoints;
       goal.targetNewPoints = goal.newPoints;
-      goal.reason =
-        '按分钟预算选择任务，优先到期复习；预计时间来自已计时单题的中位数或题型默认估时，不代表实际耗时。';
+      goal.reason = t(
+        '按分钟预算选择任务，优先到期复习；预计时间来自已计时单题的中位数或题型默认估时，不代表实际耗时。',
+      );
     });
   } else {
     selected.forEach((goal, index) => {
@@ -405,9 +414,11 @@ export function selectPlanTasks(
           break;
         add(index, c);
       }
-      if (transfer) goal.reason += `复习不足，${Number(transfer.toFixed(2))}分补给新题。`;
+      if (transfer)
+        goal.reason += t('复习不足，{0}分补给新题。', Number(transfer.toFixed(2))) + space;
       if (reallocated)
-        goal.reason += `复习积压，${Number(reallocated.toFixed(2))}分新题额度用于复习。`;
+        goal.reason +=
+          t('复习积压，{0}分新题额度用于复习。', Number(reallocated.toFixed(2))) + space;
     });
     const totalTarget = reviews.reduce((n, v) => n + v, 0) + fresh.reduce((n, v) => n + v, 0);
     selected.forEach((goal, index) => {
@@ -418,7 +429,9 @@ export function selectPlanTasks(
       }
       if (borrowed)
         goal.reason =
-          `部分目标题量不足，本目标补充${Number(borrowed.toFixed(2))}分。` + goal.reason;
+          t('部分目标题量不足，本目标补充{0}分。', Number(borrowed.toFixed(2))) +
+          space +
+          goal.reason;
     });
   }
   selected.forEach((goal) => {
@@ -429,8 +442,10 @@ export function selectPlanTasks(
       Math.max(0, goal.targetReviewPoints + goal.targetNewPoints - goal.totalPoints).toFixed(2),
     );
     if (goal.shortfall)
-      goal.reason +=
-        '范围内新题或到期任务不足，也可能与其他目标重叠或达到题集容量限制；保留实际缺口。';
+      goal.reason += t(
+        '范围内新题或到期任务不足，也可能与其他目标重叠或达到题集容量限制；保留实际缺口。',
+      );
+    goal.reason = goal.reason.trimEnd();
   });
   return {
     ...(timeMode

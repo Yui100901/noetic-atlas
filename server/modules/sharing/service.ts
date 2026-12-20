@@ -34,6 +34,7 @@ import {
   validateVocabularyPaperSnapshot,
 } from '../practice/vocabulary-practice.js';
 import { flattenQuestions, validatePaperAnswers } from '../questions/structure.js';
+import { publicationText } from '../../../shared/i18n/publications.js';
 import { getSettings } from '../settings/service.js';
 import { cleanContentQuestion, contentExportContext } from './export-content.js';
 import { learningShareSource, selectedPaperIds } from './selection.js';
@@ -463,7 +464,7 @@ function batchPaperShare(store: Store, ids: string[]): SharePackage {
   }
   return shareResult(
     store,
-    ids.length === 1 ? papers[0]!.title : `分享题集（${ids.length}份）`,
+    ids.length === 1 ? papers[0]!.title : publicationText(getSettings(store).locale)('分享题集（{0}份）', ids.length),
     [...questions.values()],
     papers,
   );
@@ -480,7 +481,7 @@ export function exportShare(store: Store, selection: ShareSelection): SharePacka
     : store.questions(shareFilters(selection.filters)).map(cleanQuestion);
   return shareResult(
     store,
-    questions.length === 1 ? questions[0]!.title : `分享题目（${questions.length}道）`,
+    questions.length === 1 ? questions[0]!.title : publicationText(getSettings(store).locale)('分享题目（{0}道）', questions.length),
     questions,
   );
 }

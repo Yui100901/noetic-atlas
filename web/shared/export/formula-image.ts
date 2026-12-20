@@ -1,3 +1,4 @@
+import { systemText, tr } from '../i18n/locale';
 import { getFontEmbedCSS } from 'html-to-image';
 import { renderFormula } from '../../../shared/math/engine';
 import { base64ToBytes } from '../../../shared/assets/assets';
@@ -39,7 +40,7 @@ async function rasterFormula(
   canvas.width = Math.ceil(width * ratio);
   canvas.height = Math.ceil(height * ratio);
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('公式图片转换不可用');
+  if (!context) throw new Error(tr('公式图片转换不可用'));
   context.fillStyle = '#ffffff';
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -57,7 +58,7 @@ export function createPdfFormulaResolver(): PdfFormulaResolver {
       cached = cache.get(key);
     if (cached) return cached;
     const result = renderFormula(source, display);
-    if (!result.ok) throw new Error(result.message);
+    if (!result.ok) throw new Error(systemText(result.message));
     const host = document.createElement('div');
     host.style.cssText = `position:fixed;left:-10000px;top:0;z-index:-1;display:block;width:max-content;white-space:nowrap;background:white;color:black;font-size:${size / 0.75}px;line-height:normal;`;
     const formula = document.createElement('span');
@@ -79,7 +80,7 @@ export function createPdfFormulaResolver(): PdfFormulaResolver {
         width = Math.ceil(box.width),
         height = Math.ceil(box.height);
       if (width < 1 || height < 1 || width > 7000 || height > 4000 || width * height > 4_000_000)
-        throw new Error('公式尺寸过大，请拆分公式后导出');
+        throw new Error(tr('公式尺寸过大，请拆分公式后导出'));
       const baseline = display
         ? height * 0.8
         : Math.max(0, Math.min(height, marker.getBoundingClientRect().top - box.top));

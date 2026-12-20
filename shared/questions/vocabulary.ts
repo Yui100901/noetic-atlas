@@ -1,3 +1,5 @@
+import type { Locale } from '../models/settings.js';
+import { publicationText } from '../i18n/publications.js';
 import type { VocabularyData } from '../models/types.js';
 
 const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase('en').trim();
@@ -127,14 +129,28 @@ export function vocabularyIssues(value: VocabularyData): VocabularyIssue[] {
   return issues;
 }
 
-export function vocabularyPronunciationMarkdown(value?: VocabularyData): string {
+export function vocabularyPronunciationMarkdown(
+  value?: VocabularyData,
+  locale: Locale = 'zh-CN',
+): string {
+  const t = publicationText(locale);
   if (!value?.pronunciations.length) return '';
   return (
-    '### 读音\n\n' +
+    t('### 读音\n\n') +
     value.pronunciations
-      .map(
-        (item) =>
-          `- **${item.label}**：${value.language === 'en' ? item.ipa || '' : [item.kana, item.romaji].filter(Boolean).join(' · ')}${item.method === 'expanded' ? '（展开读法）' : item.method === 'manual' ? '（补充核对）' : ''}`,
+      .map((item) =>
+        t(
+          '- **{0}**：{1}{2}',
+          item.label,
+          value.language === 'en'
+            ? item.ipa || ''
+            : [item.kana, item.romaji].filter(Boolean).join(' · '),
+          item.method === 'expanded'
+            ? t('（展开读法）')
+            : item.method === 'manual'
+              ? t('（补充核对）')
+              : '',
+        ),
       )
       .join('\n')
   );

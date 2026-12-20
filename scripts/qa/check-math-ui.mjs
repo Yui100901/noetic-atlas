@@ -9,7 +9,7 @@ const harness = await startBrowserHarness({
   setup: String.raw`
 const api=async(url,method='GET',payload,status=200)=>{const response=await app.inject({url,method,...(payload===undefined?{}:{payload})});assert.equal(response.statusCode,status,response.body);return response.json();};
 const stem='行内分数 $\\frac{a}{b}$ 与单位 $9.8\\,\\mathrm{m/s^2}$。\n\n独立公式：\n\n$$\n\\int_0^1 x\\,\\mathrm{d}x=\\frac{1}{2}\n$$\n\n化学反应：\n\n$$\n\\ce{2H2 + O2 -> 2H2O}\n$$\n\n矩阵：\n\n$$\n\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}\n$$\n\n| 符号 | 含义 |\n| --- | --- |\n| $\\alpha$ | 系数 |\n| $\\ce{SO4^2-}$ | 硫酸根 |\n\n代码保持原文：\n\n\x60\x60\x60js\nconst price = "$10";\n\x60\x60\x60';
-const values=[{id:'MATH',title:'科学与化学表达',mathEnabled:true,stemMarkdown:stem,answerMarkdown:'$$\n\\sum_{i=1}^{n}i=\\frac{n(n+1)}{2}\n$$',explanationMarkdown:'反应物与生成物的原子数应守恒。$\\ce{SO4^2-}$ 带两个负电荷。'},{id:'CASH',title:'旧内容金额',stemMarkdown:'总价 $10，折扣 $2。',answerMarkdown:'代码 \x60$HOME\x60 保留原文。'},{id:'INVALID',title:'公式错误与安全回退',mathEnabled:true,stemMarkdown:'$\\badcommand{x}$ 与 $\\href{https://invalid.test}{x}$。<script>window.__mathUnsafe=true</script>',answerMarkdown:'源码保留可修订。'},{id:'WIDE',title:'宽公式',mathEnabled:true,stemMarkdown:'$$\n'+Array.from({length:60},(_,i)=>'x_{'+i+'}').join('+')+'\n$$',answerMarkdown:'宽公式在卡片内滚动。'}];
+const values=[{id:'MATH',title:'科学与化学表达',mathEnabled:true,stemMarkdown:stem,answerMarkdown:'$$\n\\sum_{i=1}^{n}i=\\frac{n(n+1)}{2}\n$$',explanationMarkdown:'反应物与生成物的原子数应守恒。$\\ce{SO4^2-}$ 带两个负电荷。'},{id:'CASH',title:'旧内容金额',stemMarkdown:'总价 $10，折扣 $2。',answerMarkdown:'代码 \x60$HOME\x60 保留原文。'},{id:'INVALID',title:'公式错误与安全回退',mathEnabled:true,stemMarkdown:'$\\badcommand{x}$ 与 $\\href{https://invalid.test}{x}$。<script>window.__mathUnsafe=true</script>\n\n![示意图](https://invalid.test/sample.png)\n\n未闭合 $x+1',answerMarkdown:'源码保留可修订。'},{id:'WIDE',title:'宽公式',mathEnabled:true,stemMarkdown:'$$\n'+Array.from({length:60},(_,i)=>'x_{'+i+'}').join('+')+'\n$$',answerMarkdown:'宽公式在卡片内滚动。'}];
 for(const value of values){const q=await api('/api/questions','POST',{type:'short_answer',...value},201);await api('/api/questions/review','POST',{ids:[q.id],action:'approve',confirmed:true,expectedUpdatedAt:{[q.id]:q.updatedAt}});}
 await api('/api/documents','POST',{id:'BOOK',title:'公式教材',mathEnabled:true,bodyMarkdown:'# 科学表达\n\n'+stem},201);
 const paper=await api('/api/papers','POST',{title:'公式与专业表达验收',mode:'manual',questionIds:['MATH','CASH'],scoring:{enabled:false}},201);
@@ -76,6 +76,30 @@ try {
   await page.locator('.formula-error').first().waitFor();
   assert.equal(await page.locator('.formula-error').count(), 2);
   assert.equal(await page.evaluate(() => window.__mathUnsafe), undefined);
+  // The Markdown subtree is memoized. Its controls must update without changing the source.
+  const questionUrl = page.url();
+  const toggle = page.locator('.language-toggle');
+  await page.getByText('打开外部图片', { exact: true }).waitFor();
+  await toggle.click();
+  await page.locator('html[lang="en"] .language-toggle:not([disabled])').waitFor();
+  await page.getByRole('button', { name: 'Copy formula source' }).first().waitFor();
+  assert.match(
+    await page.locator('.formula-error').last().innerText(),
+    /External resources, HTML and custom macros/,
+  );
+  assert.match(
+    await page.locator('.math-format-warning').first().innerText(),
+    /Possible unclosed delimiter/,
+  );
+  assert.match(
+    await page.locator('.media-placeholder').first().innerText(),
+    /\[Image: 示意图\].*Open external image/,
+  );
+  await toggle.click();
+  await page.getByRole('button', { name: '复制公式源码' }).first().waitFor();
+  await page.getByText('打开外部图片', { exact: true }).waitFor();
+  assert.equal(page.url(), questionUrl);
+  checks.push('formula actions, diagnostics and image labels switch in place');
   await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
   await page.screenshot({ path: resolve(folder, 'formula-dark.png'), fullPage: true });
   checks.push('visible invalid/unsafe source fallback');

@@ -1,5 +1,6 @@
 /** Compact study/settings layout and persisted themes on an isolated service. */
 import assert from 'node:assert/strict';
+import { luminance, readableText } from './helpers/text-contrast.mjs';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -45,23 +46,8 @@ try {
   const waitTheme = theme => page.waitForFunction(value => document.documentElement.dataset.theme === value, theme);
   const setTheme = async theme => { await page.locator(`.theme-option-${theme}`).click(); assert.equal(await page.locator(`input[name="interface-theme"][value="${theme}"]`).isChecked(), true); await waitTheme(theme); };
   const saveTheme = async theme => { await setTheme(theme); const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/settings' && r.request().method() === 'PUT'); await page.getByRole('button', { name: '保存系统配置', exact: true }).click(); assert.equal((await response).status(), 200); await page.waitForFunction(value => localStorage.getItem('noetic-atlas-theme') === value, theme); assert.equal((await api('/api/settings')).theme, theme); await page.reload(); await page.waitForLoadState('networkidle'); await waitTheme(theme); };
-  const luminance = color => { const parts = color.match(/[\d.]+/g)?.slice(0, 3).map(Number); assert.ok(parts?.length === 3, 'unsupported computed color: ' + color); const rgb = parts.map(value => { const n = value / 255; return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4; }); return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722; };
   const darkReadable = async (locator, label) => { const colors = await locator.evaluate(node => ({ background: getComputedStyle(node).backgroundColor, color: getComputedStyle(node).color })); const bg = luminance(colors.background), fg = luminance(colors.color); assert.ok(bg < .3 && fg > bg, label + ' dark colors: ' + JSON.stringify(colors)); measurements['dark-' + label] = colors; };
-  const readableText = async (locator, label) => {
-    const colors = await locator.evaluate(node => {
-      const context = document.createElement('canvas').getContext('2d');
-      const rgba = color => { context.clearRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1); return [...context.getImageData(0, 0, 1, 1).data]; };
-      const composite = (foreground, background) => foreground.slice(0, 3).map((value, index) => value * foreground[3] / 255 + background[index] * (1 - foreground[3] / 255));
-      const layers = []; for (let parent = node; parent; parent = parent.parentElement) layers.unshift(parent);
-      const background = layers.reduce((current, layer) => composite(rgba(getComputedStyle(layer).backgroundColor), current), [255, 255, 255]);
-      const color = getComputedStyle(node).color;
-      return { color, foreground: composite(rgba(color), background), background };
-    });
-    const foreground = luminance('rgb(' + colors.foreground.join(',') + ')'), background = luminance('rgb(' + colors.background.join(',') + ')');
-    const contrast = (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05);
-    assert.ok(contrast >= 4.5, label + ' text contrast: ' + contrast.toFixed(2) + ' ' + JSON.stringify(colors));
-    return { color: colors.color, background: colors.background, contrast: Number(contrast.toFixed(2)) };
-  };
+
   const primaryColors = { pink: 'rgb(221, 170, 204)', sky: 'rgb(102, 204, 255)', mint: 'rgb(57, 197, 187)' };
   const sidebarOnly = process.env.THEMES_SIDEBAR_ONLY === '1';
 
@@ -152,7 +138,16 @@ try {
       await reader.locator('.question-history-stats').waitFor(); await darkReadable(reader.locator('.question-viewer-study'), 'set-reader'); await snapshot('dark-reader-desktop'); await page.setViewportSize({ width: 390, height: 844 }); await snapshot('dark-reader-mobile');
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
-    checks.push(theme + '主题保存到SQLite与缓存，刷新及跨页面一致，桌面/手机布局正常');
+    await navigate('content-quality');
+    const filters = page.locator('.quality-queue-counts .quality-count-filter');
+    await filters.first().waitFor();
+    assert.equal(await filters.count(), 5);
+    for (const filter of await filters.all()) {
+      const status = await filter.innerText();
+      measurements[theme + '-quality-' + status] = await readableText(filter, theme + ' ' + status);
+    }
+    await noOverflow();
+    checks.push(theme + '主题保存到SQLite与缓存，刷新及跨页面一致，桌面/手机布局正常，五种质量状态筛选文字清晰');
   }
   }
   assert.deepEqual(errors, []); assert.deepEqual(externalRequests, []);

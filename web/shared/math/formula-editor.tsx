@@ -1,3 +1,4 @@
+import { tr } from '../i18n/locale';
 import { useState } from 'react';
 import { Formula } from './formula';
 import { renderFormula } from '../../../shared/math/engine';
@@ -27,18 +28,18 @@ export default function FormulaEditor({
     [display, setDisplay] = useState(true);
   const result = renderFormula(source, display);
   return (
-    <section className="math-insert-panel" aria-label="插入公式">
+    <section className="math-insert-panel" aria-label={tr('插入公式')}>
       <div className="math-template-list">
         {FORMULA_TEMPLATES.map(([label, tex]) => (
           <button type="button" className="button small" key={label} onClick={() => setSource(tex)}>
-            {label}
+            {tr(label)}
           </button>
         ))}
       </div>
       <label>
-        LaTeX源码
+        {tr('LaTeX源码')}
         <textarea
-          aria-label="公式源码"
+          aria-label={tr('公式源码')}
           rows={3}
           value={source}
           maxLength={8000}
@@ -52,10 +53,10 @@ export default function FormulaEditor({
             checked={display}
             onChange={(event) => setDisplay(event.target.checked)}
           />
-          独立公式块
+          {tr('独立公式块')}
         </label>
         <span className="muted">
-          行内使用 $…$，公式块使用 $$…$$；化学表达使用 \ce&#123;…&#125;。
+          {tr('行内使用 $…$，公式块使用 $$…$$；化学表达使用 \\ce{…}。')}
         </span>
       </div>
       <Formula source={source} display={display} />
@@ -66,10 +67,10 @@ export default function FormulaEditor({
           disabled={!result.ok || !source.trim()}
           onClick={() => onInsert(source.trim(), display)}
         >
-          插入公式
+          {tr('插入公式')}
         </button>
         <button type="button" className="button" onClick={onClose}>
-          取消
+          {tr('取消')}
         </button>
       </div>
     </section>

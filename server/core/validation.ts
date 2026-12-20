@@ -1,3 +1,4 @@
+import { defaultFrequencyBasis } from '../../shared/i18n/study.js';
 import { importQuestionContent } from '../../shared/questions/import-dedup.js';
 import { z } from 'zod';
 import { conceptPromptIsSafe } from '../../shared/questions/concept.js';
@@ -79,7 +80,7 @@ export const questionSchema = z.object({
   vocabulary: vocabularySchema.optional(),
   concept: conceptSchema.optional(),
   difficulty: z.number().int().min(1).max(4).default(1), depth: z.number().int().min(1).max(4).default(1), frequency: z.number().int().min(0).max(3).default(0),
-  frequencyScope: text.default(''), frequencyBasis: text.default('经验估计，非统计频率'), collection: collection.default('general'), status: z.enum(['published', 'pending', 'draft', 'archived']).default('published'),
+  frequencyScope: text.default(''), frequencyBasis: text.default(defaultFrequencyBasis['zh-CN']), collection: collection.default('general'), status: z.enum(['published', 'pending', 'draft', 'archived']).default('published'),
   categoryIds: ids.default([]), tagIds: ids.default([]), sourceRefs: z.array(z.object({ label: z.string().max(500), url: z.string().max(3000).refine(v => /^(https?:\/\/|#\/)/i.test(v), '仅支持 HTTP(S) 来源或站内链接') })).max(100).default([]),
   sourceDocument: z.string().max(2000).nullable().default(null), sourceAnchor: z.string().max(300).nullable().default(null),
   documentLinks: z.array(documentCitationSchema).max(30).optional(),

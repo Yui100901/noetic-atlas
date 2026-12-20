@@ -1,3 +1,4 @@
+import { tr } from '../i18n/locale';
 /** Clipboard writes stay behind an explicit user gesture. Older local WebViews
  * may lack the modern API; a denied modern permission is reported to the user. */
 export async function copyText(text: string): Promise<void> {
@@ -15,7 +16,7 @@ export async function copyText(text: string): Promise<void> {
   try {
     node.focus({ preventScroll: true });
     node.select();
-    if (!document.execCommand('copy')) throw new Error('当前浏览器无法复制');
+    if (!document.execCommand('copy')) throw new Error(tr('当前浏览器无法复制'));
   } finally {
     node.remove();
     previous?.focus({ preventScroll: true });

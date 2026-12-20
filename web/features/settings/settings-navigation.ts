@@ -1,12 +1,69 @@
+import { tr } from '../../shared/i18n/locale';
 /** Stable settings URLs are shared by navigation, validation and save guards. */
 export const SETTINGS_SECTIONS = [
-  { id: 'general', label: '外观与通用', description: '界面主题与自动保存' },
-  { id: 'practice', label: '练习与计分', description: '组题分值与考试默认值' },
-  { id: 'review', label: '复习与计划', description: '复习调度、每日推荐与学习目标' },
-  { id: 'retention', label: '草稿与历史', description: '内容版本、草稿与作答保留' },
-  { id: 'assets', label: '文件资源', description: '上传限制与已上传的文件' },
-  { id: 'ai', label: 'AI 辅助', description: '模型连接、凭据与请求参数' },
-  { id: 'backup', label: '数据与迁移', description: '整体／领域SQLite迁移与日常维护' },
+  {
+    id: 'general',
+    get label() {
+      return tr('外观与通用');
+    },
+    get description() {
+      return tr('语言、主题与自动保存');
+    },
+  },
+  {
+    id: 'practice',
+    get label() {
+      return tr('练习与计分');
+    },
+    get description() {
+      return tr('组题分值与考试默认值');
+    },
+  },
+  {
+    id: 'review',
+    get label() {
+      return tr('复习与计划');
+    },
+    get description() {
+      return tr('复习调度、每日推荐与学习目标');
+    },
+  },
+  {
+    id: 'retention',
+    get label() {
+      return tr('草稿与历史');
+    },
+    get description() {
+      return tr('内容版本、草稿与作答保留');
+    },
+  },
+  {
+    id: 'assets',
+    get label() {
+      return tr('文件资源');
+    },
+    get description() {
+      return tr('上传限制与已上传的文件');
+    },
+  },
+  {
+    id: 'ai',
+    get label() {
+      return tr('AI 辅助');
+    },
+    get description() {
+      return tr('模型连接、凭据与请求参数');
+    },
+  },
+  {
+    id: 'backup',
+    get label() {
+      return tr('数据与迁移');
+    },
+    get description() {
+      return tr('整体／领域SQLite迁移与日常维护');
+    },
+  },
 ] as const;
 
 export type SettingsTab = (typeof SETTINGS_SECTIONS)[number]['id'];
@@ -16,22 +73,72 @@ export interface SettingsRoute {
 }
 export const SETTINGS_SUBSECTIONS = {
   review: [
-    { id: 'scheduler', label: '复习调度' },
-    { id: 'daily', label: '每日推荐与计划' },
+    {
+      id: 'scheduler',
+      get label() {
+        return tr('复习调度');
+      },
+    },
+    {
+      id: 'daily',
+      get label() {
+        return tr('每日推荐与计划');
+      },
+    },
   ],
   retention: [
-    { id: 'content', label: '内容编辑与版本' },
-    { id: 'learning', label: '学习草稿与作答' },
+    {
+      id: 'content',
+      get label() {
+        return tr('内容编辑与版本');
+      },
+    },
+    {
+      id: 'learning',
+      get label() {
+        return tr('学习草稿与作答');
+      },
+    },
   ],
   assets: [
-    { id: 'uploads', label: '上传限制' },
-    { id: 'files', label: '文件管理' },
+    {
+      id: 'uploads',
+      get label() {
+        return tr('上传限制');
+      },
+    },
+    {
+      id: 'files',
+      get label() {
+        return tr('文件管理');
+      },
+    },
   ],
   backup: [
-    { id: 'migration', label: '迁移' },
-    { id: 'health', label: '数据健康' },
-    { id: 'cleanup', label: '清理数据' },
-    { id: 'reset', label: '重置学习进度' },
+    {
+      id: 'migration',
+      get label() {
+        return tr('迁移');
+      },
+    },
+    {
+      id: 'health',
+      get label() {
+        return tr('数据健康');
+      },
+    },
+    {
+      id: 'cleanup',
+      get label() {
+        return tr('清理数据');
+      },
+    },
+    {
+      id: 'reset',
+      get label() {
+        return tr('重置学习进度');
+      },
+    },
   ],
 } as const;
 

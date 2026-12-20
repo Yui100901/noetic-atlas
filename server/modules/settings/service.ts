@@ -5,6 +5,8 @@ import {
   DEFAULT_REVIEW_SCHEDULING,
   MAX_DOCUMENT_UPLOAD_MIB,
   THEMES,
+  LOCALES,
+  DEFAULT_LOCALE,
   type RetentionPreview,
   type SystemSettings,
 } from '../../../shared/models/settings.js';
@@ -28,10 +30,22 @@ import { reviewSchedulingSettingsSchema } from './review-scheduling.js';
 import { mirrorReviewStudy } from '../review-scheduler/service.js';
 import { aiImportSettingsSchema } from './ai-import-settings.js';
 
+export const localePreferenceSchema = z.object({ locale: z.enum(LOCALES) }).strict();
+
+/** A display-only change must never re-run retention or save unrelated drafts. */
+export function saveLocale(store: Store, locale: SystemSettings['locale']): SystemSettings {
+  const previous = getSettings(store);
+  if (previous.locale === locale) return previous;
+  const saved = { ...previous, locale, updatedAt: nextStamp(previous.updatedAt) };
+  store.put('settings', 'system', saved);
+  return saved;
+}
+
 export const settingsSchema = z
   .object({
     id: z.literal('system'),
     updatedAt: z.string().datetime({ offset: true }),
+    locale: z.enum(LOCALES).default(DEFAULT_LOCALE),
     theme: z.enum(THEMES).default('green'),
     maxDraftsPerPaper: z.number().int().min(1).max(100),
     maxQuickDrafts: z.number().int().min(1).max(100),

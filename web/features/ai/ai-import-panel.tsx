@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { AiImportWorkspace } from './ai-import-workspace';
 import { AiDocumentWorkspace } from './ai-document-workspace';
 import { useState } from 'react';
@@ -37,16 +38,16 @@ export function AiImportPanel({ mode }: { mode: 'import' | 'documents' }) {
   };
   return (
     <div className="ai-import-unified ui-stack">
-      <section className="card ai-import-mode-switch" aria-label="AI整理处理方式">
-        <h2>处理方式</h2>
-        <div className="segmented" role="group" aria-label="材料处理规模">
+      <section className="card ai-import-mode-switch" aria-label={tr('AI整理处理方式')}>
+        <h2>{tr('材料处理规模')}</h2>
+        <div className="segmented" role="group" aria-label={tr('材料处理规模')}>
           <button
             type="button"
             aria-pressed={processing === 'import'}
             className={processing === 'import' ? 'selected' : ''}
             onClick={() => change('import')}
           >
-            单次整理
+            {tr('单次整理')}
           </button>
           <button
             type="button"
@@ -54,16 +55,18 @@ export function AiImportPanel({ mode }: { mode: 'import' | 'documents' }) {
             className={processing === 'documents' ? 'selected' : ''}
             onClick={() => change('documents')}
           >
-            教材分批出题
+            {tr('教材分批出题')}
           </button>
         </div>
         <details className="ai-import-mode-help">
-          <summary>材料规模与草稿说明</summary>
+          <summary>{tr('材料规模与草稿说明')}</summary>
           <p className="muted">
-            {processing === 'documents'
-              ? '可读取多文件或整本教材，分块总结后按需出题，保存进度并重试失败批次。'
-              : '单次整理适合短材料；超过模型预算时可切换教材分批处理。'}
-            两种方式分别保留草稿，生成结果核对后再导入。
+            {tr(
+              '{0}两种方式分别保留草稿，生成结果核对后再导入。',
+              processing === 'documents'
+                ? tr('可读取多文件或整本教材，分块总结后按需出题，保存进度并重试失败批次。')
+                : tr('单次整理适合短材料；超过模型预算时可切换教材分批处理。'),
+            )}
           </p>
         </details>
       </section>

@@ -62,7 +62,6 @@ export async function buildApp(options: AppOptions = {}) {
   // never an implicit lookup into a working directory containing personal data.
   const seedPath = options.seedPath || process.env.SEED_PATH;
   const app = Fastify({ logger: options.logger ?? false, bodyLimit: 80 * 1024 * 1024, routerOptions: { maxParamLength: 4096 } });
-  await registerApiDocs(app, { native: options.native });
   const store = new Store(dbPath);
   let taskManager:BackgroundTaskManager|undefined;
   const scheduler = !options.native && options.dailyPushScheduler !== false ? createDailyPushScheduler({
@@ -73,6 +72,7 @@ export async function buildApp(options: AppOptions = {}) {
   }) : undefined;
   app.addHook('onClose', async () => { await taskManager?.close(); scheduler?.stop(); store.db.close(); });
   try {
+    await registerApiDocs(app, { native: options.native, locale: () => getSettings(store).locale });
     const initialized = store.database.one(store.database.query.selectFrom('metadata').select('value').where('key','=','seed_initialized'));
     if (!initialized && tablesEmpty(store) && seedPath && existsSync(seedPath)) {
       importData(store, JSON.parse(readFileSync(seedPath, 'utf8')));

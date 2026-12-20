@@ -279,11 +279,15 @@
 .settings-section-help > p {
   margin-top: var(--space-2, 8px);
 }
-.settings-panel > section[aria-label='重置学习进度'] p {
+.settings-page .settings-reset > p {
   max-width: none;
 }
-.settings-panel > section[aria-label='重置学习进度'] > .button {
-  margin-top: var(--space-4, 16px);
+.settings-page .settings-reset > h2,
+.settings-page .settings-reset > .button {
+  margin-bottom: 0;
+}
+html[lang='en'] .settings-page .settings-reset .form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
 }
 
 /* AI configuration is also a settings panel, with the same internal rhythm. */
@@ -353,6 +357,22 @@
 .settings-page .import-heading {
   margin: 0 0 var(--space-4, 16px);
 }
+.settings-page .import-heading h2,
+.settings-page .import-heading > svg,
+.settings-page .import-dropzone strong {
+  color: var(--theme-text, #26352f);
+}
+.settings-page .import-heading p,
+.settings-page .import-dropzone > span {
+  color: var(--theme-text, #465943);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.settings-page .import-dropzone strong {
+  word-break: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
 .settings-page .import-dropzone {
   padding: var(--space-5, 20px);
   min-height: 120px;
@@ -384,6 +404,68 @@
   }
   .settings-page .settings-section .form-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* On tablets two sidebars leave too little room for the field values. */
+@media (max-width: 1024px) {
+  html[lang='en'] .settings-shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  html[lang='en'] .settings-tabs {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(140px, 46%), 1fr));
+    gap: 6px;
+  }
+  html[lang='en'] .settings-tabs a {
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+  html[lang='en'] .settings-tabs small {
+    display: none;
+  }
+}
+html[lang='en'] .settings-subtabs {
+  flex-wrap: wrap;
+}
+html[lang='en'] .settings-subtabs a {
+  flex: 1 1 114px;
+  padding-inline: 8px;
+  text-align: center;
+  white-space: normal;
+}
+@media (max-width: 1180px) {
+  html[lang='en'] .settings-page .ai-settings-panel .form-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  }
+  html[lang='en']
+    .settings-page
+    .ai-settings-panel
+    .field:has(input:is([type='url'], [type='password'])) {
+    grid-column: 1 / -1;
+  }
+}
+html[lang='en'] .settings-page .ai-settings-panel .list-toolbar {
+  flex-wrap: wrap;
+}
+/* The AI toolbar stacks at 600px. A horizontal flex basis would turn into
+   a fixed-height heading and push the first action below the fold. */
+@media (min-width: 601px) {
+  html[lang='en'] .settings-page .ai-settings-panel .list-toolbar > div:first-child {
+    flex: 1 1 230px;
+  }
+}
+@media (max-width: 600px) {
+  html[lang='en'] .settings-page .ai-settings-panel .list-toolbar .action-row {
+    width: 100%;
+    align-items: stretch;
+  }
+  html[lang='en'] .settings-page .ai-settings-panel .list-toolbar .action-row .button {
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 4px;
+    padding-inline: 6px;
   }
 }
 @media (max-width: 760px) {

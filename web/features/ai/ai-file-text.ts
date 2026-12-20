@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import {
   aiImportLimits,
   needsBatchedImport,
@@ -17,10 +18,15 @@ export async function extractQuestionFile(
     .join(/\.pdf$/i.test(file.name) || file.type === 'application/pdf' ? '\n\n' : '');
   if (needsBatchedImport(text))
     throw new Error(
-      '材料已超过单次模型处理预算，请切换本页“教材分批出题”并选择此文件。材料未截断或发送模型。',
+      tr(
+        '材料已超过单次模型处理预算，请切换本页“教材分批出题”并选择此文件。材料未截断或发送模型。',
+      ),
     );
   return {
     text,
-    message: `已在本机读取${extracted.pages ? extracted.pages + '页PDF' : file.name}。请核对原文、多栏、公式与图片；确认前不会发送模型。`,
+    message: tr(
+      '已在本机读取{0}。请核对原文、多栏、公式与图片；确认前不会发送模型。',
+      extracted.pages ? tr('{0}页PDF', extracted.pages) : file.name,
+    ),
   };
 }

@@ -1,3 +1,5 @@
+import { planTitle } from '../../shared/i18n/study-labels';
+import { tr } from '../../shared/i18n/locale';
 import { useState } from 'react';
 import { ArrowRight, CalendarDays, Play, Settings2 } from 'lucide-react';
 import type {
@@ -23,7 +25,7 @@ export async function launchPlan(
 }
 export function PlanProgress({
   value,
-  label = '学习计划进度',
+  label = tr('学习计划进度'),
 }: {
   value: LearningPlanProgress;
   label?: string;
@@ -32,8 +34,14 @@ export function PlanProgress({
     <div className="learning-plan-progress">
       <progress max={100} value={value.percent} aria-label={label} />
       <span>
-        已完成 {value.completed}/{value.total} 项 · {value.completedPoints}/{value.totalPoints} 分 ·{' '}
-        {value.percent}%
+        {tr(
+          '已完成 {0}/{1} 项 \u00B7 {2}/{3} 分 \u00B7 {4}%',
+          value.completed,
+          value.total,
+          value.completedPoints,
+          value.totalPoints,
+          value.percent,
+        )}
       </span>
     </div>
   );
@@ -66,24 +74,32 @@ export function LearningPlanCard({
         .catch(() => {});
   };
   return (
-    <section className="card learning-plan-card" aria-label="每日学习计划">
+    <section className="card learning-plan-card" aria-label={tr('每日学习计划')}>
       <div className="learning-plan-card-heading">
         <CalendarDays size={22} />
         <div>
-          <strong>{plan.title}</strong>
-          {!plan.readAt && <span className="badge">新安排</span>}
+          <strong>{planTitle(plan)}</strong>{' '}
+          {!plan.readAt && <span className="badge">{tr('新安排')}</span>}
           <p className="muted">
-            {plan.goals.length} 个目标 · 实际安排 {plan.totalPoints} 分
-            {plan.shortfall > 0 ? ` · 缺少 ${plan.shortfall} 分` : ''}
+            {tr(
+              '{0} 个目标 · 实际安排 {1} 分{2}',
+              plan.goals.length,
+              plan.totalPoints,
+              plan.shortfall > 0 ? tr(' · 缺少 {0} 分', plan.shortfall) : '',
+            )}
           </p>
         </div>
       </div>
       <PlanProgress value={plan.progress} />
       {plan.timeBudget && (
         <p className="learning-plan-reason">
-          今日时间预算 {Math.round(plan.timeBudget.targetSeconds / 60)} 分钟 · 预计{' '}
-          {Math.ceil(plan.timeBudget.estimatedSeconds / 60)} 分钟（{plan.timeBudget.measuredTasks}{' '}
-          项按已计时样本，{plan.timeBudget.defaultTasks} 项默认估时）
+          {tr(
+            '今日时间预算 {0} 分钟 \u00B7 预计 {1} 分钟（{2} 项按已计时样本，{3} 项默认估时）',
+            Math.round(plan.timeBudget.targetSeconds / 60),
+            Math.ceil(plan.timeBudget.estimatedSeconds / 60),
+            plan.timeBudget.measuredTasks,
+            plan.timeBudget.defaultTasks,
+          )}
         </p>
       )}
       <LearningWeekCard compact />
@@ -96,13 +112,16 @@ export function LearningPlanCard({
           >
             <strong>{g.goal.name}</strong>
             <span>
-              {plan.goalProgress[g.goal.id]?.completed || 0}/
-              {plan.goalProgress[g.goal.id]?.total || 0} 项
+              {tr(
+                '{0}/{1} 项',
+                plan.goalProgress[g.goal.id]?.completed || 0,
+                plan.goalProgress[g.goal.id]?.total || 0,
+              )}
             </span>
           </a>
         ))}
       </div>
-      {!plan.goals.length && <p className="muted">今天是休息日，未安排学习目标。</p>}
+      {!plan.goals.length && <p className="muted">{tr('今天是休息日，未安排学习目标。')}</p>}
       {error && <ErrorNotice message={error} />}
       <div className="learning-plan-actions">
         <button
@@ -117,20 +136,20 @@ export function LearningPlanCard({
         >
           <Play size={16} />
           {busy
-            ? '正在准备…'
+            ? tr('正在准备…')
             : hasDrafts
-              ? '继续未完成学习'
+              ? tr('继续未完成学习')
               : plan.progress.total && plan.progress.completed === plan.progress.total
-                ? '今日已完成'
-                : '继续今日学习'}
+                ? tr('今日已完成')
+                : tr('继续今日学习')}
         </button>
         <a className="button" href={planHref(plan.id)} onClick={read}>
-          查看计划
+          {tr('查看计划')}
           <ArrowRight size={15} />
         </a>
         <a className="button" href="#/settings?tab=review&sub=daily">
           <Settings2 size={15} />
-          调整计划
+          {tr('调整计划')}
         </a>
       </div>
     </section>

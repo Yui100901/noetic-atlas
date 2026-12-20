@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import {createContext,useContext,useEffect,useRef,type ReactNode} from 'react';
 import {useNavigationGuard} from '../../shared/lib/navigation-guard';
 import {useApp} from '../../shared/ui/components';
@@ -15,9 +16,9 @@ export function AiWorkspaceDraftSession({children}:{children:ReactNode}){
  const save=async()=>{for(const item of participants.current)await item.save();};
  const transition=async(action:Transition)=>{
   if(transitioning.current)return;
-  if(busy()){toast('当前处理或草稿保存尚未完成，请完成或取消后再切换。',true);return;}
+  if(busy()){toast(tr('当前处理或草稿保存尚未完成，请完成或取消后再切换。'),true);return;}
   transitioning.current=true;
-  try{await save();await action();}catch(reason){toast('草稿未保存，已保留当前页面：'+(reason as Error).message,true);}finally{transitioning.current=false;}
+  try{await save();await action();}catch(reason){toast(tr('草稿未保存，已保留当前页面：')+(reason as Error).message,true);}finally{transitioning.current=false;}
  };
  const latest=useRef({transition,dirty,busy});latest.current={transition,dirty,busy};
  // Save before following ordinary links. Back/Forward uses the synchronous
@@ -34,7 +35,7 @@ export function AiWorkspaceDraftSession({children}:{children:ReactNode}){
   };
   document.addEventListener('click',click,true);return()=>document.removeEventListener('click',click,true);
  },[]);
- useNavigationGuard({pending:dirty,saving:()=>busy()||saving()||transitioning.current,confirmLeave:()=>{void transition(()=>toast('草稿已保存，可以返回或离开。'));return false;},onBusy:()=>toast('处理或草稿保存中，请稍后再离开。',true)});
+ useNavigationGuard({pending:dirty,saving:()=>busy()||saving()||transitioning.current,confirmLeave:()=>{void transition(()=>toast(tr('草稿已保存，可以返回或离开。')));return false;},onBusy:()=>toast(tr('处理或草稿保存中，请稍后再离开。'),true)});
  const session=useRef({register(value:AiDraftParticipant){participants.current.add(value);return()=>{participants.current.delete(value);};},transition:(action:Transition)=>latest.current.transition(action)});
  return <Context.Provider value={session.current}>{children}</Context.Provider>;
 }

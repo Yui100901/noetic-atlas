@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { Check, Shuffle, Sparkles } from 'lucide-react';
 import './paper-creation-modes.css';
 
@@ -15,12 +16,12 @@ export function PaperCreationModes({
   disabled?: boolean;
 }) {
   const choices = [
-    { id: 'manual', label: '手动选题', icon: <Check size={15} /> },
-    { id: 'random', label: '标签随机', icon: <Shuffle size={15} /> },
-    { id: 'ai', label: 'AI推荐', icon: <Sparkles size={15} /> },
+    { id: 'manual', label: tr('手动选题'), icon: <Check size={15} /> },
+    { id: 'random', label: tr('标签随机'), icon: <Shuffle size={15} /> },
+    { id: 'ai', label: tr('AI推荐'), icon: <Sparkles size={15} /> },
   ] as const;
   return (
-    <nav className="section-tabs paper-creation-modes" aria-label="创建题集方式">
+    <nav className="section-tabs paper-creation-modes" aria-label={tr('创建题集方式')}>
       {choices.map((choice) =>
         choice.id !== 'ai' && onModeChange ? (
           <button

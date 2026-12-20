@@ -224,3 +224,31 @@ test('comparisons, generic type arguments and metadata survive new and rebuilt s
   assert.equal(searchPlain('a<b 且 c>d <b>加粗</b> metadata:编号 data:image/png;base64,AABB'), 'a<b 且 c>d 加粗 metadata:编号');
   assert.equal(searchPlain('正文<object data="file">嵌入</object>结束'), '正文 结束');
 });
+
+test('resource types are bilingual search terms, separate from user-written excerpts', t => {
+  const { store, search } = fixture(t);
+  const db = store.db;
+  for (const term of ['书籍', 'book', 'BOOK AuthorName']) {
+    const result = search(term, { type: 'document' });
+    assert.equal(result.total, 1);
+    const [item] = result.items;
+    assert.equal(item.documentKind, '书籍');
+    assert.equal(item.matchIn, 'content');
+    assert.doesNotMatch(item.excerpt, /书籍/);
+    assert.match(item.excerpt, /资料简介/);
+  }
+  // The v2 upgrade must not reindex the entire question bank or lose pending changes.
+  db.run(db.query.updateTable('metadata').set({ value: '2' }).where('key', '=', 'search_projection_version'));
+  db.run(db.query.updateTable('search_read_model').set({ content: 'old-kind-snippet', search_text: 'old-kind-snippet' }).where('source_table', '=', 'documents'));
+  store.put('tags', 'new-tag', { id: 'new-tag', name: 'Unindexed tag', description: 'Pending term' });
+  assert.equal(db.projections.initialize(), true);
+  assert.equal(db.all(db.query.selectFrom('search_projection_pending').select('source_id').where('source_table', '=', 'questions')).length, 0);
+  assert.equal(search('old-kind-snippet').total, 0);
+  assert.equal(search('book').counts.document, 1);
+  assert.equal(search('Pending term').counts.tag, 1);
+  store.put('documents', 'doc-one', { id: 'doc-one', title: 'Study', kind: '读书记录', bodyMarkdown: '原作者提到了书籍。', format: 'markdown' });
+  assert.equal(search('book').counts.document, 0);
+  const item = search('读书记录').items[0];
+  assert.equal(item.documentKind, '读书记录');
+  assert.match(item.excerpt, /原作者提到了书籍/);
+});

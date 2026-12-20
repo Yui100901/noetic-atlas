@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import type { Attempt } from '../../../shared/models/types';
 import type { AiRun } from '../../../shared/ai/ai';
 import { ApiError, idPath, send } from '../../shared/lib/api';
@@ -13,7 +14,7 @@ export type AiRunView<Result = unknown> = Extract<AiRun<Result>, { status: 'comp
 export const aiRunApply = <Result=unknown>(id:string, options:{applyScores?:boolean;appendNotes?:boolean;questionIds?:string[]}) => send<{attempt?:Attempt;run:AiRunView<Result>}>(`/api/ai/runs/${idPath(id)}/apply`, 'POST', { confirmed:true, ...options });
 
 export interface AiRequestOptions { onProgress?: (event: AiProgressUpdate) => void; signal?: AbortSignal }
-function aborted(signal?: AbortSignal) { if (signal?.aborted) throw new DOMException('已取消本次 AI 请求', 'AbortError'); }
+function aborted(signal?: AbortSignal) { if (signal?.aborted) throw new DOMException(tr('已取消本次 AI 请求'), 'AbortError'); }
 function responseError(error: AiErrorPayload | undefined, status = 500) {
   const info=aiResponseErrorInfo(error,status);
   return new ApiError(info.message,info.code,info.status,info.details);
@@ -44,16 +45,16 @@ export async function aiRequest<T>(url: string, body: unknown, options: AiReques
     if (!response.headers.get('Content-Type')?.toLowerCase().includes('text/event-stream')) {
       const result = await response.json(); aborted(signal); return result as T;
     }
-    if (!response.body) throw new ApiError('AI 流式响应为空，请重试', 'AI_STREAM_INCOMPLETE', 502);
+    if (!response.body) throw new ApiError(tr('AI 流式响应为空，请重试'), 'AI_STREAM_INCOMPLETE', 502);
     reader = response.body.getReader();
     let received = false; let result: T | undefined; let bytes = 0;
     const parser = createSseParser(({data:payload}) => {
       if (!payload || received) return;
-      let event: AiStreamEvent<T>; try { event = JSON.parse(payload); } catch { throw new ApiError('AI 进度响应格式错误，请重试', 'AI_STREAM_INVALID', 502); }
-      if (!event || typeof event !== 'object' || typeof event.type !== 'string') throw new ApiError('AI 进度响应格式错误，请重试', 'AI_STREAM_INVALID', 502);
+      let event: AiStreamEvent<T>; try { event = JSON.parse(payload); } catch { throw new ApiError(tr('AI 进度响应格式错误，请重试'), 'AI_STREAM_INVALID', 502); }
+      if (!event || typeof event !== 'object' || typeof event.type !== 'string') throw new ApiError(tr('AI 进度响应格式错误，请重试'), 'AI_STREAM_INVALID', 502);
       if (event.type === 'error') throw responseError(event.error, event.error?.statusCode || 502);
       if (event.type === 'result') {
-        if (!Object.hasOwn(event,'result')) throw new ApiError('AI 完成响应缺少结果，请重试', 'AI_STREAM_INVALID', 502);
+        if (!Object.hasOwn(event,'result')) throw new ApiError(tr('AI 完成响应缺少结果，请重试'), 'AI_STREAM_INVALID', 502);
         received = true; result = event.result;
       }
       else if (event.type === 'status' && typeof event.message === 'string' && typeof event.stage === 'string') forward(event);
@@ -65,11 +66,11 @@ export async function aiRequest<T>(url: string, body: unknown, options: AiReques
       // Includes the final structured result, while bounding a broken stream
       // whose frame delimiters never arrive.
       bytes += chunk.value.byteLength;
-      if (bytes > 16_000_000) throw new ApiError('AI 进度响应过大，请缩小本次范围后重试', 'AI_STREAM_INVALID', 502);
+      if (bytes > 16_000_000) throw new ApiError(tr('AI 进度响应过大，请缩小本次范围后重试'), 'AI_STREAM_INVALID', 502);
       parser.push(chunk.value);
     }
     aborted(signal);
-    if (!received) throw new ApiError('AI 响应意外中断，未应用未完成结果，请重试', 'AI_STREAM_INCOMPLETE', 502);
+    if (!received) throw new ApiError(tr('AI 响应意外中断，未应用未完成结果，请重试'), 'AI_STREAM_INCOMPLETE', 502);
     return result as T;
   } finally {
     signal?.removeEventListener('abort', cancelReader); unsubscribe?.();

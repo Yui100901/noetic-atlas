@@ -4,7 +4,7 @@ export type SearchSort = 'relevance' | 'updatedAt';
 export const SEARCH_TYPE_LABELS: Record<SearchType, string> = { question: '题目', paper: '题集', document: '资料', note: '学习笔记', domain: '领域', category: '分类', tag: '标签' };
 export interface SearchItem {
   key: string; type: SearchType; id: string; title: string; excerpt: string; href: string; description: string;
-  status?: string; domainIds: string[]; questionId?: string; partId?: string; updatedAt?: string;
+  status?: string; documentKind?: string; domainIds: string[]; questionId?: string; partId?: string; updatedAt?: string;
   matchIn: 'title' | 'id' | 'content' | 'reference' | 'pdf';
   pdfHits?: {pageNumber:number;excerpt:string;href:string}[]; pdfTotalPages?:number;
 }

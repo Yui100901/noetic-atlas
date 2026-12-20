@@ -7,7 +7,7 @@ import type { Store } from '../../core/store.js';
 import { normalizeSearch } from '../../database/search-projections.js';
 import type { SearchQuery } from './schema.js';
 
-interface Metadata { id: string; title: string; href: string; description: string; status?: string; categoryIds?: string[]; domainIds?: string[]; questionId?: string; partId?: string; updatedAt?: string }
+interface Metadata { id: string; title: string; href: string; description: string; documentKind?: string; status?: string; categoryIds?: string[]; domainIds?: string[]; questionId?: string; partId?: string; updatedAt?: string }
 const scope: SearchResponse['scope'] = { pdf: 'indexed_text', answers: 'match_only', notes: true, excluded: ['archived', 'draft_edits', 'attempt_answers', 'ai_configuration', 'attachment_bytes'] };
 
 /** Match only the compact, disposable index; full source JSON stays out of
@@ -61,7 +61,7 @@ export function unifiedSearch(store: Store, input: SearchQuery): SearchResponse 
     const data = JSON.parse(row.data) as Metadata;
     itemCategories.set(row.key, data.categoryIds || []);
     for (const id of data.categoryIds || []) categoryIds.add(id);
-    const matchIn: SearchItem['matchIn'] = row.rank === 0 || row.rank === 2 ? 'id' : row.rank === 1 || row.rank === 3 || row.rank === 4 ? 'title' : row.rank === 6 ? 'reference' : 'content';
+    const matchIn: SearchItem['matchIn'] = row.rank === 0 || row.rank === 2 ? 'id' : row.rank === 1 || row.rank === 3 || row.rank === 4 ? 'title' : row.rank === 6 && row.kind === 'question' ? 'reference' : 'content';
     // Derive current links even when a previous build cached an ambiguous action URL.
     let href = data.href;
     if (row.kind === 'document') href = '#' + documentDetailPath(row.entity_id!);
@@ -69,7 +69,7 @@ export function unifiedSearch(store: Store, input: SearchQuery): SearchResponse 
     else if (row.kind === 'note' && data.questionId) href = questionHref(data.questionId, data.partId);
     found.set(row.key, { key: row.key, type: row.kind as SearchType, id: row.entity_id!, title: data.title, excerpt: row.excerpt || '', href,
       description: data.description==='PDF · 仅检索元数据'?'PDF资料 · 支持已索引文本检索':data.description, ...(data.status ? { status: data.status } : {}), domainIds: [...data.domainIds || []],
-      ...(data.questionId ? { questionId: data.questionId } : {}), ...(data.partId ? { partId: data.partId } : {}), ...(data.updatedAt ? { updatedAt: data.updatedAt } : {}), matchIn });
+      ...(data.documentKind ? { documentKind: data.documentKind } : {}), ...(data.questionId ? { questionId: data.questionId } : {}), ...(data.partId ? { partId: data.partId } : {}), ...(data.updatedAt ? { updatedAt: data.updatedAt } : {}), matchIn });
   }
   // Resolve small page-local classification metadata against today's taxonomy.
   // Moving/renaming a category never leaves stale question-domain labels.

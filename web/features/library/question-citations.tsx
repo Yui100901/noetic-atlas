@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { BookOpen } from 'lucide-react';
 import type { Question } from '../../../shared/models/types';
 import { citationLocation, citationRelations } from '../../../shared/models/document-citations';
@@ -15,20 +16,20 @@ export function QuestionCitations({
       <section className="card question-citations">
         <h2 className="card-title">
           <BookOpen size={17} />
-          原文出处
+          {tr('原文出处')}
         </h2>
         <p>
           {question.sourceDocument}
           {question.sourceAnchor ? ` · ${question.sourceAnchor}` : ''}
         </p>
-        <p className="muted">尚未关联资料库原文，可在编辑题目时选择对应教材。</p>
+        <p className="muted">{tr('尚未关联资料库原文，可在编辑题目时选择对应教材。')}</p>
       </section>
     ) : null;
   return (
-    <section className="card question-citations" aria-label="题目原文出处">
+    <section className="card question-citations" aria-label={tr('题目原文出处')}>
       <h2 className="card-title">
         <BookOpen size={17} />
-        原文出处
+        {tr('原文出处')}
       </h2>
       <div className="source-citation-list">
         {question.documentLinks.map((citation, index) => (
@@ -43,15 +44,15 @@ export function QuestionCitations({
               {citation.documentId && citation.versionId ? (
                 <a className="button" href={documentSourceHref(citation, window.location.hash)}>
                   <BookOpen size={15} />
-                  查看原文
+                  {tr('查看原文')}
                 </a>
               ) : (
-                <span className="badge">原文未随包附带</span>
+                <span className="badge">{tr('原文未随包附带')}</span>
               )}
             </div>
             {citation.excerpt && (
               <details>
-                <summary>引用摘录</summary>
+                <summary>{tr('引用摘录')}</summary>
                 <blockquote className="source-excerpt">{citation.excerpt}</blockquote>
               </details>
             )}

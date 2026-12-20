@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { PageHeader, useApp } from '../../shared/ui/components';
@@ -51,8 +52,8 @@ export function SettingsPage({ hash }: { hash: string }) {
     // Only two routes belonging to this preserved settings session may switch
     // without confirmation. Unknown destinations use a fresh router boundary.
     allowNavigation: (next) => isSettingsNavigation(hash) && isSettingsNavigation(next),
-    confirmLeave: () => window.confirm('系统配置有未保存修改，确定放弃修改并离开？'),
-    onBusy: () => toast('配置正在保存或测试，请稍后再离开。', true),
+    confirmLeave: () => window.confirm(tr('系统配置有未保存修改，确定放弃修改并离开？')),
+    onBusy: () => toast(tr('配置正在保存或测试，请稍后再离开。'), true),
   });
   const section = SETTINGS_SECTIONS.find((item) => item.id === route.tab)!;
   const subsections = settingsSubsections(route.tab);
@@ -60,11 +61,11 @@ export function SettingsPage({ hash }: { hash: string }) {
     <div className="settings-page">
       <PageHeader
         eyebrow="SYSTEM SETTINGS"
-        title="系统配置"
-        description="按用途管理学习偏好、内容保留、AI 服务与数据。"
+        title={tr('系统配置')}
+        description={tr('按用途管理学习偏好、内容保留、AI 服务与数据。')}
       />
       <div className="settings-shell">
-        <nav className="settings-tabs" aria-label="系统配置分区">
+        <nav className="settings-tabs" aria-label={tr('系统配置分区')}>
           {SETTINGS_SECTIONS.map((item) => (
             <a
               key={item.id}
@@ -86,7 +87,11 @@ export function SettingsPage({ hash }: { hash: string }) {
             <p className="muted">{section.description}</p>
           </div>
           {subsections.length > 0 && (
-            <nav ref={subTabsRef} className="settings-subtabs" aria-label={`${section.label}分类`}>
+            <nav
+              ref={subTabsRef}
+              className="settings-subtabs"
+              aria-label={tr('{0}分类', section.label)}
+            >
               {subsections.map((item) => (
                 <a
                   className={route.sub === item.id ? 'selected' : undefined}

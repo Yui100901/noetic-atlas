@@ -1,3 +1,4 @@
+import { systemText, locale, tr } from '../i18n/locale';
 import type {
   DataPackageExportInput,
   ExportPreflight,
@@ -15,30 +16,36 @@ export function ExportPreflightNotice({ value }: { value: ExportPreflight }) {
   return (
     <section
       className={`notice ${value.allowed ? 'info' : 'warning'} export-preflight`}
-      aria-label="导出规模预检"
+      aria-label={tr('导出规模预检')}
       role="status"
     >
-      <strong>{value.allowed ? '导出规模检查通过' : '当前范围不适合一次导出'}</strong>
+      <strong>{value.allowed ? tr('导出规模检查通过') : tr('当前范围不适合一次导出')}</strong>
       <p>
-        {value.questionCount.toLocaleString()} 题 · 封包体积保守上界{' '}
-        {bytes(value.estimatedZipBytes)} · 附件 {bytes(value.attachmentBytes)}
+        {tr(
+          '{0} 题 \u00B7 封包体积保守上界 {1} \u00B7 附件 {2}',
+          value.questionCount.toLocaleString(locale()),
+          bytes(value.estimatedZipBytes),
+          bytes(value.attachmentBytes),
+        )}
       </p>
       {!value.allowed && (
         <ul>
           {value.reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
+            <li key={reason}>{systemText(reason)}</li>
           ))}
         </ul>
       )}
       <small>
-        尚未生成文件；这是包含依赖与附件的上界估算，不是压缩后的准确大小。单次最多{' '}
-        {value.maxQuestions.toLocaleString()} 题。
+        {tr(
+          '尚未生成文件；这是包含依赖与附件的上界估算，不是压缩后的准确大小。单次最多 {0} 题。',
+          value.maxQuestions.toLocaleString(locale()),
+        )}
       </small>
       {!!value.recommendations.length && (
         <div className="action-row">
           {value.recommendations.map((item) => (
             <a key={item.href} href={item.href} className="button">
-              {item.label}
+              {systemText(item.label)}
             </a>
           ))}
         </div>
@@ -84,7 +91,7 @@ export function useExportPreflight(input: DataPackageExportInput | null) {
     ) : current?.value ? (
       <ExportPreflightNotice value={current.value} />
     ) : (
-      <Loading text="正在检查导出规模…" />
+      <Loading text={tr('正在检查导出规模…')} />
     ),
   };
 }

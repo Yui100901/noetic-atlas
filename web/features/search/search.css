@@ -25,7 +25,6 @@
 .unified-search-filters .field-label {white-space:nowrap;font-size:11px;color:var(--muted);margin:0;}
 .unified-search-filters select {width:140px;min-height:36px;padding:7px 10px;font-size:11px;}
 .unified-search-summary {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:13px;font-size:12px;line-height:1.8;overflow-wrap:anywhere;}
-.unified-search-summary strong {font-weight:650;color:var(--theme-primary-strong,var(--green));}
 .card.unified-search-results {list-style:none;margin:0;padding:0;overflow:hidden;}
 .unified-result {display:flex;gap:16px;min-width:0;padding:23px 25px;border-bottom:1px solid var(--border);}
 .unified-result:last-child {border-bottom:0;}

@@ -1,5 +1,7 @@
+import { tr } from '../../shared/i18n/locale';
+import { QUALITY_RULE_LABELS } from '../../shared/i18n/labels';
 import { PAGE_SIZES } from '../../../shared/utils/pagination';
-import { isRetiredQualityRule, QUALITY_RULE_LABELS } from '../../../shared/models/content-quality';
+import { isRetiredQualityRule } from '../../../shared/models/content-quality';
 
 export type ManagementKind = 'review' | 'quality';
 interface ManagementPageState { search:string; domainId:string; page:number; pageSize:number }
@@ -8,7 +10,7 @@ export interface QualityManagementLocation extends ManagementPageState {
   kind:'quality'; status:string; origin:string; severity:string; rule:string; questionId:string; scanId:string;
 }
 export type ManagementLocation = ReviewManagementLocation | QualityManagementLocation;
-export interface ManagementContext { kind:ManagementKind; returnTo:string; label:'审核管理'|'质量管理'; issueId?:string }
+export interface ManagementContext { kind:ManagementKind; returnTo:string; label:string; issueId?:string }
 
 const paths = {review:'#/questions/review',quality:'#/content-quality'} as const;
 const identifier = (value:string | null | undefined) => value && /^[\p{L}\p{N}_.:-]{1,160}$/u.test(value) && !['__proto__','prototype','constructor'].includes(value) ? value : '';
@@ -74,7 +76,7 @@ export function readManagementContext(hash:string):ManagementContext | null {
   const params=new URLSearchParams(split(hash)[1]),returnTo=safeManagementReturn(params.get('returnTo'));
   if(!returnTo)return null;
   const location=readManagementLocation(returnTo)!,issueId=location.kind==='quality'?identifier(params.get('qualityIssueId')):'';
-  return{kind:location.kind,returnTo,label:location.kind==='review'?'审核管理':'质量管理',...(issueId?{issueId}:{})};
+  return{kind:location.kind,returnTo,label:location.kind==='review'?tr('审核管理'):tr('质量管理'),...(issueId?{issueId}:{})};
 }
 
 export function managementEditorHref(questionId:string,returnTo:string,issueId?:string):string {

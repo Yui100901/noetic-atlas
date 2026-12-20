@@ -317,7 +317,7 @@ export async function packageWindowsRelease({
     if (existsSync(join(root, name))) await copyFile(join(root, name), join(folder, name));
   await writeFile(
     join(folder, '使用说明.txt'),
-    '认知星图 / Noetic Atlas\r\n\r\n解压整个目录，双击 noetic-atlas.exe。无需安装 Node.js 或运行 npm。\r\n程序关闭后会停止专用本地服务。数据保存在同级 data 文件夹，升级时请保留。\r\n不要只复制EXE；resources及DLL等文件均需一起保留。\r\n发布包不包含个人配置或API凭据，AI需要自行配置。\r\n',
+    '认知星图 / Noetic Atlas\r\n\r\n解压整个目录，双击 noetic-atlas.exe。无需安装 Node.js 或运行 npm。\r\n程序关闭后会停止专用本地服务。数据保存在同级 data 文件夹，升级时请保留。\r\n不要只复制EXE；resources及DLL等文件均需一起保留。\r\n发布包不包含个人配置或API凭据，AI需要自行配置。\r\n\r\nExtract the entire folder and double-click noetic-atlas.exe. No separate Node.js installation is required.\r\nSelect EN in the top bar to switch to English. The user guide is available offline.\r\nKeep the data folder next to the executable when updating. Close the app before copying files.\r\nKeep the resources folder and DLLs with the executable. The local service stops when you quit.\r\nThis package includes no personal data or API keys. AI assistance is optional.\r\n',
     'utf8',
   );
   const files = await filesIn(folder),

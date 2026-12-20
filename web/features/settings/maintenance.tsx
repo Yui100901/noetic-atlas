@@ -1,16 +1,28 @@
+import { systemText, tr } from '../../shared/i18n/locale';
+import { CLEANUP_LABELS } from '../../shared/i18n/labels';
 import { useRef, useState } from 'react';
 import { Activity, RefreshCw, Trash2 } from 'lucide-react';
 import {
   CLEANUP_KINDS,
-  CLEANUP_LABELS,
   type CleanupSelection,
   type CleanupPreview,
   type DataHealth,
+  type MaintenanceOperation,
 } from '../../../shared/models/maintenance';
 import { ApiError, localDate, request, send, useResource } from '../../shared/lib/api';
 import { ErrorNotice, Field, Loading, Modal, useApp } from '../../shared/ui/components';
 import { LearningReset } from './learning-reset';
 import './maintenance.css';
+
+function operationSummary(op: MaintenanceOperation) {
+  if (op.kind !== 'reset') return systemText(op.summary);
+  // In saved entries the prefix can be the original, user-chosen set title.
+  const match = /^(.*)：(清空学习记录|重置学习进度)$/u.exec(op.summary);
+  if (!match) return op.summary;
+  const [, scope, action] = match;
+  const title = scope === '全部学习记录' || scope === '随机与单题自测' ? tr(scope) : scope;
+  return tr('{0}：{1}', title, tr(action));
+}
 
 const bytes = (value: number) => `${(value / 1024 / 1024).toFixed(2)} MiB`;
 export type MaintenanceView = 'health' | 'cleanup' | 'reset' | 'all';
@@ -68,17 +80,17 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
             <div>
               <h2>
                 <Activity size={20} />
-                数据健康
+                {tr('数据健康')}
               </h2>
-              <p className="muted">先检查与预览，再决定维护范围。</p>
+              <p className="muted">{tr('先检查与预览，再决定维护范围。')}</p>
             </div>
             <div className="action-row">
               <a className="button" href="#/settings?tab=backup&sub=migration">
-                导出或恢复备份
+                {tr('导出或恢复备份')}
               </a>
               <button className="button" disabled={busy || health.loading} onClick={refresh}>
                 <RefreshCw size={15} />
-                刷新
+                {tr('刷新')}
               </button>
               <button
                 className="button"
@@ -89,7 +101,7 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
                   })
                 }
               >
-                检查数据库
+                {tr('检查数据库')}
               </button>
             </div>
           </header>
@@ -99,12 +111,12 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
             <>
               <div className="maintenance-metrics">
                 {[
-                  ['题目', data.counts.questions],
-                  ['题集', data.counts.papers],
-                  ['学习资料', data.counts.documents],
-                  ['作答记录', data.counts.attempts],
-                  ['数据库', bytes(data.storage.databaseBytes)],
-                  ['可整理空间', bytes(data.storage.freeBytes)],
+                  [tr('题目'), data.counts.questions],
+                  [tr('题集'), data.counts.papers],
+                  [tr('学习资料'), data.counts.documents],
+                  [tr('作答记录'), data.counts.attempts],
+                  [tr('数据库'), bytes(data.storage.databaseBytes)],
+                  [tr('可整理空间'), bytes(data.storage.freeBytes)],
                 ].map(([name, value]) => (
                   <div key={name}>
                     <span>{name}</span>
@@ -113,48 +125,59 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
                 ))}
               </div>
               <p className="muted">
-                最近检查 {localDate(data.checkedAt)}
-                {data.storage.integrity
-                  ? ` · 一致性${data.storage.integrity.every((v) => v === 'ok') ? '正常' : '存在异常'}`
-                  : ''}{' '}
-                · 未引用文件{data.unusedAssets}份，{bytes(data.unusedAssetBytes)}
+                {tr(
+                  '最近检查 {0}{1} \u00B7 未引用文件{2}份，{3}',
+                  localDate(data.checkedAt),
+                  data.storage.integrity
+                    ? tr(
+                        ' · 一致性{0}',
+                        data.storage.integrity.every((v) => v === 'ok')
+                          ? tr('正常')
+                          : tr('存在异常'),
+                      )
+                    : '',
+                  data.unusedAssets,
+                  bytes(data.unusedAssetBytes),
+                )}
               </p>
               {data.issues.map((issue, index) => (
                 <p
                   key={index}
                   className={`notice ${issue.level === 'warning' ? 'warning' : 'info'}`}
                 >
-                  {issue.message}
-                  {issue.href && <a href={issue.href}>前往查看</a>}
+                  {systemText(issue.message)}
+                  {issue.href && <a href={issue.href}>{tr('前往查看')}</a>}
                 </p>
               ))}
               {!data.issues.length && (
-                <p className="notice success">未发现附件引用或空间方面的维护提示。</p>
+                <p className="notice success">{tr('未发现附件引用或空间方面的维护提示。')}</p>
               )}
               <details>
-                <summary>高级维护与最近操作</summary>
+                <summary>{tr('高级维护与最近操作')}</summary>
                 <p className="muted">
-                  索引重建用于修复搜索和引用索引；空间整理用于回收清理后的空闲页。维护期间请等待操作完成。
+                  {tr(
+                    '索引重建用于修复搜索和引用索引；空间整理用于回收清理后的空闲页。维护期间请等待操作完成。',
+                  )}
                 </p>
                 <div className="form-actions">
                   <button className="button" disabled={busy} onClick={() => setAction('reindex')}>
-                    重建搜索与引用索引
+                    {tr('重建搜索与引用索引')}
                   </button>
                   <button className="button" disabled={busy} onClick={() => setAction('compact')}>
-                    整理数据库空间
+                    {tr('整理数据库空间')}
                   </button>
                 </div>
                 {data.operations.length ? (
                   <ol>
                     {data.operations.map((op, i) => (
                       <li key={i}>
-                        {localDate(op.at)} · {op.summary}
-                        {op.count ? `（${op.count}项）` : ''}
+                        {localDate(op.at)} · {operationSummary(op)}
+                        {op.count ? tr('（{0}项）', op.count) : ''}
                       </li>
                     ))}
                   </ol>
                 ) : (
-                  <p className="muted">暂无维护操作。</p>
+                  <p className="muted">{tr('暂无维护操作。')}</p>
                 )}
               </details>
             </>
@@ -165,12 +188,14 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
       )}
       {showCleanup && (
         <section className="card settings-section ui-stack">
-          <h2>清理旧数据</h2>
+          <h2>{tr('清理旧数据')}</h2>
           <p className="muted">
-            清理历史卷面与单题详细回答不会清空累计统计、错题、笔记或收藏。正在计时和考试中的草稿、教材任务关联记录及仍被引用的文件会保留。
+            {tr(
+              '清理历史卷面与单题详细回答不会清空累计统计、错题、笔记或收藏。正在计时和考试中的草稿、教材任务关联记录及仍被引用的文件会保留。',
+            )}
           </p>
           <fieldset className="maintenance-fields" disabled={busy}>
-            <Field label="仅处理早于多少天的记录">
+            <Field label={tr('仅处理早于多少天的记录')}>
               <input
                 type="number"
                 min={1}
@@ -200,7 +225,9 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
             </div>
           </fieldset>
           <p className="muted">
-            组题、资料与AI辅助草稿可能包含尚未发布的内容，仅在勾选后处理。文件会检查原题、资料、原文版本、历史卷面和教材候选题等全部引用。
+            {tr(
+              '组题、资料与AI辅助草稿可能包含尚未发布的内容，仅在勾选后处理。文件会检查原题、资料、原文版本、历史卷面和教材候选题等全部引用。',
+            )}
           </p>
           <div className="form-actions">
             <button
@@ -226,7 +253,7 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
               }
             >
               <Trash2 size={16} />
-              预览清理范围
+              {tr('预览清理范围')}
             </button>
           </div>
         </section>
@@ -235,20 +262,24 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
       {(view === 'reset' || view === 'all') && <LearningReset onDone={refresh} />}
       {preview && (
         <Modal
-          title="确认清理旧数据"
+          title={tr('确认清理旧数据')}
           onClose={() => {
             if (!busy) setPreview(null);
           }}
         >
           <p>
-            截止 {localDate(preview.cutoff)}，本次共{preview.total}项，记录体积约
-            {bytes(preview.logicalBytes)}。实际文件大小在整理数据库空间后变化。
+            {tr(
+              '截止 {0}，本次共{1}项，记录体积约{2}。实际文件大小在整理数据库空间后变化。',
+              localDate(preview.cutoff),
+              preview.total,
+              bytes(preview.logicalBytes),
+            )}
           </p>
           <div className="maintenance-preview">
             {preview.items.map((item) => (
               <details key={item.kind}>
                 <summary>
-                  {CLEANUP_LABELS[item.kind]}：{item.count}项 · {bytes(item.bytes)}
+                  {tr('{0}：{1}项 · {2}', CLEANUP_LABELS[item.kind], item.count, bytes(item.bytes))}
                 </summary>
                 <ul>
                   {item.samples.map((sample) => (
@@ -258,17 +289,17 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
                   ))}
                 </ul>
                 {item.count > item.samples.length && (
-                  <small>仅显示前{item.samples.length}条示例。</small>
+                  <small>{tr('仅显示前{0}条示例。', item.samples.length)}</small>
                 )}
               </details>
             ))}
           </div>
           {preview.protectedAiRuns > 0 && (
             <p className="notice info">
-              另有{preview.protectedAiRuns}条AI历史属于教材任务或反馈证据，已排除。
+              {tr('另有{0}条AI历史属于教材任务或反馈证据，已排除。', preview.protectedAiRuns)}
             </p>
           )}
-          <p className="muted">清理不可直接撤销，可先取消并导出完整备份。</p>
+          <p className="muted">{tr('清理不可直接撤销，可先取消并导出完整备份。')}</p>
           {error && <ErrorNotice message={error} />}
           <label className="check-row">
             <input
@@ -277,11 +308,11 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
             />
-            我确认清理以上记录
+            {tr('我确认清理以上记录')}
           </label>
           <div className="form-actions">
             <button className="button" disabled={busy} onClick={() => setPreview(null)}>
-              取消
+              {tr('取消')}
             </button>
             <button
               className="button primary"
@@ -295,31 +326,31 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
                   });
                   setPreview(null);
                   setConfirmed(false);
-                  toast('已按预览清理，学习进度继续保留');
+                  toast(tr('已按预览清理，学习进度继续保留'));
                   refresh();
                   reload();
                 })
               }
             >
-              {busy ? '正在清理…' : '确认清理'}
+              {busy ? tr('正在清理…') : tr('确认清理')}
             </button>
           </div>
         </Modal>
       )}
       {action && (
         <Modal
-          title={action === 'compact' ? '整理数据库空间' : '重建搜索与引用索引'}
+          title={action === 'compact' ? tr('整理数据库空间') : tr('重建搜索与引用索引')}
           onClose={() => !busy && setAction(null)}
         >
           <p>
             {action === 'compact'
-              ? '整理会回收空闲页，题目、配置与学习记录保持原样。大型数据库可能需要一些时间。'
-              : '将从原始数据重建搜索、内容读取和附件引用索引。数据规模较大时请等待完成。'}
+              ? tr('整理会回收空闲页，题目、配置与学习记录保持原样。大型数据库可能需要一些时间。')
+              : tr('将从原始数据重建搜索、内容读取和附件引用索引。数据规模较大时请等待完成。')}
           </p>
           {error && <ErrorNotice message={error} />}
           <div className="form-actions">
             <button className="button" disabled={busy} onClick={() => setAction(null)}>
-              取消
+              {tr('取消')}
             </button>
             <button
               className="button primary"
@@ -328,12 +359,12 @@ export function DataMaintenance({ view = 'all' }: { view?: MaintenanceView }) {
                 void task(async () => {
                   await send(`/api/maintenance/${action}`, 'POST', { confirmed: true });
                   setAction(null);
-                  toast('维护已完成');
+                  toast(tr('维护已完成'));
                   refresh();
                 })
               }
             >
-              {busy ? '正在维护…' : '确认执行'}
+              {busy ? tr('正在维护…') : tr('确认执行')}
             </button>
           </div>
         </Modal>

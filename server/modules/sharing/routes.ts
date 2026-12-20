@@ -4,6 +4,8 @@ import { fail, parse } from '../../core/validation.js';
 import { readOnlyOperation } from '../../http/operation.js';
 import { normalizeScoring } from '../practice/scoring.js';
 import type { StoredPaper } from '../practice/service.js';
+import { getSettings } from '../settings/service.js';
+import { publicationText } from '../../../shared/i18n/publications.js';
 import { paperExportDocument } from '../transfer/exports.js';
 import {
   shareSelectionSchema,
@@ -45,18 +47,19 @@ export function registerSharingRoutes(app: FastifyInstance, store: Store) {
       );
       if (paper.questionCount > 500)
         fail(422, 'SHARE_PDF_LIMIT', 'PDF单次最多500道题，请缩小范围或使用ZIP分享包');
-      return paperExportDocument(paper, 'answers');
+      return paperExportDocument(paper, 'answers', getSettings(store).locale);
     }
     const data = exportShare(store, input);
     if (data.questions.length > 500)
       fail(422, 'SHARE_PDF_LIMIT', 'PDF单次最多500道题，请缩小范围或使用ZIP分享包');
     const snapshot = data.questions;
     const stamp = now();
+    const locale = getSettings(store).locale;
     return paperExportDocument(
       {
         id: 'share-export',
         title: data.title,
-        description: '题目分享 · 含参考答案与解析',
+        description: publicationText(locale)('题目分享 · 含参考答案与解析'),
         mode: 'manual',
         questionIds: snapshot.map((question) => question.id),
         questionCount: snapshot.length,
@@ -69,6 +72,7 @@ export function registerSharingRoutes(app: FastifyInstance, store: Store) {
         scoring: normalizeScoring(snapshot, { enabled: false }),
       },
       'answers',
+      locale,
     );
   });
 }

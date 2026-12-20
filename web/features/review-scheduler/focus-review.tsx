@@ -1,8 +1,10 @@
+import { presentCard } from '../../../shared/i18n/study';
+import { locale, tr } from '../../shared/i18n/locale';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen, Clock3, Pause, SkipForward } from 'lucide-react';
 import type { FocusView } from '../../../shared/models/focus-review';
 import type { ReviewRating } from '../../../shared/models/adaptive-review';
-import { REVIEW_RATING_LABELS } from '../../../shared/models/adaptive-review';
+import { formattedAnswerKeys, REVIEW_RATING_LABELS, truthLabel } from '../../shared/i18n/labels';
 import { idPath, localDate, send, useResource } from '../../shared/lib/api';
 import { Empty, ErrorNotice, Field, Loading, PageHeader, useApp } from '../../shared/ui/components';
 import { MathScope } from '../../shared/math/math-context';
@@ -167,7 +169,7 @@ export function FocusReviewPage({ id }: { id: string }) {
       !view ||
       acting.current ||
       busy ||
-      !confirm('结束本次复习并查看总结？未完成任务仍保留原复习安排。')
+      !confirm(tr('结束本次复习并查看总结？未完成任务仍保留原复习安排。'))
     )
       return;
     acting.current = true;
@@ -213,9 +215,11 @@ export function FocusReviewPage({ id }: { id: string }) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [current?.key, current?.phase, mode, value, busy, verdict]);
-  if (resource.loading) return <Loading text="正在读取专注复习…" />;
+  if (resource.loading) return <Loading text={tr('正在读取专注复习…')} />;
   if (resource.error || !view)
-    return <ErrorNotice message={resource.error || '复习会话不存在'} retry={resource.refresh} />;
+    return (
+      <ErrorNotice message={resource.error || tr('复习会话不存在')} retry={resource.refresh} />
+    );
   const elapsed = Math.max(timer.elapsedSeconds, view.elapsedSeconds),
     clock = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
   if (view.status === 'submitted')
@@ -223,39 +227,48 @@ export function FocusReviewPage({ id }: { id: string }) {
       <article className="focus-page">
         <a className="back-link" href={back}>
           <ArrowLeft size={15} />
-          返回{view.learningDayId ? '每日计划' : view.paperId ? '题集复习' : '待复习'}
+          {tr(
+            '返回{0}',
+            view.learningDayId ? tr('每日计划') : view.paperId ? tr('题集复习') : tr('待复习'),
+          )}
         </a>
-        <PageHeader eyebrow="专注复习总结" title="本次复习已结束" description={view.title} />
-        {view.reset && <p className="notice info">学习进度已重置，本会话仅作为历史保留。</p>}
+        <PageHeader
+          eyebrow={tr('专注复习总结')}
+          title={tr('本次复习已结束')}
+          description={!view.paperId && view.title === '待复习' ? tr('待复习') : view.title}
+        />
+        {view.reset && (
+          <p className="notice info">{tr('学习进度已重置，本会话仅作为历史保留。')}</p>
+        )}
         <section className="card focus-summary">
-          <h2>本次进度</h2>
+          <h2>{tr('本次进度')}</h2>
           <dl>
             <div>
-              <dt>完成评级</dt>
+              <dt>{tr('完成评级')}</dt>
               <dd>
                 {view.rated} / {view.total}
               </dd>
             </div>
             <div>
-              <dt>实际作答</dt>
+              <dt>{tr('实际作答')}</dt>
               <dd>{view.written}</dd>
             </div>
             <div>
-              <dt>心答自评</dt>
+              <dt>{tr('心答自评')}</dt>
               <dd>{view.mental}</dd>
             </div>
             <div>
-              <dt>本次用时</dt>
+              <dt>{tr('本次用时')}</dt>
               <dd>{clock}</dd>
             </div>
             <div>
-              <dt>跳过 / 未完成</dt>
+              <dt>{tr('跳过 / 未完成')}</dt>
               <dd>
                 {view.skipped} / {view.total - view.rated - view.skipped}
               </dd>
             </div>
           </dl>
-          <p className="muted">实际提交的回答计入单题统计；心答自评记录复习与回忆评级。</p>
+          <p className="muted">{tr('实际提交的回答计入单题统计；心答自评记录复习与回忆评级。')}</p>
           <div className="focus-summary-ratings">
             {Object.entries(REVIEW_RATING_LABELS).map(([rating, label]) => (
               <span key={rating}>
@@ -265,7 +278,7 @@ export function FocusReviewPage({ id }: { id: string }) {
           </div>
         </section>
         <section className="card focus-results">
-          <h2>任务与后续安排</h2>
+          <h2>{tr('任务与后续安排')}</h2>
           {view.results.map((item) => (
             <div key={item.index}>
               <strong>
@@ -273,15 +286,15 @@ export function FocusReviewPage({ id }: { id: string }) {
               </strong>
               <span>
                 {item.beforeReset
-                  ? '重置前记录'
+                  ? tr('重置前记录')
                   : item.rating
                     ? REVIEW_RATING_LABELS[item.rating]
-                    : '已跳过'}
-                {item.dueAt && ` · 下次 ${localDate(item.dueAt)}`}
+                    : tr('已跳过')}
+                {item.dueAt && tr(' · 下次 {0}', localDate(item.dueAt))}
               </span>
               {item.attemptId && (
                 <a className="button" href={`#/attempts/${idPath(item.attemptId)}`}>
-                  查看实际作答
+                  {tr('查看实际作答')}
                 </a>
               )}
             </div>
@@ -289,17 +302,17 @@ export function FocusReviewPage({ id }: { id: string }) {
         </section>
       </article>
     );
-  if (!current) return <Empty title="当前没有复习任务" />;
-  const question = current.question,
+  if (!current) return <Empty title={tr('当前没有复习任务')} />;
+  const question = presentCard(current.question, current.direction, locale()),
     revealed = current.phase === 'revealed',
     subjective = isSubjectiveType(question.type),
-    reference = current.reference;
+    reference = current.reference && presentCard(current.reference, current.direction, locale());
   const hasAnswer = Array.isArray(value) ? value.some((v) => !!v.trim()) : !!value.trim();
   const options =
     question.type === 'true_false'
       ? [
-          { key: 'true', text: '正确' },
-          { key: 'false', text: '错误' },
+          { key: 'true', text: truthLabel('true') },
+          { key: 'false', text: truthLabel('false') },
         ]
       : question.options;
   const mustAgain = current.correct === false || (!!verdict && verdict !== 'correct');
@@ -312,23 +325,27 @@ export function FocusReviewPage({ id }: { id: string }) {
         .map((answer, index) =>
           question.type === 'fill_blank'
             ? `${index + 1}. ${answer}`
-            : answer === 'true'
-              ? '正确'
-              : answer === 'false'
-                ? '错误'
-                : `${answer}. ${question.options.find((option) => option.key === answer)?.text || answer}`,
+            : question.type === 'true_false'
+              ? truthLabel(answer)
+              : `${answer}. ${question.options.find((option) => option.key === answer)?.text || answer}`,
         )
         .join('\n\n');
   return (
     <MathScope enabled={!!question.mathEnabled}>
-      <article className="focus-page" aria-label="专注复习会话">
+      <article className="focus-page" aria-label={tr('专注复习会话')}>
         <PageHeader
-          eyebrow="专注复习"
-          title={view.title}
-          description={`${view.rated} 项已评级 · ${view.skipped} 项已跳过 · 当前第 ${current.index + 1} / ${view.total} 项`}
+          eyebrow={tr('专注复习')}
+          title={!view.paperId && view.title === '待复习' ? tr('待复习') : view.title}
+          description={tr(
+            '{0} 项已评级 · {1} 项已跳过 · 当前第 {2} / {3} 项',
+            view.rated,
+            view.skipped,
+            current.index + 1,
+            view.total,
+          )}
           actions={
             <>
-              <span className="focus-clock" aria-label="本次复习用时">
+              <span className="focus-clock" aria-label={tr('本次复习用时')}>
                 <Clock3 size={16} />
                 {clock}
               </span>
@@ -343,29 +360,29 @@ export function FocusReviewPage({ id }: { id: string }) {
                 }}
               >
                 <Pause size={15} />
-                保存并退出
+                {tr('保存并退出')}
               </button>
               <button type="button" className="button" disabled={busy} onClick={() => void end()}>
-                结束本次复习
+                {tr('结束本次复习')}
               </button>
             </>
           }
         />
         <progress
           className="focus-progress"
-          aria-label="本次复习进度"
+          aria-label={tr('本次复习进度')}
           max={view.total}
           value={view.rated + view.skipped}
         />
         {(error || timer.error) && <ErrorNotice message={error || timer.error} />}
         <section className="card focus-question">
           <div className="section-label">
-            {current.direction === 'meaning_to_word' ? '逆向回忆' : '回忆阶段'}
+            {current.direction === 'meaning_to_word' ? tr('逆向回忆') : tr('回忆阶段')}
           </div>
           <h2>{question.title}</h2>
           {question.groupStemMarkdown && (
             <section className="group-material">
-              <span className="section-label">共用材料 · {question.groupTitle}</span>
+              <span className="section-label">{tr('共用材料 · {0}', question.groupTitle)}</span>
               <QuestionContent mathEnabled={question.groupMathEnabled ?? question.mathEnabled}>
                 {question.groupStemMarkdown}
               </QuestionContent>
@@ -374,14 +391,14 @@ export function FocusReviewPage({ id }: { id: string }) {
           <QuestionContent questionType={question.type}>{question.stemMarkdown}</QuestionContent>
           {!revealed && (
             <>
-              <div className="segmented focus-answer-mode" role="group" aria-label="回忆方式">
+              <div className="segmented focus-answer-mode" role="group" aria-label={tr('回忆方式')}>
                 <button
                   type="button"
                   disabled={busy}
                   className={mode === 'mental' ? 'selected' : ''}
                   onClick={() => setMode('mental')}
                 >
-                  心答自评
+                  {tr('心答自评')}
                 </button>
                 <button
                   type="button"
@@ -389,17 +406,17 @@ export function FocusReviewPage({ id }: { id: string }) {
                   className={mode === 'written' ? 'selected' : ''}
                   onClick={() => setMode('written')}
                 >
-                  填写回答
+                  {tr('填写回答')}
                 </button>
               </div>
               {mode === 'mental' ? (
                 <p className="muted">
-                  先在心里完整回答，再核对参考答案；本项只记录复习，不计作答正误。
+                  {tr('先在心里完整回答，再核对参考答案；本项只记录复习，不计作答正误。')}
                 </p>
               ) : subjective ? (
                 <MarkdownEditor
-                  label="本次回答"
-                  heading="本次回答 Markdown"
+                  label={tr('本次回答')}
+                  heading={tr('本次回答 Markdown')}
                   compact
                   rows={6}
                   allowImages={false}
@@ -434,7 +451,7 @@ export function FocusReviewPage({ id }: { id: string }) {
                 </div>
               ) : (
                 <fieldset className="focus-options" disabled={busy}>
-                  <legend className="sr-only">本次回答</legend>
+                  <legend className="sr-only">{tr('本次回答')}</legend>
                   {options.map((option) => {
                     const checked = Array.isArray(value)
                       ? value.includes(option.key)
@@ -472,7 +489,7 @@ export function FocusReviewPage({ id }: { id: string }) {
                   onClick={() => void act('skip')}
                 >
                   <SkipForward size={16} />
-                  跳过本题
+                  {tr('跳过本题')}
                 </button>
                 <button
                   type="button"
@@ -481,8 +498,8 @@ export function FocusReviewPage({ id }: { id: string }) {
                   onClick={() => void act('reveal')}
                 >
                   <BookOpen size={17} />
-                  {mode === 'written' ? '提交回答并核对' : '我已回忆，核对答案'}
-                  <kbd>空格</kbd>
+                  {mode === 'written' ? tr('提交回答并核对') : tr('我已回忆，核对答案')}
+                  <kbd>{tr('空格')}</kbd>
                 </button>
               </div>
             </>
@@ -491,7 +508,7 @@ export function FocusReviewPage({ id }: { id: string }) {
             <>
               {current.mode === 'written' && (
                 <details className="focus-submitted-answer" open>
-                  <summary>你的回答</summary>
+                  <summary>{tr('你的回答')}</summary>
                   <QuestionContent
                     mathEnabled={
                       subjective ? !!current.answer?.mathEnabled : !!question.mathEnabled
@@ -502,23 +519,23 @@ export function FocusReviewPage({ id }: { id: string }) {
                 </details>
               )}
               <section className="focus-reference">
-                <h3>参考答案与解析</h3>
+                <h3>{tr('参考答案与解析')}</h3>
                 {current.mode === 'written' && (
                   <div className="notice info">
                     {current.correct === undefined
-                      ? '回答已提交，主观题保持未判；可在下方核对判定。'
+                      ? tr('回答已提交，主观题保持未判；可在下方核对判定。')
                       : current.correct
-                        ? '本次回答正确，建议选择良好；回忆费力也可选困难。'
-                        : '本次回答错误，请选择重学。'}
+                        ? tr('本次回答正确，建议选择良好；回忆费力也可选困难。')
+                        : tr('本次回答错误，请选择重学。')}
                   </div>
                 )}
                 <QuestionStructuredBody question={reference} showAnswers />
                 {reference.correctAnswers.length > 0 && (
                   <p>
-                    参考答案：
-                    {reference.correctAnswers
-                      .map((v) => (v === 'true' ? '正确' : v === 'false' ? '错误' : v))
-                      .join('、')}
+                    {tr(
+                      '参考答案：{0}',
+                      formattedAnswerKeys(reference.type, reference.correctAnswers),
+                    )}
                   </p>
                 )}
                 <QuestionContent>{reference.answerMarkdown}</QuestionContent>
@@ -527,24 +544,24 @@ export function FocusReviewPage({ id }: { id: string }) {
                 )}
                 {current.mode === 'written' && subjective && (
                   <Field
-                    label="本次主观回答判定"
-                    hint="判定与回忆评级分别记录；保留未判也可以继续评级。"
+                    label={tr('本次主观回答判定')}
+                    hint={tr('判定与回忆评级分别记录；保留未判也可以继续评级。')}
                   >
                     <select
                       value={verdict}
                       disabled={busy}
                       onChange={(event) => setVerdict(event.target.value)}
                     >
-                      <option value="">未判定</option>
-                      <option value="correct">正确</option>
-                      <option value="partial">部分正确</option>
-                      <option value="incorrect">错误</option>
+                      <option value="">{tr('未判定')}</option>
+                      <option value="correct">{tr('正确')}</option>
+                      <option value="partial">{tr('部分正确')}</option>
+                      <option value="incorrect">{tr('错误')}</option>
                     </select>
                   </Field>
                 )}
               </section>
-              <section className="focus-rating" aria-label="本次回忆评级">
-                <p>根据核对结果，记录这次回忆的质量。</p>
+              <section className="focus-rating" aria-label={tr('本次回忆评级')}>
+                <p>{tr('根据核对结果，记录这次回忆的质量。')}</p>
                 <div>
                   {(['again', 'hard', 'good', 'easy'] as const).map((rating, index) => (
                     <button
@@ -558,10 +575,10 @@ export function FocusReviewPage({ id }: { id: string }) {
                       <span>
                         {
                           [
-                            '想不起或有遗漏',
-                            '答对但回忆费力',
-                            '能正常独立回答',
-                            '完整且几乎不费力',
+                            tr('想不起或有遗漏'),
+                            tr('答对但回忆费力'),
+                            tr('能正常独立回答'),
+                            tr('完整且几乎不费力'),
                           ][index]
                         }
                       </span>
@@ -578,7 +595,7 @@ export function FocusReviewPage({ id }: { id: string }) {
                   onClick={() => void act('skip')}
                 >
                   <SkipForward size={16} />
-                  暂不评级，跳过
+                  {tr('暂不评级，跳过')}
                 </button>
               </div>
             </>
@@ -586,10 +603,10 @@ export function FocusReviewPage({ id }: { id: string }) {
         </section>
         <p className="focus-save-status" role="status">
           {busy
-            ? '正在保存…'
+            ? tr('正在保存…')
             : dirty()
-              ? '正在暂存输入…'
-              : '进度已保存；退出后计时暂停，可从原题集继续。'}
+              ? tr('正在暂存输入…')
+              : tr('进度已保存；退出后计时暂停，可从原题集继续。')}
         </p>
       </article>
     </MathScope>

@@ -1,3 +1,4 @@
+import { tr } from '../../shared/i18n/locale';
 import { documentDetailPath } from '../../../shared/models/library';
 import { useEffect, useRef, useState } from 'react';
 import { Edit3, Trash2 } from 'lucide-react';
@@ -95,10 +96,10 @@ export function DocumentCitationEditor({
     onChange(value.map((citation, i) => (i === index ? { ...citation, ...update } : citation)));
   const paragraphs = source?.format === 'markdown' ? documentTextBlocks(source.bodyMarkdown) : [];
   return (
-    <section className="card form-stack" aria-label="题目原文关联编辑">
-      <h2 className="card-title">原文关联</h2>
+    <section className="card form-stack" aria-label={tr('题目原文关联编辑')}>
+      <h2 className="card-title">{tr('原文关联')}</h2>
       <p className="muted">
-        可关联多份教材，区分原文摘题、总结出题和参考引用。没有原文的题目可留空。
+        {tr('可关联多份教材，区分原文摘题、总结出题和参考引用。没有原文的题目可留空。')}
       </p>
       {error && <ErrorNotice message={error} />}
       <fieldset disabled={disabled || busy} className="source-picker-results">
@@ -115,12 +116,12 @@ export function DocumentCitationEditor({
               <div className="form-actions">
                 <button className="button compact" type="button" onClick={() => void edit(index)}>
                   <Edit3 size={14} />
-                  调整引用
+                  {tr('调整引用')}
                 </button>
                 <button
                   className="button compact danger-text"
                   type="button"
-                  aria-label={`移除原文引用 ${index + 1}`}
+                  aria-label={tr('移除原文引用 {0}', index + 1)}
                   onClick={() => {
                     epoch.current++;
                     onChange(value.filter((_, i) => i !== index));
@@ -135,7 +136,7 @@ export function DocumentCitationEditor({
             {editing === index && (
               <div className="source-edit-form form-stack">
                 <div className="form-grid">
-                  <Field label="引用关系">
+                  <Field label={tr('引用关系')}>
                     <select
                       value={citation.relation}
                       onChange={(event) =>
@@ -151,7 +152,7 @@ export function DocumentCitationEditor({
                       ))}
                     </select>
                   </Field>
-                  <Field label="章节 / 位置说明（可选）">
+                  <Field label={tr('章节 / 位置说明（可选）')}>
                     <input
                       maxLength={300}
                       value={citation.label}
@@ -160,7 +161,7 @@ export function DocumentCitationEditor({
                   </Field>
                 </div>
                 {source?.format === 'markdown' && (
-                  <Field label="原文段落">
+                  <Field label={tr('原文段落')}>
                     <select
                       value={citation.startOffset === undefined ? '' : String(citation.startOffset)}
                       onChange={(event) => {
@@ -181,10 +182,10 @@ export function DocumentCitationEditor({
                         );
                       }}
                     >
-                      <option value="">整份资料</option>
+                      <option value="">{tr('整份资料')}</option>
                       {citation.startOffset !== undefined &&
                         !paragraphs.some((block) => block.start === citation.startOffset) && (
-                          <option value={citation.startOffset}>已保存的原文片段</option>
+                          <option value={citation.startOffset}>{tr('已保存的原文片段')}</option>
                         )}
                       {paragraphs.map((block, i) => (
                         <option key={block.start} value={block.start}>
@@ -196,7 +197,7 @@ export function DocumentCitationEditor({
                 )}
                 {source?.format === 'pdf' && (
                   <div className="form-grid">
-                    <Field label="PDF文件起始页">
+                    <Field label={tr('PDF文件起始页')}>
                       <input
                         type="number"
                         min={1}
@@ -210,7 +211,7 @@ export function DocumentCitationEditor({
                         }
                       />
                     </Field>
-                    <Field label="PDF文件结束页（可选）">
+                    <Field label={tr('PDF文件结束页（可选）')}>
                       <input
                         type="number"
                         min={citation.pageStart || 1}
@@ -226,8 +227,10 @@ export function DocumentCitationEditor({
                   </div>
                 )}
                 <Field
-                  label="依据摘录（可选）"
-                  hint="最多2000字符；Markdown摘录必须实际存在于所选原文范围，PDF摘录请核对原件。"
+                  label={tr('依据摘录（可选）')}
+                  hint={tr(
+                    '最多2000字符；Markdown摘录必须实际存在于所选原文范围，PDF摘录请核对原件。',
+                  )}
                 >
                   <textarea
                     rows={3}
@@ -243,12 +246,12 @@ export function DocumentCitationEditor({
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    在新窗口核对原文
+                    {tr('在新窗口核对原文')}
                   </a>
                 )}
                 {!citation.documentId && (
                   <p className="muted">
-                    此引用未附本机原文。可移除此项，再选择资料库中对应的教材。
+                    {tr('此引用未附本机原文。可移除此项，再选择资料库中对应的教材。')}
                   </p>
                 )}
               </div>

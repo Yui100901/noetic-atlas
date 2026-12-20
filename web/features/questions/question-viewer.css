@@ -2,7 +2,7 @@
 .question-set-question-row { padding: 18px 20px; }
 .question-set-question-row .exam-heading { margin: 0; align-items: center; }
 .question-set-question-row .exam-heading > div { min-width: 0; flex: 1; }
-.question-set-question-title { display: block; text-align: left; white-space: normal; font-size: 16px; line-height: 1.7; padding: 5px 0; }
+.question-set-question-title { display: block; max-width: 100%; overflow-wrap: anywhere; text-align: left; white-space: normal; font-size: 16px; line-height: 1.7; padding: 5px 0; }
 .question-set-question-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .question-set-question-tools .search-box { flex: 1; }
 .question-viewer { min-width: 0; }
@@ -47,8 +47,13 @@
 @media (max-width: 700px) {
   .question-viewer-layout { grid-template-columns: 1fr; gap: 18px; }
   .question-set-question-row { padding: 15px 12px; }
-  .question-set-question-row .exam-heading { flex-wrap: wrap; }
-  .question-set-question-row .exam-heading > .button { margin-left: 41px; }
+  .question-set-question-row .exam-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 12px;
+  }
+  .question-set-question-row .exam-heading > .button { grid-column: 2; justify-self: start; }
   .question-set-question-title { font-size: 14px; }
   .question-viewer-title { font-size: 19px; }
   .question-viewer-study { padding: 16px 12px; }

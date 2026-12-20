@@ -29,6 +29,32 @@ test('mobile configuration migration is empty by default, private and durably at
     try{await api('/api/settings/import/preview','POST',{data:defaults});}finally{failSave=false;}
     assert.equal(writes,before);
   });
+  await t.test('language changes are independent, durable, and rolled back when storage fails', async () => {
+    const original = await api('/api/settings');
+    assert.equal(original.locale, 'zh-CN');
+    const english = await api('/api/settings/locale', 'PUT', { locale: 'en' });
+    assert.deepEqual(english, { ...original, locale: 'en', updatedAt: english.updatedAt });
+    const writesBeforeDocs = writes;
+    const englishSpec = await api('/api/openapi.json');
+    assert.equal(englishSpec.info.title, 'Noetic Atlas API');
+    assert.equal(englishSpec.paths['/api/settings/locale'].put.summary, 'Change only the interface language');
+    assert.match((await api('/api/openapi.json?lang=zh-CN')).info.title, /认知星图/);
+    assert.equal(writes, writesBeforeDocs);
+    const bytes = durable!.slice();
+    failSave = true;
+    try {
+      await api('/api/settings/locale', 'PUT', { locale: 'zh-CN' }, 507);
+    } finally {
+      failSave = false;
+    }
+    assert.deepEqual(durable, bytes);
+    assert.equal((await api('/api/bootstrap')).settings.locale, 'en');
+    await runtime.close();
+    runtime = await createLocalRuntime(sql, createEmptyInitialData(), storage);
+    assert.equal((await api('/api/settings/export')).system.locale, 'en');
+    assert.equal((await api('/api/openapi.json')).info.title, englishSpec.info.title);
+    assert.equal((await api('/api/bootstrap')).settings.locale, 'en');
+  });
   await t.test('a failed persistent import rolls both configurations back without losing the local key',async()=>{
     const old=await api('/api/ai/settings');await api('/api/ai/settings','PUT',{...defaults.ai,enabled:true,baseUrl:'https://example.org/old',model:'test',key:'native-test-key',updatedAt:old.updatedAt});
     const incoming={...defaults,system:{...defaults.system,maxDraftsPerPaper:8},ai:{...defaults.ai,enabled:true,baseUrl:'https://example.org/new',model:'test'}};
@@ -42,6 +68,7 @@ test('mobile configuration migration is empty by default, private and durably at
   await t.test('preferences survive reopen without importing question data or exposing credentials',async()=>{
     await runtime.close();runtime=await createLocalRuntime(sql,createEmptyInitialData(),storage);
     const exported=await api('/api/settings/export');assert.equal(exported.system.maxDraftsPerPaper,8);
+    assert.equal(exported.system.locale, 'zh-CN');
     assert.ok(!JSON.stringify(exported).includes('native-test-key'));assert.ok(!('questions'in exported));
     const bootstrap=await api('/api/bootstrap');assert.equal(bootstrap.stats.totalQuestions,0);assert.deepEqual(bootstrap.domains,[]);
   });

@@ -1,3 +1,5 @@
+import { tr } from '../../shared/i18n/locale';
+import { formattedAnswerKeys } from '../../shared/i18n/labels';
 import type { Question } from '../../../shared/models/types';
 import {
   QuestionContent,
@@ -27,13 +29,9 @@ export function QuestionPreview({ question }: { question: Question }) {
         ))}
         <QuestionStructuredBody question={question} />
         <details>
-          <summary>参考答案与解析</summary>
+          <summary>{tr('参考答案与解析')}</summary>
           <QuestionContent>{question.answerMarkdown}</QuestionContent>
-          <p>
-            {question.correctAnswers
-              .map((value) => (value === 'true' ? '正确' : value === 'false' ? '错误' : value))
-              .join('、')}
-          </p>
+          <p>{formattedAnswerKeys(question.type, question.correctAnswers)}</p>
           <QuestionStructuredBody question={question} showAnswers />
           <QuestionContent>{question.explanationMarkdown}</QuestionContent>
         </details>

@@ -1,3 +1,4 @@
+import { systemText, tr } from '../../shared/i18n/locale';
 import { isNativeApp, nativeFetch, saveGeneratedFile } from '@platform';
 import { base64ToBytes } from '../../../shared/assets/assets';
 import {
@@ -31,11 +32,14 @@ export function taskFetch(path: string, options: RequestInit = {}) {
 async function readError(response: Response) {
   const body = await response.json().catch(() => undefined);
   const error = body?.error;
-  return Object.assign(Error(error?.message || `后台任务请求失败（${response.status}）`), {
-    code: error?.code || 'TASK_REQUEST_FAILED',
-    status: response.status,
-    details: error?.details,
-  });
+  return Object.assign(
+    Error(systemText(error?.message) || tr('后台任务请求失败（{0}）', response.status)),
+    {
+      code: error?.code || 'TASK_REQUEST_FAILED',
+      status: response.status,
+      details: error?.details,
+    },
+  );
 }
 async function json<T>(
   path: string,
@@ -174,7 +178,7 @@ function nextPoll(signal?: AbortSignal) {
     };
     const abort = () => {
       stop();
-      reject(new DOMException('已停止观察，任务仍保留在后台', 'AbortError'));
+      reject(new DOMException(tr('已停止观察，任务仍保留在后台'), 'AbortError'));
     };
     const timeout = setTimeout(() => {
       stop();
@@ -194,9 +198,9 @@ export async function waitForTaskResult(
     const task = await getTask(id, signal);
     onProgress?.(task);
     if (task.status === 'completed') return taskResult(id, signal);
-    if (task.status === 'cancelled') throw new DOMException(task.message, 'AbortError');
+    if (task.status === 'cancelled') throw new DOMException(systemText(task.message), 'AbortError');
     if (terminalTask(task))
-      throw Object.assign(Error(task.error?.message || task.message), {
+      throw Object.assign(Error(systemText(task.error?.message || task.message)), {
         code: task.error?.code || 'TASK_INTERRUPTED',
         status: task.error?.status || 409,
       });

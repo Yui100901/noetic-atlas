@@ -1,3 +1,4 @@
+import { locale, tr } from '../../shared/i18n/locale';
 import { useEffect } from 'react';
 import { ArrowRight, BarChart3 } from 'lucide-react';
 import type { WeeklyReport } from '../../../shared/models/analytics';
@@ -27,14 +28,14 @@ export function DashboardWeeklyCard() {
   const data = resource.data,
     summary = data?.current.summary;
   return (
-    <section className="card dashboard-weekly-card" aria-label="综合统计概览">
+    <section className="card dashboard-weekly-card" aria-label={tr('综合统计概览')}>
       <div className="card-heading">
         <h2>
           <BarChart3 size={18} />
-          综合统计
+          {tr('综合统计')}
         </h2>
         <a className="button" href="#/analytics">
-          查看综合统计
+          {tr('查看综合统计')}
           <ArrowRight size={14} />
         </a>
       </div>
@@ -43,39 +44,38 @@ export function DashboardWeeklyCard() {
       ) : summary && data ? (
         <>
           <p className="muted">
-            本周学习 · {data.weekStart} — {data.weekEnd} · {timeZone}
+            {tr('本周学习 · {0} — {1} · {2}', data.weekStart, data.weekEnd, timeZone)}
           </p>
           <dl className="dashboard-weekly-metrics">
             <div>
-              <dt>实际作答</dt>
+              <dt>{tr('实际作答')}</dt>
               <dd data-week-metric="answers">
                 {summary.answers}
-                <small>次</small>
+                {locale() !== 'en' && <small>{tr('次')}</small>}
               </dd>
             </div>
             <div>
-              <dt>严格正确率</dt>
+              <dt>{tr('严格正确率')}</dt>
               <dd data-week-metric="accuracy">{analyticsPercent(summary.accuracy)}</dd>
             </div>
             <div>
-              <dt>已知作答计时</dt>
+              <dt>{tr('已知作答计时')}</dt>
               <dd data-week-metric="duration">{analyticsMeasuredDuration(summary)}</dd>
             </div>
             <div>
-              <dt>活跃天数</dt>
+              <dt>{tr('活跃天数')}</dt>
               <dd data-week-metric="activeDays">
                 {summary.activeDays}
-                <small>天</small>
+                {locale() !== 'en' && <small>{tr('天')}</small>}
               </dd>
             </div>
           </dl>
           <p className="muted">
-            {summary.sessions}次提交 · {summary.reviewEvents}次复习记录
-            {summary.missingTimeSessions ? ' · 部分历史计时未记录' : ''}
+            {tr('{0}次提交 · {1}次复习记录{2}', summary.sessions, summary.reviewEvents, summary.missingTimeSessions ? tr(' · 部分历史计时未记录') : '')}
           </p>
         </>
       ) : (
-        <Loading text="正在汇总本周学习…" />
+        <Loading text={tr('正在汇总本周学习…')} />
       )}
     </section>
   );

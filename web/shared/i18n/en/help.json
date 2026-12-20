@@ -1,0 +1,19 @@
+{
+  "文档内容": "Document content",
+  "引言": "Introduction",
+  "文档": "Document",
+  "手册暂时无法读取，请刷新后重试。": "Could not open the guide. Refresh and try again.",
+  "文档插图": "Illustration",
+  "应用内使用手册": "In-app user guide",
+  "返回知识总览": "Back to overview",
+  "随应用内置，离线也能查看。按目录阅读，或搜索需要的操作。": "Available offline. Browse the contents or search for a task.",
+  "返回使用手册": "Back to guide",
+  "正在打开内置手册…": "Opening user guide…",
+  "搜索手册内容": "Search the guide",
+  "找到{0}个相关章节": "{0} matching {0?section:sections}",
+  "共{0}个章节": "{0} {0?section:sections}",
+  "手册目录": "Contents",
+  "没有找到相关章节": "No matching sections",
+  "试试题目、题集、备份或AI等关键词。": "Try searching for questions, study sets, backups or AI.",
+  "项目说明": "Project README"
+}

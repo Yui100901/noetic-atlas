@@ -1,3 +1,4 @@
+import { planText } from '../../../shared/i18n/plans.js';
 import type { LearningDay } from '../../../shared/models/learning-plan.js';
 import { generateLearningDay } from '../learning-plans/service.js';
 import { learningDayView } from '../learning-plans/progress.js';
@@ -10,6 +11,7 @@ import type {
 import type { QuestionType } from '../../../shared/models/types.js';
 import { makeId, type Store } from '../../core/store.js';
 import { parse } from '../../core/validation.js';
+import { dailySetTitle } from '../../../shared/i18n/study.js';
 import { getSettings } from '../settings/service.js';
 import { buildPaper, expandPaper } from '../practice/service.js';
 import { dailyCalendar, isDailyPushDue, nextDateKey } from './calendar.js';
@@ -116,7 +118,7 @@ export function checkDailyPush(store: Store, at = new Date()): DailyPushCheckRes
       dateKey,
       generatedAt: at.toISOString(),
       paperId: null,
-      title: `${dateKey} 每日推荐`,
+      title: dailySetTitle(dateKey, initial.locale),
       domainId: config.domainId!,
       categoryIds: [...config.categoryIds],
       targetReviewPoints: config.reviewPoints,
@@ -175,7 +177,12 @@ export function checkDailyPush(store: Store, at = new Date()): DailyPushCheckRes
       const paper = buildPaper(store, {
         id: makeId('daily-paper'),
         title,
-        description: `每日推题：复习${selected.reviewPoints}分，新题${selected.newPoints}分；按生成时的系统默认题型分值计分。${selected.reason}`,
+        description: planText(settings.locale)(
+          '每日推题：复习{0}分，新题{1}分；按生成时的系统默认题型分值计分。{2}',
+          selected.reviewPoints,
+          selected.newPoints,
+          selected.reason,
+        ).trimEnd(),
         mode: 'manual',
         organization: 'domain',
         domainId: active.domainId,

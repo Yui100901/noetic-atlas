@@ -7,6 +7,8 @@
 | 文档 | 查阅内容 |
 | --- | --- |
 | [使用说明书](./使用说明书.md) | 题库、资料、题集、练习／考试、复习、统计、AI 和系统配置的操作规则；应用内离线手册也使用此文档 |
+| [English README](./README.en.md) | English overview, installation, content downloads, source builds and release commands. |
+| [English user guide](./User-guide.md) | English reference for setup, practice, review, AI, backup and recovery. Available offline in the app. |
 | [题库内容与来源](./题库内容与来源.md) | 可选领域内容、来源、许可和复现方式；软件初装保持空题库 |
 | [题目字段与质量规则](./题目字段与质量规则.md) | 字段必填／可选约定、词卡和判题标准，以及编辑、导入、扫描共用的质量规则 |
 | [术语概念卡](./术语概念卡.md) | 概念、缩写、双语引用和双向卡片的内容组织 |
@@ -50,4 +52,4 @@
 - 操作规则以使用说明书为主，字段规则、接口与数据包各自保留一份规范；其他文档引用对应规范。
 - 发布结果写当前验收记录，更早的过程按 `history/YYYY-MM/`归档并登记索引；不把历史题量、测试数或版本号当成当前结果。
 - 文档之间使用相对链接；移动文件同时检查入站链接、出站链接与标题锚点。运行 `npm run docs:check`检查所有当前及历史 Markdown。
-- 内置手册引用的源文档和根 README 变化会影响下次 Web／Android 构建。文档整理不直接重写已有软件包；重新发布时按候选提交、资源清单和校验和核对。
+- 内置手册引用的源文档和中英文 README 变化会影响下次 Web／Android 构建。文档整理不直接重写已有软件包；重新发布时按候选提交、资源清单和校验和核对。

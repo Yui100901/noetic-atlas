@@ -1,3 +1,4 @@
+import { tr } from '../i18n/locale';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
@@ -39,7 +40,7 @@ export function ActionDropdown({ label, icon, items, primary = false, disabled =
   const focusLast = useRef(false);
   const focusPending = useRef(false);
   const split = !!primaryAction;
-  const accessibleLabel = triggerLabel || (split ? `${label}选项` : label);
+  const accessibleLabel = triggerLabel || (split ? tr('{0}选项', label) : label);
   const enabledItems = () => Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') || []);
   const close = (restoreFocus = false) => {
     setOpen(false);

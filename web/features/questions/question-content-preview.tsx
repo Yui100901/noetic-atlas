@@ -1,6 +1,8 @@
+import { tr } from '../../shared/i18n/locale';
+import { formattedAnswerKeys, typeLabels } from '../../shared/i18n/labels';
 import { DirectionalGradingRequirements } from './question-grading';
 import { MathScope } from '../../shared/math/math-context';
-import { typeLabels, type QuestionType } from '../../../shared/models/types';
+import { type QuestionType } from '../../../shared/models/types';
 import {
   QuestionContent,
   questionNoticeContents,
@@ -69,21 +71,17 @@ export function QuestionContentPreview({
         ))}
         {type !== 'group' && (
           <section className="candidate-reference-answer">
-            <h4>参考答案</h4>
+            <h4>{tr('参考答案')}</h4>
             {answers.length > 0 && (
               <p>
-                <strong>{type === 'true_false' ? '正确判断：' : '正确选项：'}</strong>
-                {answers
-                  .map((value) =>
-                    type === 'true_false'
-                      ? value === 'true'
-                        ? '正确'
-                        : value === 'false'
-                          ? '错误'
-                          : value
-                      : value,
-                  )
-                  .join('、')}
+                <strong>
+                  {type === 'true_false'
+                    ? tr('正确判断：')
+                    : answers.length === 1
+                      ? tr('正确答案：')
+                      : tr('正确选项：')}
+                </strong>
+                {formattedAnswerKeys(type, answers)}
               </p>
             )}
             {blanks.length > 0 && (
@@ -91,19 +89,19 @@ export function QuestionContentPreview({
                 {blanks.map((blank, index) => (
                   <div key={index}>
                     <strong>
-                      {index + 1}. {text(blank.label) || `第${index + 1}空`}
+                      {index + 1}. {text(blank.label) || tr('第{0}空', index + 1)}
                     </strong>
-                    <span>{values(blank.answers).join(' / ') || '尚未填写答案'}</span>
+                    <span>{values(blank.answers).join(' / ') || tr('尚未填写答案')}</span>
                     <small>
-                      {blank.caseSensitive ? '区分大小写' : '不区分大小写'} ·{' '}
-                      {blank.trim === false ? '保留首尾空白' : '忽略首尾空白'}
+                      {blank.caseSensitive ? tr('区分大小写') : tr('不区分大小写')} ·{' '}
+                      {blank.trim === false ? tr('保留首尾空白') : tr('忽略首尾空白')}
                     </small>
                   </div>
                 ))}
               </div>
             )}
             <QuestionContent>{text(item.answerMarkdown)}</QuestionContent>
-            {!hasAnswer && <p className="muted">尚未填写参考答案，请在导入前核对。</p>}
+            {!hasAnswer && <p className="muted">{tr('尚未填写参考答案，请在导入前核对。')}</p>}
             {showGradingRequirements && (
               <DirectionalGradingRequirements
                 question={item}
@@ -118,7 +116,7 @@ export function QuestionContentPreview({
               typeof item.mathEnabled === 'boolean' ? item.mathEnabled : root.mathEnabled === true
             }
           >
-            <h4>公共答案说明</h4>
+            <h4>{tr('公共答案说明')}</h4>
             <QuestionContent>{text(item.answerMarkdown)}</QuestionContent>
           </MathScope>
         )}
@@ -128,7 +126,7 @@ export function QuestionContentPreview({
               typeof item.mathEnabled === 'boolean' ? item.mathEnabled : root.mathEnabled === true
             }
           >
-            <h4>解析与追问</h4>
+            <h4>{tr('解析与追问')}</h4>
             <QuestionContent>{text(item.explanationMarkdown)}</QuestionContent>
           </MathScope>
         )}
@@ -145,9 +143,7 @@ export function QuestionContentPreview({
         {text(root.type) === 'group' &&
           parts.map((part, index) => (
             <section className="question-part-reading" key={index}>
-              <h4>
-                小题 {index + 1} · {text(part.title) || '未命名小题'}
-              </h4>
+              <h4>{tr('小题 {0} · {1}', index + 1, text(part.title) || tr('未命名小题'))}</h4>
               <span className="badge">
                 {typeLabels[text(part.type) as QuestionType] || text(part.type)}
               </span>

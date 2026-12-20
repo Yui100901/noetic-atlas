@@ -22,17 +22,18 @@ public class LearningFileSharePlugin extends Plugin {
 
     @PluginMethod
     public void share(PluginCall call) {
+        boolean english = "en".equals(call.getString("locale"));
         try {
             String rawUri = call.getString("uri", "");
             String mime = call.getString("mimeType", "application/octet-stream");
             Uri parsed = Uri.parse(rawUri);
             if (!"file".equals(parsed.getScheme()) || parsed.getPath() == null || !ALLOWED_MIME.contains(mime)) {
-                call.reject("不支持的导出文件或格式"); return;
+                call.reject(english ? "Unsupported export file or format" : "不支持的导出文件或格式"); return;
             }
             File root = new File(getContext().getCacheDir(), "exports").getCanonicalFile();
             File file = new File(parsed.getPath()).getCanonicalFile();
             if (!file.getPath().startsWith(root.getPath() + File.separator) || !file.isFile()) {
-                call.reject("只允许分享学习站生成的缓存副本"); return;
+                call.reject(english ? "Only cached exports created by Noetic Atlas can be shared" : "只允许分享学习站生成的缓存副本"); return;
             }
             Uri content = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", file);
             Intent send = new Intent(Intent.ACTION_SEND);
@@ -41,11 +42,11 @@ public class LearningFileSharePlugin extends Plugin {
             send.putExtra(Intent.EXTRA_SUBJECT, call.getString("title", file.getName()));
             send.setClipData(ClipData.newRawUri(file.getName(), content));
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            getActivity().startActivity(Intent.createChooser(send, "保存或分享导出文件"));
+            getActivity().startActivity(Intent.createChooser(send, english ? "Save or share export" : "保存或分享导出文件"));
             // Resolving means the chooser opened, not that a recipient saved it.
             call.resolve();
         } catch (Exception exception) {
-            call.reject("无法打开系统分享面板", exception);
+            call.reject(english ? "Could not open the system share sheet" : "无法打开系统分享面板", exception);
         }
     }
 }

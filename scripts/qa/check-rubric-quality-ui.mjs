@@ -120,6 +120,24 @@ try {
   );
   const quality = page.getByRole('region', { name: '本题质量问题', exact: true });
   await quality.getByText('判题标准格式', { exact: true }).waitFor();
+  await page.locator('.quality-evidence').first().waitFor();
+  await page.locator('.language-toggle').click();
+  await page.locator('html[lang=en] .quality-evidence').first().waitFor();
+  const translated = await page.locator('.quality-evidence').first().innerText();
+  assert.match(translated, /Line 4 \(punctuation_only_prose\): Item contains only punctuation/);
+  assert.doesNotMatch(translated, /\p{Script=Han}/u);
+  const openHints = page.locator('.rubric-format-hints').first();
+  if (!(await openHints.evaluate((element) => element.open)))
+    await openHints.locator('summary').click();
+  assert.match(await openHints.innerText(), /punctuation or an ellipsis \(line 4\)/);
+  assert.equal(
+    await page.locator('.question-grading-field textarea').first().inputValue(),
+    state.malformed,
+  );
+  await page.locator('.language-toggle').click();
+  await quality.getByText('判题标准格式', { exact: true }).waitFor();
+  await hints().locator('summary').click();
+  checks.push('英文扫描证据与编辑提示显示原行号，往返切换保留原始判题标准');
   await field().fill('1. 说明整体提交。\n2. 说明失败回滚。');
   await page.getByRole('button', { name: '保存题目', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: '保存前核对质量问题', exact: true });

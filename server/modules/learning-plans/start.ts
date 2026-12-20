@@ -6,7 +6,8 @@ import { createFocus, createFocusItems, type FocusIdentity } from '../focus-revi
 import { createFocusSchema } from '../focus-review/schema.js';
 import { canPracticeDirection } from '../review-scheduler/directions.js';
 import { planResults } from './progress.js';
-import { applyAttemptRetention } from '../settings/service.js';
+import { dailySetTitle, dayPlanTitle } from '../../../shared/i18n/study.js';
+import { applyAttemptRetention, getSettings } from '../settings/service.js';
 import { initialPracticeTiming } from '../practice/practice-timing.js';
 import { normalizeScoring } from '../practice/scoring.js';
 import type { StoredAttempt } from '../practice/service.js';
@@ -50,6 +51,7 @@ export function startLearningDay(
     (t) => !completed.has(t.id) && (!input.goalId || t.goalId === input.goalId),
   );
   if (!pending.length) fail(422, 'PLAN_FINISHED', '当前范围内的计划任务已经完成');
+  const { locale } = getSettings(store);
   const identities = (tasks: LearningTask[]): FocusIdentity[] =>
     tasks.map((task) => {
       const goal = day.goals.find((g) => g.goal.id === task.goalId)!;
@@ -58,7 +60,7 @@ export function startLearningDay(
         partId: task.partId,
         direction: task.direction,
         paperId: goal.paperId || undefined,
-        paperTitle: `${day.dateKey} 每日推荐 · ${goal.goal.name}`.slice(0, 300),
+        paperTitle: dailySetTitle(day.dateKey, locale, goal.goal.name),
         paperVersion: 1,
       };
     });
@@ -101,7 +103,7 @@ export function startLearningDay(
     input.goalId ||
     (new Set(pending.map((t) => t.goalId)).size === 1 ? pending[0]!.goalId : undefined);
   const title =
-    `${day.title}${goalId ? ' · ' + day.goals.find((g) => g.goal.id === goalId)!.goal.name : ''}`.slice(
+    `${dayPlanTitle(day.dateKey, locale)}${goalId ? ' · ' + day.goals.find((g) => g.goal.id === goalId)!.goal.name : ''}`.slice(
       0,
       300,
     );

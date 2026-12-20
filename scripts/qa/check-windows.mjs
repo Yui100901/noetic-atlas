@@ -472,7 +472,10 @@ try {
   await page.locator('.handbook-content #choose-a-language').waitFor();
   await page.getByRole('link', { name: 'English README', exact: true }).first().click();
   await page.locator('.handbook-content #run-from-source').waitFor();
-  checks.push('英文使用手册和英文 README 已内置，可在便携版内离线打开');
+  await page.getByRole('link', { name: /^\d+\.\d+(?:\.\d+)? release notes$/i }).click();
+  await page.locator('.handbook-content #english').waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  checks.push('英文使用手册、英文 README 和英文版本说明可在便携版内离线打开');
   await setLanguage('zh-CN');
   checks.push('便携版重启后自动恢复英文设置，可切回简体中文');
   await page.evaluate((href) => {

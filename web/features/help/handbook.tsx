@@ -23,7 +23,10 @@ const imported = import.meta.glob(
     '../../../docs/脚本与维护工具.md',
     '../../../docs/测试与验收.md',
     '../../../docs/验收记录.md',
+    '../../../docs/版本说明-1.2.md',
     '../../../docs/版本说明-1.1.md',
+    '../../../docs/版本说明-1.0.md',
+    '../../../docs/测试隔离与CI.md',
     '../../../docs/1.0发布清单.md',
     '../../../docs/后续扩展规划.md',
     '../../../docs/history/README.md',
@@ -110,15 +113,18 @@ export function HandbookPage() {
     setSearch('');
     setPendingAnchor(anchor);
   }
+  const release = /^docs\/版本说明-(.+)\.md$/.exec(document);
   const title =
     document === main
       ? tr('用户使用手册')
       : document === 'docs/README.en.md' || document === 'README.md'
         ? tr('项目说明')
-        : document
-            .split('/')
-            .at(-1)!
-            .replace(/\.(md|txt)$/, '');
+        : release
+          ? tr('版本说明 {0}', release[1])
+          : document
+              .split('/')
+              .at(-1)!
+              .replace(/\.(md|txt)$/, '');
   const markdown = (body: string) => (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}

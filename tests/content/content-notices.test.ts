@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import type { Question } from '../../shared/models/types.js';
+import { readDataPackage } from '../../shared/packages/data-package.js';
 import { collectContentNotices, extractContentNotices } from '../../shared/questions/content-notices.js';
 
 const wrapper = '以下声明随单题一并保留。全包来源与变更记录另见随包 english-NOTICE.md。';
@@ -96,15 +97,23 @@ test('audited learning boilerplate moves to complete details while task and quot
   for (const markdown of [`引用：${instruction}`, `\`\`\`text\n${instruction}\n\`\`\``, '请解释事务概念，举例说明并介绍常见误区。', '请写出化学式、常见反应和用途。']) assert.deepEqual(extractContentNotices(markdown), { markdown, notices: [] });
 });
 
-function samples(name: string) {
-  const path = resolve(`data/content-packs/${name}.json`);
-  if (!existsSync(path)) return undefined;
-  const questions = JSON.parse(readFileSync(path, 'utf8')).questions as { id: string; title: string; stemMarkdown: string; answerMarkdown: string; explanationMarkdown: string }[];
-  return name === 'english'
-    ? [questions[0]!, questions.find(question => question.explanationMarkdown.includes('Princeton WordNet 3.0'))!, questions.find(question => question.title === 'abandon')!]
-    : questions.slice(0, 2);
+// Optional v1.0 archives use the same inputs as the vocabulary and choice tests.
+// Select stable records by ID, independent of ZIP partition and question order.
+// Never require a test to extract fixtures into a user's data directory.
+async function samples(archive: string | undefined, ids: string[]) {
+  if (!archive) return undefined;
+  const { payloads } = await readDataPackage(await readFile(archive));
+  const rows = payloads.flatMap(part => (part.data as { questions: Question[] }).questions);
+  return ids.map(id => {
+    const row = rows.find(question => question.id === id);
+    assert.ok(row, 'Missing historical question ' + id);
+    return row;
+  });
 }
-const actualEnglish = samples('english'), actualChinese = samples('chinese'), actualJapanese = samples('japanese');
+
+const actualEnglish = await samples(process.env.NOETIC_ENGLISH_ZIP, ['EN-V-000003', 'EN-V-000002']);
+const actualChinese = await samples(process.env.NOETIC_CHINESE_ZIP, ['ZH-I-000001', 'ZH-I-000002']);
+const actualJapanese = await samples(process.env.NOETIC_JAPANESE_ZIP, ['JA-V-000001', 'JA-V-000002']);
 
 test('actual English content pack produces three complete reusable notices and retains learning content', { skip: !actualEnglish }, () => {
   const [original, wordnet] = actualEnglish!;
@@ -160,7 +169,8 @@ test('complete Tatoeba attribution moves without losing author, source URL, lice
 });
 
 test('actual abandon frames and answer retain all semantic content while index details leave the study text', { skip: !actualEnglish }, () => {
-  const abandon = actualEnglish![2]!;
+  const abandon = actualEnglish!.find(question => question.title === 'abandon');
+  assert.ok(abandon);
   const answer = extractContentNotices(abandon.answerMarkdown), explanation = extractContentNotices(abandon.explanationMarkdown);
   assert.ok(answer.markdown.includes('**verb / 动词**'));
   assert.ok(answer.markdown.includes('forsake, leave behind'));

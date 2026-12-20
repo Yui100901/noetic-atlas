@@ -200,17 +200,22 @@ export async function prepareGithubRelease({
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
+  // Keep bilingual release notes as top-level sections. Plain text notes still
+  // get a heading, and all download names come from verified artifacts.
+  const section = changes && !changes.startsWith('## ') ? '## 本次更新\n\n' + changes : changes;
   const notes = `# 认知星图 ${version}
 
 本地优先的通用学习平台，支持知识题库、组卷练习、考试、学习记录和 AI 辅助。
 
-${version === '1.0' ? '本次为首个正式版本。后续小版本更新沿用学习数据，更新前请备份。\n\n' : ''}${changes ? `## 本次更新\n\n${changes}\n\n` : ''}## 下载
+${version === '1.0' ? '本次为首个正式版本。后续小版本更新沿用学习数据，更新前请备份。\n\n' : ''}${section ? `${section}\n\n` : ''}## 下载 · Downloads
 
 ${files.map((file) => `- \`${file.file}\``).join('\n')}
 
 ## 第一次使用
 
-软件首次启动为空题库，附带基础配置 \`config/defaults.json\`，AI 默认关闭。题库 ZIP 按领域作为独立附件提供。可在“知识总览 → 开始第一次学习”选择“导入题库包”或“自己建题”，审核通过后创建题集并开始练习。软件附件不含工作数据库、学习记录或个人配置。
+软件首次启动为空题库，附带基础配置 \`config/defaults.json\`，AI 默认关闭。题库与软件分开发放，已有学习库无需重新导入题目。可在“知识总览 → 开始第一次学习”选择“导入题库包”或“自己建题”，审核通过后创建题集并开始练习。软件附件不含工作数据库、学习记录或个人配置。
+
+Verify downloads against \`SHA256SUMS.txt\`. Extract the entire Windows ZIP and open \`noetic-atlas.exe\`. The Web runtime requires Node.js 24.13 or a later 24.x release. Run \`npm ci --omit=dev\` and \`npm start\` in the extracted runtime folder. Keep a backup outside the application before updating. Database migration exports omit AI keys.
 
 ## 备份、升级与恢复
 

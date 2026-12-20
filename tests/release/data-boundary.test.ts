@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { inflateRawSync } from 'node:zlib';
 import { LOCALES } from '../../shared/models/settings.js';
 import { guides } from '../../web/features/help/handbook-model.js';
+// @ts-expect-error Build tooling deliberately runs without a TypeScript runtime.
+import { recordBuild } from '../../scripts/build/start-cache.mjs';
 // @ts-expect-error Release tooling deliberately runs without a TypeScript runtime.
 import { collectReleaseFiles, packageWebRelease } from '../../scripts/release/release-web.mjs';
 // @ts-expect-error Release tooling deliberately runs without a TypeScript runtime.
@@ -264,7 +266,7 @@ test('Docker excludes all data and only copies default configuration', async () 
   assert.ok(!/^(?:COPY|ENV).*data\/seed|SEED_PATH/m.test(dockerfile));
 });
 
-test('Docker build inputs include every bundled handbook source before the Web build', async () => {
+test('Docker and fast startup include every bundled handbook source', async (t) => {
   const dockerfile = await readFile(join(root, 'Dockerfile'), 'utf8');
   const build = dockerfile.indexOf('RUN npm run data:validate && npm run build');
   assert.ok(build > 0);
@@ -305,6 +307,18 @@ test('Docker build inputs include every bundled handbook source before the Web b
   for (const locale of LOCALES) {
     assert.ok(bundled.has(guides[locale]), 'Missing bundled manual for ' + locale);
   }
+  // A fresh checkout must invalidate the previous build when any bundled
+  // reference changes, including a new edition of the release notes.
+  const cacheRoot = await mkdtemp(join(tmpdir(), 'atlas-handbook-cache-'));
+  t.after(() => rm(cacheRoot, { recursive: true, force: true }));
+  for (const file of [...bundled, 'dist/server/main.js', 'dist/web/index.html']) {
+    const destination = join(cacheRoot, file);
+    await mkdir(dirname(destination), { recursive: true });
+    await writeFile(destination, 'fixture');
+  }
+  const { inputFiles } = recordBuild(cacheRoot);
+  const watched = new Set(inputFiles.map((item: { path: string }) => item.path));
+  for (const file of bundled) assert.ok(watched.has(file), 'Missing startup dependency: ' + file);
 });
 
 test('empty-install validation rejects opaque configuration and any bundled taxonomy or questions', async () => {

@@ -4,7 +4,7 @@
 
 Noetic Atlas is a local-first study app for one person. Build a question bank, practice with study sets, and schedule reviews. It runs in a web browser, as a portable Windows app, and on Android. You can start with an empty library and use it offline without an AI account.
 
-This README describes the source tree. **To use English, choose a build that includes the language switcher or [build from source](#run-from-source).** The published [v1.1 downloads](https://github.com/Yui100901/noetic-atlas/releases/tag/v1.1) predate this change.
+**English is available in version 1.2 and later.** Choose a compatible package from [Releases](https://github.com/Yui100901/noetic-atlas/releases) or [build from source](#run-from-source). See the [1.2 release notes](./版本说明-1.2.md#english) for the changes and upgrade instructions.
 
 Select **EN** in the top bar or choose **Settings → General → Interface language**. The default is Simplified Chinese. The language is saved in the current database. Switching languages keeps your questions, answers, notes, custom categories and source materials in their original language.
 
@@ -52,9 +52,9 @@ On Windows, you can also double-click `启动学习站.cmd` in a source checkout
 
 From **Overview**, import a content ZIP or write your first question. In **Question bank**, review and approve new questions. Create a study set, then choose **Start practice**. The [offline user guide](./User-guide.md#start-your-first-session) covers the full workflow.
 
-## Version 1.1 and optional content
+## Optional content for version 1.2
 
-[Version 1.1](https://github.com/Yui100901/noetic-atlas/releases/tag/v1.1) introduced prioritized fallback models and improved history recovery, duplicate detection, resource search and PDF reading. Download the program and any content separately.
+The program and question banks are distributed separately. Version 1.2 uses the [v1.1 content packages](https://github.com/Yui100901/noetic-atlas/releases/tag/v1.1). You can keep an existing library when upgrading. The interface language does not change the language of the questions.
 
 | Your situation | What to use |
 | --- | --- |
@@ -76,14 +76,14 @@ Use any of the three entry points. Run the script without arguments for an inter
 
 | Shell | Interactive | Example |
 | --- | --- | --- |
-| Command Prompt | `release.cmd` | `.\release.cmd web --version 1.1` |
-| PowerShell | `.\release.ps1` | `.\release.ps1 windows --version 1.1` |
-| Bash | `sh ./release.sh` | `sh ./release.sh web --version 1.1` |
+| Command Prompt | `release.cmd` | `.\release.cmd web --version 1.2` |
+| PowerShell | `.\release.ps1` | `.\release.ps1 windows --version 1.2` |
+| Bash | `sh ./release.sh` | `sh ./release.sh web --version 1.2` |
 
 Targets are `all`, `windows`, `web`, `android`, `docker`, `source` and `clean`. Versions accept both `x.y` and `x.y.z`. To build all program targets and print the Docker command without running it, use the following command on a machine with the required toolchains.
 
 ```sh
-npm run release -- all --version 1.1 --docker-command-only
+npm run release -- all --version 1.2 --docker-command-only
 ```
 
 Android release builds need JDK 21, the Android SDK and release signing credentials. Preserve the original key for future updates. The Docker command-only option does not build or verify an image.
@@ -94,7 +94,7 @@ Export content separately with `npm run content:domains`. The default destinatio
 
 ## Documentation
 
-The [English user guide](./User-guide.md) covers everyday use, [content packages](./User-guide.md#package-format), AI assistance, backups and troubleshooting. The following project references are in Chinese.
+The [English user guide](./User-guide.md) covers everyday use, [content packages](./User-guide.md#package-format), AI assistance, backups and troubleshooting. Most of the technical references below are in Chinese.
 
 | Topic | Links |
 | --- | --- |
@@ -102,6 +102,6 @@ The [English user guide](./User-guide.md) covers everyday use, [content packages
 | Content | [Sources and licenses](./题库内容与来源.md) · [Package format](./数据包格式.md) · [Question fields and quality rules](./题目字段与质量规则.md) |
 | Development | [Development and maintenance](./开发与维护.md) · [Project structure](./项目结构.md) · [Scripts](./脚本与维护工具.md) · [API contract](./API-CONTRACT.md) |
 | Testing | [Testing and acceptance](./测试与验收.md) · [Acceptance records](./验收记录.md) |
-| Releases and plans | [1.1 release notes](./版本说明-1.1.md) · [1.0 release checklist](./1.0发布清单.md) · [Maintenance plans](./后续扩展规划.md) · [History](./history/README.md) |
+| Releases and plans | [1.2 release notes in English](./版本说明-1.2.md#english) · [1.1 release notes](./版本说明-1.1.md) · [1.0 release checklist](./1.0发布清单.md) · [Maintenance plans](./后续扩展规划.md) · [History](./history/README.md) |
 
 See the [documentation index](./README.md) for additional references. Third-party software assets and shared content retain their respective licenses and notices.

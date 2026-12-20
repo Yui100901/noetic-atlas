@@ -15,5 +15,6 @@
   "手册目录": "Contents",
   "没有找到相关章节": "No matching sections",
   "试试题目、题集、备份或AI等关键词。": "Try searching for questions, study sets, backups or AI.",
-  "项目说明": "Project README"
+  "项目说明": "Project README",
+  "版本说明 {0}": "Release notes for {0}"
 }

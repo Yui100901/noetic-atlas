@@ -2,13 +2,13 @@
 
 **简体中文** · [English README](./docs/README.en.md) · [使用说明书](./docs/使用说明书.md) · [English user guide](./docs/User-guide.md)
 
-当前源码支持简体中文和英文。点击顶部 **EN** 或在「系统配置 → 外观与通用 → 界面语言」切换。题目、笔记和自定义名称保留原文。已发布的 v1.1 早于这次改动。
+认知星图是一款供个人使用的本地学习平台，支持知识整理、刷题自测和持续复习，提供 Web、免安装 Windows 桌面端及 Android 端。
 
-For the English interface, [build from source](./docs/README.en.md#run-from-source) and select **EN** in the top bar.
+**1.2 支持简体中文和英文。** 点击顶部 **EN** 或在「系统配置 → 外观与通用 → 界面语言」切换。题目、笔记和自定义名称保留原文。
 
-供个人使用的本地学习平台，支持知识整理、刷题自测和持续复习，提供 Web、免安装 Windows 桌面端及 Android 端。项目名为 `noetic-atlas`。
+For English, use version 1.2 or later and select **EN** in the top bar. [Get started in English](./docs/README.en.md#get-started).
 
-使用 TypeScript、React、Fastify、Kysely 与 SQLite；Windows 使用 Electron，Android 使用 Capacitor 和 SQLite WASM。学习数据保存在本地，可通过文件分享或完整迁移在设备间转移。
+项目使用 TypeScript、React、Fastify、Kysely 与 SQLite。Windows 使用 Electron，Android 使用 Capacitor 和 SQLite WASM。学习数据保存在本地，可通过文件分享或完整迁移在设备间转移。
 
 ## 主要功能
 
@@ -21,11 +21,11 @@ For the English interface, [build from source](./docs/README.en.md#run-from-sour
 
 软件首次启动为空题库，仅带 `config/defaults.json` 基础配置，AI 默认关闭且不含凭据。领域题库包独立提供，新导入题目需审核；内容覆盖及来源许可见[题库内容与来源](./docs/题库内容与来源.md)。
 
-## 认知星图 1.1
+## 认知星图 1.2
 
-[下载程序和题库](https://github.com/Yui100901/noetic-atlas/releases/tag/v1.1) · [查看本次更新](./docs/版本说明-1.1.md) · [从 1.0 升级](./docs/发布与部署.md#新版发布升级与回滚)
+[程序下载](https://github.com/Yui100901/noetic-atlas/releases) · [1.2 中英文版本说明](./docs/版本说明-1.2.md) · [升级与回滚](./docs/发布与部署.md#新版发布升级与回滚)
 
-1.1 支持按优先级切换备用模型，改进了学习记录恢复、题目查重、资料检索和 PDF 阅读。程序与题库分开下载。
+本次增加中英文界面、离线手册和接口文档，改善小屏布局及 PDF 索引中断后的恢复。程序与题库分开提供。1.2 沿用 [1.1 题库附件](https://github.com/Yui100901/noetic-atlas/releases/tag/v1.1)，只更新软件时无需重新导入题目。
 
 | 当前情况 | 选择的题库附件 |
 | --- | --- |
@@ -65,14 +65,14 @@ Windows 源码环境也可双击 `启动学习站.cmd`：首次或源码变化�
 
 | 环境 | 交互入口 | 命令示例 |
 | --- | --- | --- |
-| CMD | 双击 `release.cmd` | `.\release.cmd web --version 1.1` |
-| PowerShell | `.\release.ps1` | `.\release.ps1 windows --version 1.1` |
-| Bash | `sh ./release.sh` | `sh ./release.sh web --version 1.1` |
+| CMD | 双击 `release.cmd` | `.\release.cmd web --version 1.2` |
+| PowerShell | `.\release.ps1` | `.\release.ps1 windows --version 1.2` |
+| Bash | `sh ./release.sh` | `sh ./release.sh web --version 1.2` |
 
 目标支持 `all`、`windows`、`web`、`android`、`docker`、`source`、`clean`；版本支持 `x.y` 和 `x.y.z`。完整构建示例：
 
 ```sh
-npm run release -- all --version 1.1 --docker-command-only
+npm run release -- all --version 1.2 --docker-command-only
 ```
 
 Android 构建需要正式签名、JDK 21 和 Android SDK；首次创建签名与后续沿用签名的规则见[Android 构建与签名](./docs/发布与部署.md#android-构建与签名)。Docker 命令模式只输出命令，不验证镜像。
@@ -81,7 +81,7 @@ Android 构建需要正式签名、JDK 21 和 Android SDK；首次创建签名�
 
 题库导出独立运行 `npm run content:domains`，默认输出 `artifacts/domain-packs/v版本/`，与软件分开发布。清理前用 `npm run release -- clean --dry-run` 预览范围。构建要求、校验和、签名备份、数据更新及发布步骤统一见[发布与部署](./docs/发布与部署.md)。
 
-1.1 的升级步骤和兼容范围见[版本说明](./docs/版本说明-1.1.md)。首发记录见 [1.0 发布清单](./docs/1.0发布清单.md)。
+历史版本见 [1.1 版本说明](./docs/版本说明-1.1.md)和 [1.0 发布清单](./docs/1.0发布清单.md)。
 
 ## 文档
 

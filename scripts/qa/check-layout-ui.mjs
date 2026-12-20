@@ -571,6 +571,14 @@ try {
   const guide = cleanPage.locator('.handbook-content');
   await guide.getByRole('link', { name: 'English README', exact: true }).click();
   await guide.locator('#run-from-source').waitFor();
+  const releaseLink = guide.getByRole('link', { name: /^\d+\.\d+(?:\.\d+)? release notes$/i });
+  await releaseLink.click();
+  await guide.locator('#english').waitFor();
+  assert.equal(await guide.locator('#english').innerText(), 'English');
+  assert.ok((await guide.locator('#english').locator('..').innerText()).includes('Noetic Atlas'));
+  assert.equal(await cleanPage.locator('html').getAttribute('lang'), 'en');
+  await cleanPage.goBack();
+  await guide.locator('#run-from-source').waitFor();
   await guide.getByRole('link', { name: 'Package format', exact: true }).click();
   await guide.locator('#组织形式').waitFor();
   assert.equal(await cleanPage.locator('html').getAttribute('lang'), 'en');

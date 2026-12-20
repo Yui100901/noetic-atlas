@@ -2,6 +2,19 @@
 
 业务测试继续使用一个入口：`npm test`。页面验收脚本只检查已经构建的 Web 资源，执行前需要 `npm run build`；它们不会自行替换正在运行的应用。
 
+## 历史题库样本
+
+发布验收可通过以下环境变量传入原始 1.0 归档 ZIP。测试只读取指定文件，直接从分片中按题号核对来源、许可和词汇内容，无需解压到 `data/`。未提供某个文件时只跳过依赖它的测试。显式设置路径但文件无效时，测试会失败。
+
+| 环境变量 | 归档文件 |
+| --- | --- |
+| `NOETIC_ENGLISH_ZIP` | `noetic-atlas-content-english-1.0.zip` |
+| `NOETIC_CHINESE_ZIP` | `noetic-atlas-content-chinese-1.0.zip` |
+| `NOETIC_JAPANESE_ZIP` | `noetic-atlas-content-japanese-1.0.zip` |
+| `NOETIC_COMPUTER_ZIP` | `noetic-atlas-content-computer-science-1.0.zip` |
+
+在运行 `npm test` 或发布脚本的同一终端设置这些变量。英文和计算机科学包还用于核验历史选项、反向词卡与整包重复导入。
+
 ## Android 测试构建复用
 
 `scripts/testing/native-runtime-bundle.mjs` 用实际 Android 的 `mobile/runtime.ts` 和 `nativeAliases` 编译测试模块。`scripts/test.mjs` 在启动 Node 的测试文件进程前构建一次，通过 `NOETIC_NATIVE_TEST_BUNDLE` 传递模块的绝对路径。移动测试统一调用 `tests/helpers/native-runtime.ts` 的 `loadNativeRuntime()`。

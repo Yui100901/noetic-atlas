@@ -101,6 +101,22 @@ test('upload notes include the matching version changelog when supplied', async 
   assert.equal(notes.match(/# 认知星图 1\.0\.0/g)?.length, 1);
 });
 
+test('bilingual notes keep their headings and list only the software staged for this version', async (t) => {
+  const { root } = await fixture(t, '1.2');
+  await mkdir(join(root, 'docs'));
+  await writeFile(
+    join(root, 'docs/版本说明-1.2.md'),
+    '# 认知星图 1.2 · Noetic Atlas 1.2\n\n## 简体中文\n\n切换语言。\n\n## English\n\nSelect **EN**.\n',
+  );
+  const { output } = await prepareGithubRelease({ root });
+  const notes = await readFile(join(output, 'RELEASE-NOTES.md'), 'utf8');
+  assert.deepEqual(notes.match(/^# .+$/gm), ['# 认知星图 1.2']);
+  assert.match(notes, /## 简体中文[\s\S]+## English[\s\S]+Select \*\*EN\*\*/);
+  assert.doesNotMatch(notes, /## 本次更新|题库 ZIP 按领域作为独立附件提供/);
+  const downloads = notes.split('## 下载 · Downloads')[1]!.split('## 第一次使用')[0]!;
+  assert.equal(downloads.trim(), '- `noetic-atlas-1.2-runtime.zip`');
+});
+
 test('staging rejects stale reports, tampered binaries, skipped checks and failed targets before creating output', async (t) => {
   const { root, report, save } = await fixture(t);
   report.version = '0.9.0';

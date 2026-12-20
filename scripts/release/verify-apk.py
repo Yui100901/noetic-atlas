@@ -1,12 +1,16 @@
 """Inspect the actual APK payload with Python 3.11+; does not start a device."""
 from pathlib import Path
-import hashlib, json, zipfile, sys
+import gzip, hashlib, json, zipfile, sys
+
+if not __debug__:
+    raise SystemExit('APK verification needs assertions enabled. Run Python without -O.')
 
 root = Path(__file__).resolve().parents[2]
 apk = (root / sys.argv[1]) if len(sys.argv) > 1 else root / 'artifacts/noetic-atlas-debug.apk'
 # Android stores UTF-8 entry names even when its ZIP writer leaves the EFS bit clear.
 with zipfile.ZipFile(apk, metadata_encoding='utf-8') as archive:
     files = set(archive.namelist())
+    assert len(files) == len(archive.infolist()), 'APK contains duplicate file names'
     assert 'classes.dex' in files
     assert any(b'Lcn/noetic/atlas/LearningFileSharePlugin;' in archive.read(name)
                for name in files if name.startswith('classes') and name.endswith('.dex')), 'APK must carry the explicit-MIME generated file sharing plugin'
@@ -17,6 +21,7 @@ with zipfile.ZipFile(apk, metadata_encoding='utf-8') as archive:
     configuration = json.loads(configuration_bytes)
     assert set(configuration) == {'format', 'schemaVersion', 'exportedAt', 'system', 'ai'}
     assert configuration['format'] == 'noetic-atlas-configuration' and configuration['schemaVersion'] == 1
+    assert configuration['system']['locale'] == 'zh-CN'
     assert configuration['system']['examDurationMinutes'] == 120
     assert configuration['system']['maxDraftsPerPaper'] == 3
     assert configuration['ai']['enabled'] is False and configuration['ai']['baseUrl'] == '' and configuration['ai']['model'] == ''
@@ -27,8 +32,11 @@ with zipfile.ZipFile(apk, metadata_encoding='utf-8') as archive:
     font_sources = [path for path in (root / 'web/assets/fonts').iterdir() if path.suffix.lower() in {'.ttf', '.otf'}]
     assert font_sources, 'Offline PDF font must exist'
     for font in font_sources:
-        matching = [name for name in files if name.startswith('assets/public/assets/') and name.endswith(font.suffix.lower())]
-        assert any(archive.read(name) == font.read_bytes() for name in matching), 'APK must carry the offline Chinese PDF font'
+        # The runtime inflates this gzip payload itself. The .bin suffix keeps
+        # Android packaging tools from rewriting .gz files during the build.
+        packaged_font = 'assets/public/fonts/' + font.name + '.bin'
+        assert packaged_font in files, f'Missing compressed PDF font: {packaged_font}'
+        assert gzip.decompress(archive.read(packaged_font)) == font.read_bytes(), f'PDF font differs from source: {font.name}'
     assert archive.read('assets/public/licenses/NotoSansCJK-OFL.txt') == (root / 'web/assets/fonts/OFL-NotoSansCJK.txt').read_bytes()
     config = json.loads(archive.read('assets/capacitor.config.json'))
     assert config['appId'] == 'cn.noetic.atlas'
@@ -75,6 +83,7 @@ result = {
     'compressedPayloadBytes': compressed_payload, 'archiveOverheadBytes': archive_overhead,
 }
 (root / 'test-results').mkdir(exist_ok=True)
-report_name = 'android-release-apk-report.json' if 'release' in apk.stem else 'android-apk-report.json'
+is_release = apk.stem.endswith(('-release', '-android'))
+report_name = 'android-release-apk-report.json' if is_release else 'android-apk-report.json'
 (root / 'test-results' / report_name).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
 print(json.dumps(result, ensure_ascii=False))

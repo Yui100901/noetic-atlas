@@ -1,6 +1,18 @@
 /** Shared acceptance fixtures. Only invoke against disposable smoke databases. */
 import assert from 'node:assert/strict';
 
+/** Open the current edition from the English README, where earlier releases
+ * also appear in the documentation table. Used by Web and portable Windows. */
+export async function openEnglishReleaseNotes(page, version) {
+  const guide = page.locator('.handbook-content');
+  await guide.locator('#run-from-source').waitFor();
+  await guide.getByRole('link', { name: version + ' release notes', exact: true }).click();
+  await guide.locator('#english').waitFor();
+  assert.equal(await page.locator('.handbook-page .page-header h1').innerText(), 'Release notes for ' + version);
+  assert.equal(await guide.locator('#english').innerText(), 'English');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+}
+
 export function assertCleanBaseConfiguration(configuration) {
   assert.equal(configuration.format, 'noetic-atlas-configuration');
   assert.equal(configuration.schemaVersion, 1);

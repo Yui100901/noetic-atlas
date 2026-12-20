@@ -1,7 +1,8 @@
 /** Shared spacing and responsive layout checks use a disposable in-memory app. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { openEnglishReleaseNotes } from './release-fixture.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -570,13 +571,8 @@ try {
   assert.ok((await cleanPage.locator('.handbook-content').innerText()).includes('Package format'));
   const guide = cleanPage.locator('.handbook-content');
   await guide.getByRole('link', { name: 'English README', exact: true }).click();
-  await guide.locator('#run-from-source').waitFor();
-  const releaseLink = guide.getByRole('link', { name: /^\d+\.\d+(?:\.\d+)? release notes$/i });
-  await releaseLink.click();
-  await guide.locator('#english').waitFor();
-  assert.equal(await guide.locator('#english').innerText(), 'English');
-  assert.ok((await guide.locator('#english').locator('..').innerText()).includes('Noetic Atlas'));
-  assert.equal(await cleanPage.locator('html').getAttribute('lang'), 'en');
+  const { version } = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'));
+  await openEnglishReleaseNotes(cleanPage, version);
   await cleanPage.goBack();
   await guide.locator('#run-from-source').waitFor();
   await guide.getByRole('link', { name: 'Package format', exact: true }).click();
